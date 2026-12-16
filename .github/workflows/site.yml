@@ -33,6 +33,9 @@ jobs:
       - name: Type check and build
         run: npm run build
 
+      - name: Initial JavaScript within budget
+        run: npm run budget
+
       - name: Browser tests
         run: |
           npx playwright install --with-deps chromium

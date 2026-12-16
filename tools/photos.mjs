@@ -10,6 +10,9 @@
  *
  * Picks are cars and places only: no people, no readable plates, no brand signage (the hoardings carry
  * no brands or words). Luvneet approves them at the Phase 3 preview.
+ *
+ *   npm run photos                         build the photos and their manifest
+ *   node tools/photos.mjs --sheet <png>    only draw a sheet of the picks, cropped as built, for review
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -27,10 +30,11 @@ export const HOARDINGS = 12;
 export const WALLS = 3;
 
 /** Slot sizes: both sides multiples of 4 for block compression, at exactly 2:1 and 3:2. */
-const SIZE = { hoarding: [1024, 512], wall: [960, 640] };
+export const SIZE = { hoarding: [1024, 512], wall: [960, 640] };
 
 /** Which photo goes on which slot. The four boards along the main straight (slots 8–11) and turn 1's
-    (slot 0) are the ones the camera sees most; the two near-identical MX-5 profiles sit far apart. */
+    (slot 0) are the ones the camera sees most; the two near-identical MX-5 profiles sit far apart.
+    `hide` blurs regions of the built copy, in the slot's pixels: a number plate readable at that size. */
 export const PICKS = [
   { id: "SS002", slot: 8 },
   { id: "AT6011", slot: 9 },
@@ -38,7 +42,7 @@ export const PICKS = [
   { id: "ATB06", slot: 11 },
   { id: "SSB11", slot: 0 },
   { id: "SSB30", slot: 12 },
-  { id: "SS014", slot: 13 },
+  { id: "SS014", slot: 13, hide: [{ left: 312, top: 406, width: 60, height: 38 }] },
   { id: "AT6001", slot: 14 },
 ];
 
@@ -64,8 +68,73 @@ async function fetchOk(url) {
   return r;
 }
 
+/** Where each slot is, in words, for the review sheet. */
+const SLOT_NAMES = { 0: "turn 1 board", 8: "main straight, board 1", 9: "main straight, board 2", 10: "main straight, board 3", 11: "main straight, board 4", 12: "paddock wall, left", 13: "paddock wall, middle", 14: "paddock wall, right" };
+
+/** The PNG with each region blurred past reading, and nothing outside them touched. */
+export async function hide(png, regions) {
+  const parts = await Promise.all(
+    regions.map(async (r) => ({
+      input: await sharp(png).extract(r).blur(Math.max(4, Math.min(r.width, r.height) / 3)).toBuffer(),
+      left: r.left,
+      top: r.top,
+    })),
+  );
+  return parts.length ? sharp(png).composite(parts).png().toBuffer() : png;
+}
+
+/** The published photo cropped around its centre to its slot's shape and size, as a PNG, with the
+    pick's hidden regions blurred. */
+async function crop(id, slot) {
+  const [width, height] = slot < HOARDINGS ? SIZE.hoarding : SIZE.wall;
+  const src = Buffer.from(await (await fetchOk(IMAGE_URL(id))).arrayBuffer());
+  const { width: w0, height: h0 } = await sharp(src).metadata();
+  // The largest centred crop of the slot's shape.
+  const scale = Math.min(w0 / width, h0 / height);
+  const cw = Math.round(width * scale);
+  const ch = Math.round(height * scale);
+  const png = await sharp(src)
+    .extract({ left: Math.floor((w0 - cw) / 2), top: Math.floor((h0 - ch) / 2), width: cw, height: ch })
+    .resize(width, height)
+    .png()
+    .toBuffer();
+  return { png: await hide(png, PICKS.find((p) => p.id === id)?.hide ?? []), width, height };
+}
+
+/** A sheet of the picks, two across, each labelled with its id, its project and the slot it fills. */
+async function sheet(path, projects) {
+  const W = 720;
+  const LABEL = 34;
+  const cells = await Promise.all(
+    [...PICKS].sort((a, b) => a.slot - b.slot).map(async ({ id, slot }) => {
+      const { png } = await crop(id, slot);
+      const image = await sharp(png).resize(W).png().toBuffer();
+      const { height } = await sharp(image).metadata();
+      const text = `${id} · ${projects.get(id) ?? "?"} → ${SLOT_NAMES[slot] ?? `slot ${slot}`}`.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+      const label = Buffer.from(`<svg width="${W}" height="${LABEL}"><rect width="100%" height="100%" fill="#111"/><text x="10" y="23" font-family="Segoe UI, sans-serif" font-size="17" fill="#ddd">${text}</text></svg>`);
+      return { image, label, height: height + LABEL };
+    }),
+  );
+  const rowHeight = Math.max(...cells.map((c) => c.height));
+  const composite = cells.flatMap((c, i) => {
+    const left = (i % 2) * (W + 10);
+    const top = Math.floor(i / 2) * (rowHeight + 10);
+    return [
+      { input: c.image, left, top },
+      { input: c.label, left, top: top + c.height - LABEL },
+    ];
+  });
+  await sharp({ create: { width: 2 * W + 10, height: Math.ceil(cells.length / 2) * (rowHeight + 10), channels: 3, background: "#111" } })
+    .composite(composite)
+    .png()
+    .toFile(path);
+  console.log(`${cells.length} photos on ${path}`);
+}
+
 async function main() {
   const map = parseAssetMap(await (await fetchOk(MAP_URL)).text());
+  const sheetAt = process.argv.indexOf("--sheet");
+  if (sheetAt > 0) return sheet(process.argv[sheetAt + 1], map);
   if (map.size < 50) throw new Error(`The asset map lists only ${map.size} images; has its format changed?`);
   writeFileSync("art/ln-photos-ids.txt", [...map.keys()].sort().join("\n") + "\n");
 
@@ -77,19 +146,9 @@ async function main() {
   try {
     for (const { id, slot } of [...PICKS].sort((a, b) => a.slot - b.slot)) {
       if (!map.has(id)) throw new Error(`${id} isn't on the photo site's asset map`);
-      const [width, height] = slot < HOARDINGS ? SIZE.hoarding : SIZE.wall;
-      const src = Buffer.from(await (await fetchOk(IMAGE_URL(id))).arrayBuffer());
-      const { width: w0, height: h0 } = await sharp(src).metadata();
-      // The largest centred crop of the slot's shape.
-      const scale = Math.min(w0 / width, h0 / height);
-      const cw = Math.round(width * scale);
-      const ch = Math.round(height * scale);
+      const { png: image, width, height } = await crop(id, slot);
       const png = join(work, `${id}.png`);
-      await sharp(src)
-        .extract({ left: Math.floor((w0 - cw) / 2), top: Math.floor((h0 - ch) / 2), width: cw, height: ch })
-        .resize(width, height)
-        .png()
-        .toFile(png);
+      writeFileSync(png, image);
       const file = `${id}.ktx2`;
       execFileSync(ktx, ["create", "--format", "R8G8B8A8_SRGB", "--assign-tf", "srgb", "--encode", "basis-lz", "--clevel", "4", "--qlevel", "200", "--generate-mipmap", png, join(out, file)], { stdio: "inherit" });
       manifest.push({ id, file, project: map.get(id), width, height, slot });

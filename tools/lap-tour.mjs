@@ -6,13 +6,14 @@
  *   node tools/lap-tour.mjs <baseURL> <outDir>
  *   node tools/lap-tour.mjs http://localhost:4173 test-results/lap-tour
  *
- * Writes <outDir>/<n>-<stop>-start.png and <n>-<stop>-mid.png (1440×900) and <outDir>/tour.webm
- * (45 s). Playwright's bundled Chromium draws WebGL in software; for real frame rates point it at a
+ * Writes <outDir>/<n>-<stop>-start.png and <n>-<stop>-mid.png (1440×900), <outDir>/contact-sheet.png
+ * (the stills in stop order, 4 across, each labelled) and <outDir>/tour.webm (45 s). Playwright's bundled Chromium draws WebGL in software; for real frame rates point it at a
  * browser that uses the GPU: PW_CHROMIUM_PATH=<path to chrome> or LAP_CHANNEL=msedge (or chrome).
  */
 import { chromium } from "@playwright/test";
 import { mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import sharp from "sharp";
 
 const [, , baseURL, outDir] = process.argv;
 if (!baseURL || !outDir) throw new Error("usage: lap-tour.mjs <baseURL> <outDir>");
@@ -27,10 +28,11 @@ const gpu = channel || executablePath ? ["--enable-gpu", "--ignore-gpu-blocklist
 const browser = await chromium.launch({ channel, executablePath, args: gpu });
 const url = (hash = "") => `${baseURL.replace(/\/$/, "")}/?force3d${hash}`;
 
-/** Waits until the lap is drawing and the camera has come to rest on the scroll position (the speed
-    readout then reads 0 within 100 ms). */
+/** Waits until the lap is drawing, its props and photos have arrived, and the camera has come to rest on
+    the scroll position (the speed readout then reads 0 within 100 ms). */
 async function settled(page) {
   await page.waitForSelector("html[data-lap=running]", { timeout: 30_000 });
+  await page.waitForFunction(() => window.__lap.photos >= 0, null, { timeout: 30_000 });
   await page.waitForFunction(() => window.__lap.t === window.__lap.target && window.__lap.velocity === 0, null, { timeout: 30_000 });
   await page.waitForTimeout(250);
 }
@@ -61,6 +63,26 @@ for (const [i, id] of stops.entries()) {
   stills.push(`${n}-${id}-start.png`, `${n}-${id}-mid.png`);
 }
 await ctx.close();
+
+// ── The contact sheet: the stills in stop order, 4 across, each with its name under it ──
+const TILE = { width: 480, height: 300, label: 28 };
+const escape = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+const tiles = await Promise.all(
+  stills.map(async (f, i) => {
+    const label = Buffer.from(
+      `<svg width="${TILE.width}" height="${TILE.label}"><rect width="100%" height="100%" fill="#111"/><text x="8" y="19" font-family="Segoe UI, sans-serif" font-size="15" fill="#ddd">${escape(f.replace(".png", ""))}</text></svg>`,
+    );
+    const still = await sharp(join(outDir, f)).resize(TILE.width, TILE.height).png().toBuffer();
+    return [
+      { input: still, left: (i % 4) * TILE.width, top: Math.floor(i / 4) * (TILE.height + TILE.label) },
+      { input: label, left: (i % 4) * TILE.width, top: Math.floor(i / 4) * (TILE.height + TILE.label) + TILE.height },
+    ];
+  }),
+);
+await sharp({ create: { width: 4 * TILE.width, height: Math.ceil(stills.length / 4) * (TILE.height + TILE.label), channels: 3, background: "#111" } })
+  .composite(tiles.flat())
+  .png()
+  .toFile(join(outDir, "contact-sheet.png"));
 
 // ── The video: one steady scroll from the top to the bottom ──
 const videoDir = join(outDir, ".video");
@@ -98,4 +120,4 @@ renameSync(join(videoDir, webm), join(outDir, "tour.webm"));
 rmSync(videoDir, { recursive: true, force: true });
 
 await browser.close();
-console.log(`${stills.length} stills and tour.webm in ${outDir}`);
+console.log(`${stills.length} stills, contact-sheet.png and tour.webm in ${outDir}`);

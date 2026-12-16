@@ -91,7 +91,7 @@ python tools/encode_traffic.py <framesDir> <tracks.json> public/sequences/traffi
 | `public/sequences/scam/`, `public/sequences/resume/` | Recordings of the scam detector and the resume analyzer at work | Luvneet Bamrah's own tools | His own |
 | `public/sequences/traffic/` | The vehicle counter's annotated frames of a third-party clip (below) | Thomas1313, annotated by the vehicle counter | CC BY-SA 4.0 |
 | `public/models/` | The lap's 3D props, built by `art/props.py` (`npm run art`) | Made for this site | His own |
-| `public/photos/` | Car photographs on the lap's hoardings and walls (`npm run photos`) | Luvneet Bamrah, from his photo site | His own |
+| `public/photos/` | Car photographs on the lap's hoardings and walls, cropped and compressed by `npm run photos`, with one number plate blurred | Luvneet Bamrah, from his photo site | His own |
 | `assets/basis_transcoder-*` in the build | The Basis Universal transcoder that decodes the KTX2 photos, bundled from three.js by the build | Binomial LLC | Apache-2.0 |
 
 Libraries: [three.js](https://threejs.org) (MIT) and [GSAP](https://gsap.com) (GSAP's standard

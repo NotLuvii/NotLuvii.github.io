@@ -45,7 +45,7 @@ describe("the photos tool", () => {
     }
   });
 
-  it("hides the number plate on the paddock wall's MX-5 (SS014)", () => {
-    expect(PICKS.find((p) => p.id === "SS014")?.hide?.length).toBeGreaterThan(0);
+  it("hides the plates: SS014's number plate and the dealer plates on both trucks", () => {
+    for (const id of ["SS014", "AT6011", "AT6001"]) expect(PICKS.find((p) => p.id === id)?.hide?.length, id).toBeGreaterThan(0);
   });
 });

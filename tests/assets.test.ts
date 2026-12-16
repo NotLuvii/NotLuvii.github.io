@@ -50,6 +50,12 @@ describe("asset credits", () => {
     expect(text).toMatch(/Binomial LLC \| Apache-2\.0/);
   });
 
+  it("credits the Meshopt decoder that ships to visitors with the props, with its licence", () => {
+    const text = credits();
+    expect(text).not.toContain("meshoptimizer (MIT) at build time only");
+    expect(text).toMatch(/meshoptimizer's decoder[^.]*\(MIT\)[^.]*props/);
+  });
+
   it("credits every model and photo file by its folder", () => {
     const text = credits();
     for (const dir of ["public/models", "public/photos"])

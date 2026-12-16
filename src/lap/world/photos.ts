@@ -10,21 +10,25 @@ import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 export type PhotoEntry = { id: string; file: string; project: string; width: number; height: number; slot: number };
 
 /** Fetches a photo file and gives its texture. */
-export type PhotoLoad = (url: string) => Promise<Texture>;
+/** Loads a photo's texture; `dispose` frees the decoder (its workers and their memory) once every photo is in. */
+export type PhotoLoader = { load(url: string): Promise<Texture>; dispose(): void };
 
 /** How brightly a photo glows: lit boards in the night, as the plain boards are. */
 const GLOW = 0.6;
 
 /** The KTX2 loader, with the Basis Universal transcoder three.js ships beside it (the build bundles it,
     fingerprinted, so it always matches this three.js). */
-function ktx2(renderer: WebGLRenderer): PhotoLoad {
+function ktx2(renderer: WebGLRenderer): PhotoLoader {
   const loader = new KTX2Loader().detectSupport(renderer);
   const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  return (url) =>
-    loader.loadAsync(url).then((t) => {
-      t.anisotropy = anisotropy;
-      return t;
-    });
+  return {
+    load: (url) =>
+      loader.loadAsync(url).then((t) => {
+        t.anisotropy = anisotropy;
+        return t;
+      }),
+    dispose: () => loader.dispose(),
+  };
 }
 
 async function fetchManifest(base: string): Promise<PhotoEntry[]> {
@@ -33,15 +37,24 @@ async function fetchManifest(base: string): Promise<PhotoEntry[]> {
   return (await r.json()) as PhotoEntry[];
 }
 
-/** Puts every photo in the manifest on its slot, each with a material of its own. Never rejects; gives
-    the number of photos placed. `base` is the site's base URL (photos/ under it). */
+/** Puts every photo in the manifest on its slot, each with a material of its own, then frees the decoder:
+    the textures keep their own copies, so a restored GPU context can upload them again. Never rejects;
+    gives the number of photos placed. `base` is the site's base URL (photos/ under it). */
 export async function loadPhotos(
   renderer: WebGLRenderer,
   slots: Mesh[],
   base: string,
-  load: PhotoLoad = ktx2(renderer),
+  loader: PhotoLoader = ktx2(renderer),
   manifest?: PhotoEntry[],
 ): Promise<number> {
+  try {
+    return await place(slots, base, loader, manifest);
+  } finally {
+    loader.dispose();
+  }
+}
+
+async function place(slots: Mesh[], base: string, loader: PhotoLoader, manifest?: PhotoEntry[]): Promise<number> {
   let entries: PhotoEntry[];
   try {
     entries = manifest ?? (await fetchManifest(base));
@@ -55,7 +68,7 @@ export async function loadPhotos(
       if (!slot) return false;
       let texture: Texture;
       try {
-        texture = await load(`${base}photos/${p.file}`);
+        texture = await loader.load(`${base}photos/${p.file}`);
       } catch (e) {
         console.warn(`The photo ${p.id} didn't load, so its board stays plain.`, e);
         return false;

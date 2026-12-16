@@ -402,7 +402,18 @@ export function buildDressing(l: Layout): Dressing {
   const photoBoards = photoSpots.map((s, i) => {
     const m = new Mesh(
       face,
-      new MeshStandardMaterial({ map: plainFlipped, emissiveMap: plainFlipped, emissive: new Color(1, 1, 1), emissiveIntensity: 0.6, roughness: 0.8 }),
+      // Pulled towards the camera in depth, so the photo never shimmers against the board 7 cm behind it,
+      // however far away the board is.
+      new MeshStandardMaterial({
+        map: plainFlipped,
+        emissiveMap: plainFlipped,
+        emissive: new Color(1, 1, 1),
+        emissiveIntensity: 0.6,
+        roughness: 0.8,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      }),
     );
     m.name = `hoarding-photo-${i}`;
     m.position.set(s.pos[0], s.pos[1] + 1.8, s.pos[2]);

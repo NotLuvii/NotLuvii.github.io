@@ -34,16 +34,17 @@ export const SIZE = { hoarding: [1024, 512], wall: [960, 640] };
 
 /** Which photo goes on which slot. The four boards along the main straight (slots 8–11) and turn 1's
     (slot 0) are the ones the camera sees most; the two near-identical MX-5 profiles sit far apart.
-    `hide` blurs regions of the built copy, in the slot's pixels: a number plate readable at that size. */
+    `hide` blurs regions of the built copy, in the slot's pixels: a number plate, or a dealer plate's logo
+    and lettering (the boards carry no brands or words). */
 export const PICKS = [
   { id: "SS002", slot: 8 },
-  { id: "AT6011", slot: 9 },
+  { id: "AT6011", slot: 9, hide: [{ left: 528, top: 388, width: 52, height: 38 }] },
   { id: "SS028", slot: 10 },
   { id: "ATB06", slot: 11 },
   { id: "SSB11", slot: 0 },
   { id: "SSB30", slot: 12 },
   { id: "SS014", slot: 13, hide: [{ left: 312, top: 406, width: 60, height: 38 }] },
-  { id: "AT6001", slot: 14 },
+  { id: "AT6001", slot: 14, hide: [{ left: 512, top: 393, width: 42, height: 26 }] },
 ];
 
 /** The asset map's image ids and each one's project, from its table rows. */

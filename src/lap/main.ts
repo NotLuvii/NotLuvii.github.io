@@ -1,6 +1,7 @@
 import { mountCheckerWhenReady } from "../mount-checker";
 import { chapterFromScroll, scrollFromT, tFromBounds, type Bounds } from "./chapters";
 import { parseFlags, type Flags } from "./flags";
+import { updateHud } from "./hud";
 import { fitPanels } from "./panels";
 import { KEYFRAMES, PATH } from "./path";
 import { Progress, Spring2 } from "./progress";
@@ -154,6 +155,8 @@ function boot() {
   let drawnX = NaN;
   let drawnY = NaN;
   const MOVED = 1e-6;
+  let pose = PATH(0);
+  let poseT = 0;
   function frame(now: number) {
     const dt = (now - last) / 1000;
     last = now;
@@ -165,8 +168,13 @@ function boot() {
     debug.velocity = progress.velocity;
     debug.chapter = chapterFromScroll(scrollY, bounds);
     const moved = progress.value !== drawnT || Math.abs(sway.x - drawnX) > MOVED || Math.abs(sway.y - drawnY) > MOVED;
+    if (progress.value !== poseT) {
+      pose = PATH(progress.value);
+      poseT = progress.value;
+    }
+    updateHud({ index: debug.chapter, pose, velocity: progress.velocity }, now);
     if (!stage.lost && (moved || stage.stale)) {
-      stage.render(PATH(progress.value), sway);
+      stage.render(pose, sway);
       drawnT = progress.value;
       drawnX = sway.x;
       drawnY = sway.y;

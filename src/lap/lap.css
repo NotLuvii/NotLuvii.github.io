@@ -123,6 +123,15 @@ html {
   width: 8rem;
   height: 8rem;
 }
+.map-outline {
+  fill: none;
+  stroke: rgba(239, 236, 228, 0.4);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+.map-marker {
+  fill: var(--signal);
+}
 .map a {
   display: flex;
   align-items: center;

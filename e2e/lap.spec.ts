@@ -254,3 +254,49 @@ test.describe("the running lap", () => {
     expect((await lapState(page)).chapter).toBe(5);
   });
 });
+
+test.describe("the HUD", () => {
+  const marker = (page: Page) =>
+    page.locator("[data-map] .map-marker").evaluate((c) => [Number(c.getAttribute("cx")), Number(c.getAttribute("cy"))]);
+
+  test("the counter, the map's marker and its current stop follow the lap", async ({ page }) => {
+    await page.goto(LAP);
+    await running(page);
+    await expect(page.locator("[data-counter]")).toHaveText("Grid · 1 / 7");
+    await expect(page.locator("[data-map] path")).toHaveCount(1);
+    const atGrid = await marker(page);
+    await page.locator("#resume-analyzer").evaluate((e) => scrollTo(0, e.getBoundingClientRect().top + scrollY));
+    await expect(page.locator("[data-counter]")).toHaveText("Sector 2 · 3 / 7");
+    await expect(page.locator('[data-stop-link="2"]')).toHaveAttribute("aria-current", "step");
+    await expect(page.locator('[aria-current="step"]')).toHaveCount(1);
+    await expect.poll(async () => {
+      const [x, y] = await marker(page);
+      return Math.hypot(x - atGrid[0], y - atGrid[1]);
+    }).toBeGreaterThan(10);
+  });
+
+  test("the map's links take the lap to their chapter", async ({ page }) => {
+    await page.goto(LAP);
+    await running(page);
+    await page.locator('[data-stop-link="5"]').click();
+    await expect.poll(async () => (await lapState(page)).chapter, { timeout: 3_000 }).toBe(5);
+    await expect(page.locator("[data-counter]")).toHaveText("Paddock · 6 / 7");
+  });
+
+  test("the speed reads 0 at rest, rises while scrolling, and stays within 0–360", async ({ page }) => {
+    await page.goto(LAP);
+    await running(page);
+    const speed = () => page.locator("[data-speed-value]").textContent().then(Number);
+    await expect.poll(speed).toBe(0);
+    let top = 0;
+    for (let i = 0; i < 12; i++) {
+      await page.mouse.wheel(0, 1600);
+      await page.waitForTimeout(60);
+      top = Math.max(top, await speed());
+    }
+    expect(top).toBeGreaterThan(0);
+    expect(top).toBeLessThanOrEqual(360);
+    await page.keyboard.press("End");
+    await expect.poll(speed, { timeout: 8_000 }).toBe(0);
+  });
+});

@@ -1,3 +1,4 @@
+import type { Mesh } from "three";
 import { mountCheckerWhenReady } from "../mount-checker";
 import { chapterFromScroll, scrollFromT, tFromBounds, type Bounds } from "./chapters";
 import { hashId, parseFlags, type Flags } from "./flags";
@@ -8,6 +9,7 @@ import { Progress, Spring2 } from "./progress";
 import { createStage, type Stage } from "./stage";
 import { chooseTier } from "./tier";
 import { buildGreybox } from "./world/greybox";
+import { setPulse } from "./world/line";
 
 /* The lap: a fixed WebGL canvas behind a tall native scroll track of real text. Scroll position becomes
    a damped 0–1 progress, and the camera samples a keyframed path with it. The text never waits on any
@@ -54,7 +56,9 @@ function boot() {
     location.replace(`basic.html${location.hash}`);
     return;
   }
-  stage.scene.add(buildGreybox());
+  const world = buildGreybox();
+  stage.scene.add(world);
+  const line = world.getObjectByName("racing-line") as Mesh;
   performance.mark("lap:stage");
   new ResizeObserver(() => stage.resize()).observe(canvas);
 
@@ -172,6 +176,7 @@ function boot() {
     if (progress.value !== poseT) {
       pose = PATH(progress.value);
       poseT = progress.value;
+      setPulse(line, progress.value);
     }
     updateHud({ index: debug.chapter, pose, velocity: progress.velocity }, now);
     if (!stage.lost && (moved || stage.stale)) {

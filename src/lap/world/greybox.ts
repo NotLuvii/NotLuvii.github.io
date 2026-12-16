@@ -14,11 +14,11 @@ import {
 } from "three";
 import { circuit, CORNERS, PIT_LANE, TRACK_WIDTH } from "../circuit";
 import { LANDMARKS, type Landmark } from "../landmarks";
+import { buildLine } from "./line";
 
 /* The grey-box world (Phase 2): the circuit and a box per landmark, in greys, with the racing line in the
    signal colour, so the camera path and its pacing can be judged before any art. */
 
-const SIGNAL = 0xd4ff3a;
 const grey = (v: number) => new MeshStandardMaterial({ color: new Color(v, v, v), roughness: 0.9, metalness: 0 });
 
 /** Heading about the vertical axis, so an object's local z runs along the track at u. */
@@ -77,11 +77,8 @@ export function buildGreybox(): Group {
   pit.name = "pit-lane";
   world.add(pit);
 
-  // The racing line: the site's thread, a thin glowing strip on the asphalt.
-  const lineMat = new MeshStandardMaterial({ color: 0x000000, emissive: SIGNAL, emissiveIntensity: 1, roughness: 1 });
-  const line = new Mesh(ribbon(0, 1, 3200, (u) => circuit.line(u) - 0.18, (u) => circuit.line(u) + 0.18, 0.04), lineMat);
-  line.name = "racing-line";
-  world.add(line);
+  // The racing line: the site's thread, glowing on the asphalt.
+  world.add(buildLine());
 
   // Kerbs: blocks along both edges through every corner, alternating light and dark.
   const step = 2 / circuit.length;

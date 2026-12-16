@@ -1,4 +1,4 @@
-import { DirectionalLight, HemisphereLight, InstancedMesh, Mesh, MeshStandardMaterial, type Object3D } from "three";
+import { DirectionalLight, HemisphereLight, InstancedMesh, Mesh, MeshStandardMaterial, type Object3D, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { lap, more } from "../src/content";
 import { PIT_LANE, TRACK_WIDTH } from "../src/lap/circuit";
@@ -67,9 +67,21 @@ describe("the grey-box world", () => {
   });
 
   it("faces the road, the pit lane and the racing line up, so they're seen from above", () => {
+    // Each triangle's facing from its corners' order, as back-face culling sees it.
+    const a = new Vector3();
+    const b = new Vector3();
+    const c = new Vector3();
     for (const name of ["road", "pit-lane", "racing-line"]) {
-      const normals = (world.getObjectByName(name) as Mesh).geometry.getAttribute("normal");
-      for (let i = 0; i < normals.count; i += 97) expect(normals.getY(i), name).toBeGreaterThan(0.99);
+      const g = (world.getObjectByName(name) as Mesh).geometry;
+      const pos = g.getAttribute("position");
+      const index = g.getIndex()!;
+      for (let t = 0; t < index.count; t += 3 * 97) {
+        a.fromBufferAttribute(pos, index.getX(t));
+        b.fromBufferAttribute(pos, index.getX(t + 1));
+        c.fromBufferAttribute(pos, index.getX(t + 2));
+        const n = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
+        expect(n.y, `${name} triangle ${t / 3}`).toBeGreaterThan(0.99);
+      }
     }
   });
 
@@ -78,14 +90,11 @@ describe("the grey-box world", () => {
     expect(all.filter((o) => o instanceof DirectionalLight)).toHaveLength(1);
   });
 
-  it("is greys only, but for the racing line in the signal colour", () => {
+  it("is greys only, but for the racing line (its colour is tested with it)", () => {
     for (const m of meshes) {
+      if (m.name === "racing-line") continue;
       const mat = m.material as MeshStandardMaterial;
       expect(mat).toBeInstanceOf(MeshStandardMaterial);
-      if (m.name === "racing-line") {
-        expect(mat.emissive.getHexString()).toBe("d4ff3a");
-        continue;
-      }
       const c = mat.color;
       expect(Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b), m.name).toBeLessThan(1e-6);
       expect(mat.emissive.getHex(), m.name).toBe(0);

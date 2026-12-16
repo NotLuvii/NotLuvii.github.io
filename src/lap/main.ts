@@ -25,6 +25,10 @@ type LapDebug = {
   frames: number;
   /** The speed trace: its pen's bin, the bins drawn, and the bin the pen is heading for. */
   trace(): { head: number; drawn: number; pen: number };
+  /** The modelled props: loading after the first frame, then all loaded or some missing (their boxes stay). */
+  props: "loading" | "loaded" | "partial";
+  /** Each landmark's grey box, by name, and whether it shows. */
+  boxes(): Record<string, boolean>;
   jump(key: string | number): void;
   redraw(): void;
 };
@@ -154,11 +158,26 @@ function boot() {
     keys: KEYFRAMES.map((f) => f.at),
     frames: 0,
     trace: () => world.trace(),
+    props: "loading",
+    boxes: () => Object.fromEntries(world.group.children.filter((o) => o.name.startsWith("landmark:")).map((o) => [o.name, o.visible])),
     jump,
     redraw: () => (stage.stale = true),
   };
   window.__lap = debug;
   const meter = flags.perf ? perfMeter() : undefined;
+
+  /** The modelled props, in a chunk of their own after the first frame: each replaces its grey box. */
+  const loadPropsLater = () =>
+    import("./world/props")
+      .then(({ loadProps }) =>
+        loadProps(world.group, `${import.meta.env.BASE_URL}models/`, undefined, stage.compile),
+      )
+      .then(({ failed }) => (debug.props = failed.length ? "partial" : "loaded"))
+      .catch((e: unknown) => {
+        console.warn("The props didn't load, so the grey boxes stay.", e);
+        debug.props = "partial";
+      })
+      .finally(() => (stage.stale = true));
 
   let last = performance.now();
   let first = true;
@@ -204,6 +223,7 @@ function boot() {
         html.dataset.lap = "running";
         performance.mark("lap:first-frame");
         if (flags.perf) reportBoot(flags);
+        void loadPropsLater();
       }
     }
     meter?.(dt);

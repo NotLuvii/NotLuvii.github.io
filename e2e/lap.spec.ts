@@ -212,6 +212,35 @@ test.describe("the running lap", () => {
     expect(errors).toEqual([]);
   });
 
+  test("the props arrive after the first frame and replace their boxes, with no errors", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+    await page.goto(LAP);
+    await running(page);
+    await expect.poll(() => page.evaluate(() => window.__lap!.props), { timeout: 15_000 }).toBe("loaded");
+    const boxes = await page.evaluate(() => window.__lap!.boxes());
+    expect(Object.keys(boxes).length).toBeGreaterThan(10);
+    expect(Object.entries(boxes).filter(([, visible]) => visible)).toEqual([]);
+    await expect.poll(() => canvasSpread(page)).toBeGreaterThan(20);
+    expect(errors).toEqual([]);
+  });
+
+  test("a prop that can't load leaves its box, and the lap runs on", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.route("**/models/tower.glb", (r) => r.fulfill({ status: 404, body: "" }));
+    await page.goto(LAP);
+    await running(page);
+    await expect.poll(() => page.evaluate(() => window.__lap!.props), { timeout: 15_000 }).toBe("partial");
+    const boxes = await page.evaluate(() => window.__lap!.boxes());
+    const visible = Object.entries(boxes).filter(([, v]) => v).map(([name]) => name);
+    expect(visible).toEqual([expect.stringMatching(/^landmark:resume-analyzer:/)]);
+    await page.evaluate(() => scrollTo(0, 3000));
+    await expect.poll(async () => (await lapState(page)).t).toBeGreaterThan(0);
+    expect(errors).toEqual([]);
+  });
+
   test("scrolling drives the lap", async ({ page }) => {
     await page.goto(LAP);
     await running(page);
@@ -336,6 +365,8 @@ test.describe("the running lap", () => {
   test("draws only when something moves", async ({ page }) => {
     await page.goto(LAP);
     await running(page);
+    // The props arriving after the first frame ask for one redraw: let them settle first.
+    await expect.poll(() => page.evaluate(() => window.__lap!.props), { timeout: 15_000 }).not.toBe("loading");
     await page.waitForTimeout(300);
     const a = (await lapState(page)).frames;
     await page.waitForTimeout(500);

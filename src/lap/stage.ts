@@ -1,4 +1,4 @@
-import { Color, Fog, MathUtils, PerspectiveCamera, Scene, WebGLRenderer, type Material, type Mesh } from "three";
+import { Color, Fog, MathUtils, PerspectiveCamera, Scene, WebGLRenderer, type Material, type Mesh, type Object3D } from "three";
 import type { Pose } from "./keyframes";
 import { TIERS, type Tier } from "./tier";
 import { FOG } from "./world/surface";
@@ -9,6 +9,9 @@ export type Stage = {
   render(pose: Pose, sway?: { x: number; y: number }): void;
   resize(): void;
   dispose(): void;
+  /** Compiles the shaders an object needs before it joins the scene, off the main thread where the
+      browser allows, so its first frame doesn't stall. Settles at once while the context is lost. */
+  compile(o: Object3D): Promise<void>;
   /** True while the GPU context is lost: the loop skips rendering until it comes back. */
   readonly lost: boolean;
   /** True when the last frame drawn no longer stands (a resize, a restored context): draw again even if
@@ -84,11 +87,14 @@ export function createStage(canvas: HTMLCanvasElement, tier: Tier): Stage {
     renderer.dispose();
   }
 
+  const compile = (o: Object3D): Promise<void> => (lost ? Promise.resolve() : renderer.compileAsync(o, camera, scene).then(() => undefined));
+
   return {
     scene,
     render,
     resize,
     dispose,
+    compile,
     get lost() {
       return lost;
     },

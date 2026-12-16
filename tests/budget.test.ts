@@ -1,6 +1,6 @@
 import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { gzipSize, initialScripts } from "../tools/budget.mjs";
+import { gzipSize, initialScripts, problems } from "../tools/budget.mjs";
 
 describe("the initial-JS budget", () => {
   it("counts every script fetched before the first frame, in order, and nothing inline", () => {
@@ -15,6 +15,14 @@ describe("the initial-JS budget", () => {
       <script type="module">import("./later.js")</script>
       </body>`;
     expect(initialScripts(html)).toEqual(["./assets/main-abc.js", "./assets/three-def.js", "./assets/chapters-123.js", "vendor/detectors.js"]);
+  });
+
+  it("rejects an initial script that carries the glTF loader or GSAP, and nothing else", () => {
+    // glTF extension names survive minification, so they mark the loader wherever it ends up.
+    const loader = Buffer.from('const E={KHR_MATERIALS_EMISSIVE_STRENGTH:"KHR_materials_emissive_strength"};');
+    expect(problems(loader)).toEqual([expect.stringMatching(/glTF loader/)]);
+    expect(problems(Buffer.from('import{gsap as t}from"./gsap-abc.js";'))).toEqual([expect.stringMatching(/GSAP/)]);
+    expect(problems(Buffer.from("const a = 1;"))).toEqual([]);
   });
 
   it("measures gzip at level 9, as a static host serves it", () => {

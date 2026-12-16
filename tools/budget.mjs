@@ -1,11 +1,12 @@
 /**
  * The lap's initial-JavaScript budget (spec §9): every script the page fetches before its first frame,
  * gzipped as a static host serves it, must total under 300 KB (307,200 bytes), and none of it may be
- * GSAP (that stays on the basic page). Run after `npm run build`:
+ * GSAP (that stays on the basic page) or the glTF loader (the props load after the first frame). Run
+ * after `npm run build`:
  *
  *   node tools/budget.mjs [dist/index.html]
  *
- * Prints each script with its gzip size and the total; exits 1 over budget or if GSAP slipped in.
+ * Prints each script with its gzip size and the total; exits 1 over budget or if either slipped in.
  */
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -31,6 +32,15 @@ export function initialScripts(html) {
   return found.filter(Boolean);
 }
 
+/** What an initial script mustn't carry. glTF extension names survive minification, so they mark the
+    glTF loader wherever it ends up. */
+export function problems(buf) {
+  const found = [];
+  if (buf.includes("gsap")) found.push("GSAP is in the lap's initial scripts; it belongs to the basic page only.");
+  if (buf.includes("KHR_materials_")) found.push("The glTF loader is in the lap's initial scripts; the props load after the first frame.");
+  return found;
+}
+
 /** Size in bytes once gzipped at level 9. */
 export const gzipSize = (buf) => gzipSync(buf, { level: 9 }).length;
 
@@ -38,21 +48,22 @@ function main(htmlPath) {
   const root = dirname(htmlPath);
   const rows = initialScripts(readFileSync(htmlPath, "utf8")).map((src) => {
     const buf = readFileSync(resolve(root, src.replace(/^\.?\//, "")));
-    return { src, raw: buf.length, gzip: gzipSize(buf), gsap: buf.includes("gsap") };
+    return { src, raw: buf.length, gzip: gzipSize(buf), problems: problems(buf) };
   });
   const total = rows.reduce((a, r) => a + r.gzip, 0);
   const kb = (n) => `${(n / 1024).toFixed(1)} KB`;
-  for (const r of rows) console.log(`${kb(r.gzip).padStart(9)} gzip  ${kb(r.raw).padStart(9)} raw  ${r.src}${r.gsap ? "  ← contains gsap" : ""}`);
+  for (const r of rows) console.log(`${kb(r.gzip).padStart(9)} gzip  ${kb(r.raw).padStart(9)} raw  ${r.src}${r.problems.length ? "  ← see below" : ""}`);
   console.log(`${kb(total).padStart(9)} total, budget ${kb(BUDGET)} (${Math.round((total / BUDGET) * 100)}%)`);
   let ok = true;
   if (total > BUDGET) {
     console.error(`Over budget by ${kb(total - BUDGET)}: move something behind a lazy import (spec §9).`);
     ok = false;
   }
-  if (rows.some((r) => r.gsap)) {
-    console.error("GSAP is in the lap's initial scripts; it belongs to the basic page only.");
-    ok = false;
-  }
+  for (const r of rows)
+    for (const p of r.problems) {
+      console.error(`${r.src}: ${p}`);
+      ok = false;
+    }
   process.exitCode = ok ? 0 : 1;
 }
 

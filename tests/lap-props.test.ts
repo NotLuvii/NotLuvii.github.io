@@ -1,11 +1,16 @@
 import { getBounds, NodeIO, type Document, type Node } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { MeshoptDecoder } from "meshoptimizer";
-import { existsSync, statSync } from "node:fs";
-import { Color } from "three";
-import { beforeAll, describe, expect, it } from "vitest";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { Box3, Color, Mesh, MeshStandardMaterial, type Object3D, Triangle, Vector3 } from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshoptDecoder as ThreeMeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { LANDMARKS, type Landmark } from "../src/lap/landmarks";
+import { PATH } from "../src/lap/path";
+import { buildWorld } from "../src/lap/world";
 import { SIGNAL } from "../src/lap/world/line";
+import { loadProps } from "../src/lap/world/props";
 
 /* The hero props as the site serves them: public/models/*.glb, built by `npm run art` from art/props.py. */
 
@@ -154,5 +159,106 @@ describe("the hero props", () => {
     expect(x).toBeCloseTo(4.4, 0);
     expect(y).toBeCloseTo(1.2, 0);
     expect(z).toBeCloseTo(1.9, 0);
+  });
+});
+
+/** Loads props from public/models/ as the site would fetch them, failing the files named in `missing`. */
+const fromFiles = (missing: string[] = []) => (url: string): Promise<Object3D> => {
+  const name = url.split("/").pop()!;
+  if (missing.includes(name)) return Promise.reject(new Error(`404: ${name}`));
+  const buf = readFileSync(`public/models/${name}`);
+  const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+  return new Promise((ok, fail) => new GLTFLoader().setMeshoptDecoder(ThreeMeshoptDecoder).parse(ab, "", (g) => ok(g.scene), fail));
+};
+const box = (group: Object3D, i: number) => group.getObjectByName(`landmark:${LANDMARKS[i].stop}:${i}`)!;
+
+describe("the props on the lap", () => {
+  it("replace every landmark's box; a prop that fails to load leaves its box, with a warning", async () => {
+    const world = buildWorld("low");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const r = await loadProps(world.group, "./models/", fromFiles(["tower.glb"]));
+    expect(r.failed).toEqual(["tower"]);
+    expect([...r.loaded].sort()).toEqual(["bridge", "car-cover", "gantry", "garage", "paddock", "screen"]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+    LANDMARKS.forEach((l, i) => {
+      expect(box(world.group, i).visible, `${l.kind} ${i}`).toBe(l.kind === "tower");
+      expect(world.group.getObjectByName(`prop:${l.stop}:${i}`) !== undefined, `${l.kind} ${i}`).toBe(l.kind !== "tower");
+    });
+    expect(world.group.getObjectByName("prop:car-cover")).toBeDefined();
+  });
+
+  it("prepares every prop (compiling its shaders) before any joins the world, and still places them if that fails", async () => {
+    const world = buildWorld("low");
+    const seen: string[] = [];
+    await loadProps(world.group, "./models/", fromFiles(), async (staged) => {
+      expect(world.group.children.some((o) => o.name.startsWith("prop:"))).toBe(false);
+      staged.traverse((o) => o.name.startsWith("prop:") && seen.push(o.name));
+    });
+    expect(seen.length).toBe(LANDMARKS.length + 1);
+    expect(world.group.children.filter((o) => o.name.startsWith("prop:"))).toHaveLength(LANDMARKS.length + 1);
+
+    const again = buildWorld("low");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const r = await loadProps(again.group, "./models/", fromFiles(), () => Promise.reject(new Error("no compile")));
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+    expect(r.failed).toEqual([]);
+    expect(again.group.children.filter((o) => o.name.startsWith("prop:"))).toHaveLength(LANDMARKS.length + 1);
+  });
+
+  it("lights only the start gantry in the signal colour", async () => {
+    const world = buildWorld("low");
+    await loadProps(world.group, "./models/", fromFiles());
+    const lit = (stop: string) => {
+      const prop = world.group.children.find((o) => o.name.startsWith(`prop:${stop}:`))!;
+      const lights: Mesh[] = [];
+      prop.traverse((o) => o instanceof Mesh && o.name.startsWith("gantry-light-") && lights.push(o));
+      expect(lights).toHaveLength(5);
+      return lights.map((m) => isSignal((m.material as MeshStandardMaterial).emissive.toArray()));
+    };
+    expect(lit("grid")).toEqual([true, true, true, true, true]);
+    expect(lit("contact")).toEqual([false, false, false, false, false]);
+  });
+
+  it("never brings the camera within half a metre of a prop", async () => {
+    const world = buildWorld("low");
+    await loadProps(world.group, "./models/", fromFiles());
+    world.group.updateMatrixWorld(true);
+    // Samples under a metre apart: the camera can't pass through a surface between two of them unseen.
+    const camera = Array.from({ length: 16001 }, (_, i) => new Vector3(...PATH(i / 16000).pos));
+    for (let i = 1; i < camera.length; i++) expect(camera[i].distanceTo(camera[i - 1])).toBeLessThan(1);
+    const t = new Triangle();
+    const near = new Vector3();
+    const reach = new Box3();
+    const around = new Box3();
+    const tooClose: string[] = [];
+    const inside = new Set<string>();
+    for (const prop of world.group.children.filter((o) => o.name.startsWith("prop:"))) {
+      prop.traverse((o) => {
+        if (!(o instanceof Mesh)) return;
+        const pos = o.geometry.getAttribute("position");
+        const index = o.geometry.getIndex();
+        const corner = (k: number) => new Vector3().fromBufferAttribute(pos, index ? index.getX(k) : k).applyMatrix4(o.matrixWorld);
+        reach.setFromObject(o).expandByScalar(0.5);
+        const close = camera.filter((c) => reach.containsPoint(c));
+        if (!close.length) return;
+        inside.add(prop.name.split(":")[1]);
+        const count = index ? index.count : pos.count;
+        for (let k = 0; k < count; k += 3) {
+          t.set(corner(k), corner(k + 1), corner(k + 2));
+          around.setFromPoints([t.a, t.b, t.c]).expandByScalar(0.5);
+          for (const c of close) {
+            if (!around.containsPoint(c)) continue;
+            t.closestPointToPoint(c, near);
+            const d = near.distanceTo(c);
+            if (d <= 0.5) tooClose.push(`${prop.name} ${o.name}: ${d.toFixed(2)} m at ${c.toArray().map((v) => v.toFixed(1))}`);
+          }
+        }
+      });
+    }
+    expect(tooClose.slice(0, 5)).toEqual([]);
+    // The camera drives under the gantries and the bridge, inside their bounds: the check ran there.
+    expect([...inside].sort()).toEqual(expect.arrayContaining(["contact", "grid", "vehicle-counter"]));
   });
 });

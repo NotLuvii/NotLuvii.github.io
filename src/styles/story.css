@@ -1047,6 +1047,25 @@ main {
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
 }
+/* A figure's own text is always its true value. While it counts up, that text is hidden and an overlay
+   (aria-hidden) shows the count in its place; once it lands, the overlay empties and the text returns. */
+.figure {
+  position: relative;
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+}
+.figure.counting {
+  color: transparent;
+}
+.figure-count {
+  position: absolute;
+  inset: 0;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.figure-count:empty {
+  display: none;
+}
 .points {
   margin-top: 0.875rem;
   display: grid;

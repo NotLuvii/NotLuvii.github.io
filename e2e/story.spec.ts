@@ -590,12 +590,24 @@ test.describe("scroll animations", () => {
     await ready(page);
     const list = "#experience .entries";
     const drawn = () => page.locator(list).evaluate((e) => Number(getComputedStyle(e).getPropertyValue("--drawn")));
-    const figures = () => page.locator(`${list} .figure`).evaluateAll((els) => els.map((e) => [e.textContent, (e as HTMLElement).dataset.to + "%"]));
+    // Each figure's own text is always its true value; the count-up is an overlay drawn on top of it.
+    const figures = () =>
+      page.locator(`${list} .figure`).evaluateAll((els) =>
+        els.map((e) => {
+          const own = [...e.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join("");
+          const count = e.querySelector(".figure-count");
+          return { own, final: (e as HTMLElement).dataset.to + "%", count: count && getComputedStyle(count).display !== "none" ? count.textContent : null, hidden: count?.getAttribute("aria-hidden") ?? null };
+        })
+      );
     await placeTop(page, list, 0.97);
     expect(await drawn()).toBeLessThan(0.05);
     const before = await figures();
     expect(before.length).toBeGreaterThan(0);
-    for (const [shown] of before) expect(shown).toBe("0%");
+    for (const f of before) {
+      expect(f.own).toBe(f.final);
+      expect(f.count).toBe("0%");
+      expect(f.hidden).toBe("true");
+    }
     expect(Number(await page.locator(`${list} > .entry`).first().evaluate((e) => getComputedStyle(e).opacity))).toBeLessThan(0.5);
     await page.evaluate((list) => {
       const el = document.querySelector(list)!;
@@ -603,7 +615,10 @@ test.describe("scroll animations", () => {
     }, list);
     await page.waitForTimeout(250);
     expect(await drawn()).toBeGreaterThan(0.99);
-    for (const [shown, final] of await figures()) expect(shown).toBe(final);
+    for (const f of await figures()) {
+      expect(f.own).toBe(f.final);
+      expect(f.count === null || f.count === f.final).toBe(true);
+    }
     for (const o of await page.locator(`${list} > .entry`).evaluateAll((els) => els.map((e) => getComputedStyle(e).opacity))) expect(o).toBe("1");
   });
 

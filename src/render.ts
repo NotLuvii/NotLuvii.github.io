@@ -38,6 +38,14 @@ let stillSizes: StillSizes = {};
 export const setStillSizes = (s: StillSizes) => {
   stillSizes = s;
 };
+/** The vehicle counter's final totals, from its manifest (set by the build before rendering). */
+export type Totals = { car: number; bus: number; truck: number };
+let totals: Totals | null = null;
+export const setTotals = (t: Totals | null) => {
+  totals = t;
+};
+export const getTotals = () => totals;
+
 const stillSize = (c: Chapter, i: number) => stillSizes[c.sequence]?.[i] ?? [1280, c.device === "wide" ? 720 : 800];
 
 function moments(c: Chapter) {
@@ -96,7 +104,7 @@ function chapter(c: Chapter, index: number) {
       <ol class="moments">${moments(c)}</ol>
       ${
         c.sequence === "traffic"
-          ? `<dl class="counts" data-counts aria-hidden="true"><div><dt>Cars</dt><dd data-car>0</dd></div><div><dt>Buses</dt><dd data-bus>0</dd></div><div><dt>Trucks</dt><dd data-truck>0</dd></div></dl>`
+          ? `<dl class="counts" data-counts aria-hidden="true"><div><dt>Cars</dt><dd data-car>${totals?.car ?? 0}</dd></div><div><dt>Buses</dt><dd data-bus>${totals?.bus ?? 0}</dd></div><div><dt>Trucks</dt><dd data-truck>${totals?.truck ?? 0}</dd></div></dl>`
           : ""
       }
     </div>

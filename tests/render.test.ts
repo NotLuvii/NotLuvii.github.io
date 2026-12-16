@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { chapters, roles, site } from "../src/content";
-import { esc, renderBody, renderHead } from "../src/render";
+import { esc, renderBody, renderHead, setTotals } from "../src/render";
 
 const body = renderBody();
 
@@ -37,6 +37,14 @@ describe("the page as written at build time", () => {
     const marked = [...body.matchAll(/<span class="figure" data-to="(\d+)">(\d+)%<\/span>/g)];
     expect(marked.length).toBeGreaterThan(0);
     for (const [, to, shown] of marked) expect(shown).toBe(to);
+  });
+
+  it("writes the vehicle counter's totals from its manifest, not zeros", () => {
+    setTotals({ car: 32, bus: 3, truck: 1 });
+    const b = renderBody();
+    expect(b).toContain("<dd data-car>32</dd>");
+    expect(b).toContain("<dd data-bus>3</dd>");
+    expect(b).toContain("<dd data-truck>1</dd>");
   });
 
   it("opens outside links in a new tab, and says so", () => {

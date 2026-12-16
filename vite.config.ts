@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 import { chapters } from "./src/content";
-import { renderBody, renderHead, setStillSizes, type StillSizes } from "./src/render";
+import { renderBody, renderHead, setStillSizes, setTotals, type StillSizes, type Totals } from "./src/render";
 
 /** Still sizes from each sequence's manifest, so the stills reserve their space. */
 function stillSizes(): StillSizes {
@@ -13,6 +13,12 @@ function stillSizes(): StillSizes {
     if (existsSync(file)) out[c.sequence] = JSON.parse(readFileSync(file, "utf8")).desktop.stills ?? [];
   }
   return out;
+}
+
+/** The vehicle counter's final totals, from its manifest, so the page states them in its text. */
+function totals(): Totals | null {
+  const file = "public/sequences/traffic/manifest.json";
+  return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")).result.final : null;
 }
 
 /** Until the lap's own HTML lands, its page forwards to the basic portfolio, keeping the hash. */
@@ -27,6 +33,7 @@ function story(): Plugin {
       order: "pre",
       handler: (html) => {
         setStillSizes(stillSizes());
+        setTotals(totals());
         return html
           .replace("<!--basic-head-->", () => renderHead())
           .replace("<!--basic-body-->", () => renderBody())

@@ -1,16 +1,14 @@
-import type { Mesh } from "three";
+import { Color, Fog } from "three";
 import { mountCheckerWhenReady } from "../mount-checker";
 import { chapterFromScroll, scrollFromT, tFromBounds, type Bounds } from "./chapters";
 import { hashId, parseFlags, type Flags } from "./flags";
-import { kmh, updateHud } from "./hud";
+import { updateHud } from "./hud";
 import { fitPanels, keepFocusInView } from "./panels";
 import { KEYFRAMES, PATH } from "./path";
 import { Progress, Spring2 } from "./progress";
 import { createStage, type Stage } from "./stage";
 import { chooseTier } from "./tier";
-import { buildGreybox } from "./world/greybox";
-import { setPulse } from "./world/line";
-import { buildTrace } from "./world/trace";
+import { buildWorld } from "./world";
 
 /* The lap: a fixed WebGL canvas behind a tall native scroll track of real text. Scroll position becomes
    a damped 0–1 progress, and the camera samples a keyframed path with it. The text never waits on any
@@ -59,11 +57,11 @@ function boot() {
     location.replace(`basic.html${location.hash}`);
     return;
   }
-  const world = buildGreybox();
-  stage.scene.add(world);
-  const line = world.getObjectByName("racing-line") as Mesh;
-  const trace = buildTrace();
-  stage.scene.add(trace.mesh);
+  const world = buildWorld(tier);
+  stage.scene.add(world.group);
+  // The far distance fades into the sky's horizon.
+  if (stage.scene.fog instanceof Fog) stage.scene.fog.color.copy(world.horizon);
+  if (stage.scene.background instanceof Color) stage.scene.background.copy(world.horizon);
   performance.mark("lap:stage");
   new ResizeObserver(() => stage.resize()).observe(canvas);
 
@@ -155,7 +153,7 @@ function boot() {
     chapter: 0,
     keys: KEYFRAMES.map((f) => f.at),
     frames: 0,
-    trace: () => trace.state(),
+    trace: () => world.trace(),
     jump,
     redraw: () => (stage.stale = true),
   };
@@ -185,15 +183,14 @@ function boot() {
     const moved = progress.value !== drawnT || Math.abs(sway.x - drawnX) > MOVED || Math.abs(sway.y - drawnY) > MOVED;
     if (jumped) {
       jumped = false;
-      trace.reset(progress.value);
+      world.reset(progress.value);
       stage.stale = true;
     } else if (progress.value !== poseT) {
-      trace.update(progress.value, kmh(progress.velocity));
+      world.update(progress.value, progress.velocity);
     }
     if (progress.value !== poseT) {
       pose = PATH(progress.value);
       poseT = progress.value;
-      setPulse(line, progress.value);
     }
     updateHud({ index: debug.chapter, pose, velocity: progress.velocity }, now);
     if (!stage.lost && (moved || stage.stale)) {

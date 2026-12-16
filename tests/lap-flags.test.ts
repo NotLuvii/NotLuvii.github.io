@@ -37,11 +37,17 @@ describe("quality tiers", () => {
   });
 
   it("caps the pixel ratio per tier as the spec sets", () => {
-    expect(TIERS).toEqual({
+    expect(TIERS).toMatchObject({
       low: { maxDpr: 1, renderScale: 0.75, msaa: false },
       med: { maxDpr: 1.5, renderScale: 1, msaa: true },
       high: { maxDpr: 2, renderScale: 1, msaa: true },
     });
+  });
+
+  it("thins the scenery on the low tier and adds to it on the high one", () => {
+    expect(TIERS.med.density).toBe(1);
+    expect(TIERS.low.density).toBeLessThan(TIERS.med.density);
+    expect(TIERS.high.density).toBeGreaterThan(TIERS.med.density);
   });
 });
 

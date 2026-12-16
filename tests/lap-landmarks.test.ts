@@ -1,9 +1,10 @@
-import { DirectionalLight, HemisphereLight, InstancedMesh, Mesh, MeshStandardMaterial, type Object3D, Vector3 } from "three";
+import { Color, DirectionalLight, HemisphereLight, InstancedMesh, Mesh, MeshStandardMaterial, type Object3D, Points, type PointsMaterial, type ShaderMaterial, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { lap, more } from "../src/content";
 import { PIT_LANE, TRACK_WIDTH } from "../src/lap/circuit";
 import { LANDMARKS } from "../src/lap/landmarks";
-import { buildGreybox } from "../src/lap/world/greybox";
+import { PATH } from "../src/lap/path";
+import { buildWorld } from "../src/lap/world";
 
 const stops = lap.stops.map((s) => s.id);
 const of = (stop: string) => LANDMARKS.filter((l) => l.stop === stop);
@@ -51,28 +52,28 @@ describe("the landmarks", () => {
   });
 });
 
-describe("the grey-box world", () => {
-  const world = buildGreybox();
+describe("the world", () => {
+  const world = buildWorld("med");
   const all: Object3D[] = [];
-  world.traverse((o) => all.push(o));
+  world.group.traverse((o) => all.push(o));
   const meshes = all.filter((o): o is Mesh => o instanceof Mesh);
+  const named = (name: string) => world.group.getObjectByName(name)!;
 
-  it("has the road, kerbs at the corners, the racing line and a box per landmark", () => {
-    expect(world.getObjectByName("road")).toBeInstanceOf(Mesh);
-    const kerbs = world.getObjectByName("kerbs");
+  it("has the road, its edge lines, kerbs at the corners, the racing line and a box per landmark", () => {
+    for (const name of ["road", "pit-lane", "edge-lines", "ground", "racing-line", "speed-trace"]) expect(named(name), name).toBeInstanceOf(Mesh);
+    const kerbs = named("kerbs");
     expect(kerbs).toBeInstanceOf(InstancedMesh);
     expect((kerbs as InstancedMesh).count).toBeGreaterThan(50);
-    expect(world.getObjectByName("racing-line")).toBeInstanceOf(Mesh);
     expect(meshes.filter((m) => m.name.startsWith("landmark:"))).toHaveLength(LANDMARKS.length);
   });
 
-  it("faces the road, the pit lane and the racing line up, so they're seen from above", () => {
+  it("faces the road, the pit lane, the edge lines and the racing line up, so they're seen from above", () => {
     // Each triangle's facing from its corners' order, as back-face culling sees it.
     const a = new Vector3();
     const b = new Vector3();
     const c = new Vector3();
-    for (const name of ["road", "pit-lane", "racing-line"]) {
-      const g = (world.getObjectByName(name) as Mesh).geometry;
+    for (const name of ["road", "pit-lane", "edge-lines", "racing-line"]) {
+      const g = (named(name) as Mesh).geometry;
       const pos = g.getAttribute("position");
       const index = g.getIndex()!;
       for (let t = 0; t < index.count; t += 3 * 97) {
@@ -85,19 +86,61 @@ describe("the grey-box world", () => {
     }
   });
 
-  it("is lit by one sky light and one sun", () => {
+  it("is lit by one sky light and one moon", () => {
     expect(all.filter((o) => o instanceof HemisphereLight)).toHaveLength(1);
-    expect(all.filter((o) => o instanceof DirectionalLight)).toHaveLength(1);
+    const moon = all.filter((o): o is DirectionalLight => o instanceof DirectionalLight);
+    expect(moon).toHaveLength(1);
+    expect(moon[0].color.getHexString()).toBe("9fb3ff");
   });
 
-  it("is greys only, but for the racing line (its colour is tested with it)", () => {
-    for (const m of meshes) {
-      if (m.name === "racing-line") continue;
-      const mat = m.material as MeshStandardMaterial;
-      expect(mat).toBeInstanceOf(MeshStandardMaterial);
-      const c = mat.color;
-      expect(Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b), m.name).toBeLessThan(1e-6);
-      expect(mat.emissive.getHex(), m.name).toBe(0);
+  it("textures the asphalt the same way on every visit", () => {
+    const tex = (m: Object3D) => ((m as Mesh).material as MeshStandardMaterial).map!;
+    const one = (tex(named("road")).image as { data: Uint8Array }).data;
+    const two = (tex(buildWorld("med").group.getObjectByName("road")!).image as { data: Uint8Array }).data;
+    expect(one.length).toBe(256 * 256 * 4);
+    expect(Buffer.from(one).equals(Buffer.from(two))).toBe(true);
+    expect(new Set(one).size).toBeGreaterThan(8);
+  });
+
+  it("puts the night sky and its stars around the camera, beyond the fog, behind everything", () => {
+    const sky = named("sky") as Mesh;
+    const stars = named("stars") as Points;
+    expect((sky.material as ShaderMaterial).fog).toBe(false);
+    expect((stars.material as PointsMaterial).fog).toBe(false);
+    expect((sky.material as ShaderMaterial).depthWrite).toBe(false);
+    expect(sky.renderOrder).toBeLessThan(0);
+    for (const t of [0, 0.3, 0.77]) {
+      world.update(t, 0);
+      sky.updateWorldMatrix(true, true);
+      const camera = new Vector3(...PATH(t).pos);
+      expect(sky.position.distanceTo(camera)).toBeLessThan(1e-6);
+      expect(new Vector3().setFromMatrixPosition(stars.matrixWorld).distanceTo(camera)).toBeLessThan(1e-6);
+    }
+    // Inside the camera's far plane (1000 m), all the way round.
+    sky.geometry.computeBoundingSphere();
+    expect(sky.geometry.boundingSphere!.radius).toBeLessThan(1000);
+  });
+
+  it("puts every star above 15° and keeps the count fixed", () => {
+    const pos = (named("stars") as Points).geometry.getAttribute("position");
+    expect(pos.count).toBe(900);
+    const p = new Vector3();
+    for (let i = 0; i < pos.count; i++) expect(Math.asin(p.fromBufferAttribute(pos, i).normalize().y)).toBeGreaterThan((15 * Math.PI) / 180 - 1e-9);
+  });
+
+  it("keeps the signal colour for the racing line and the speed trace", () => {
+    const signal = new Color(0xd4ff3a);
+    const isSignal = (c?: Color) => !!c && c.getHex() === signal.getHex();
+    const allowed = new Set(["racing-line", "speed-trace", "speed-trace-hairlines"]);
+    for (const o of all) {
+      if (allowed.has(o.name)) continue;
+      const mat = (o as Mesh).material as MeshStandardMaterial & { uniforms?: Record<string, { value: unknown }> } | undefined;
+      if (!mat) continue;
+      expect(isSignal(mat.color), o.name).toBe(false);
+      expect(isSignal(mat.emissive), o.name).toBe(false);
+      for (const [k, u] of Object.entries(mat.uniforms ?? {})) if (u.value instanceof Color) expect(isSignal(u.value), `${o.name} ${k}`).toBe(false);
+      const inst = o as InstancedMesh;
+      if (inst.instanceColor) for (let i = 0; i < inst.count; i++) expect(isSignal(inst.getColorAt(i, new Color())), `${o.name} ${i}`).toBe(false);
     }
   });
 });

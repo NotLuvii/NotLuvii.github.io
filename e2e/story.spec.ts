@@ -146,11 +146,13 @@ test.describe("the story", () => {
         const t = document.getElementById("thread-1")!;
         scrollTo({ top: t.getBoundingClientRect().top + scrollY + (t.offsetHeight - innerHeight) * f, behavior: "instant" });
       }, f);
-      await page.waitForTimeout(300);
       return page.locator("#thread-1 .thread-chip .to").first().evaluate((e) => getComputedStyle(e).opacity);
     };
-    expect(await at(0.1)).toBe("0");
-    expect(await at(0.95)).toBe("1");
+    // The thread's animation loads after the page (a dynamic import, then the recordings' manifests); it
+    // is live once it has placed the chips. Before that, the CSS alone would pass the first check.
+    await expect(page.locator("#thread-1 .thread-chip").first()).toHaveAttribute("style", /translate/);
+    await expect.poll(() => at(0.1)).toBe("0");
+    await expect.poll(() => at(0.95)).toBe("1");
   });
 
   test("nothing overlaps the next chapter's heading when it arrives", async ({ page }) => {

@@ -4,7 +4,7 @@ import { lap } from "../src/content";
 import { chapterStart, globalT } from "../src/lap/chapters";
 import { circuit } from "../src/lap/circuit";
 import { LANDMARKS } from "../src/lap/landmarks";
-import { buildLine, pulse, setPulse } from "../src/lap/world/line";
+import { buildLine, LINE_HDR, pulse, setPulse } from "../src/lap/world/line";
 
 const TOOLS = [1, 2, 3];
 const toolLandmark = (i: number) => LANDMARKS.find((l) => l.stop === lap.stops[i].id)!;
@@ -42,7 +42,9 @@ describe("the racing line", () => {
     expect(mat).toBeInstanceOf(ShaderMaterial);
     expect(mat.blending).toBe(AdditiveBlending);
     expect(mat.depthWrite).toBe(false);
-    expect(mat.uniforms.uColor.value.getHex()).toBe(0xd4ff3a);
+    // Brighter than white, so it blooms; the same colour.
+    expect(LINE_HDR).toBeGreaterThanOrEqual(2);
+    expect(mat.uniforms.uColor.value.clone().multiplyScalar(1 / LINE_HDR).getHex()).toBe(0xd4ff3a);
   });
 
   it("lies on the racing line, 1.8 m wide, just above the road", () => {

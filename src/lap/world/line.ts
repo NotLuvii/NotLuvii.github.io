@@ -10,6 +10,9 @@ import { LANDMARKS } from "../landmarks";
    moves. */
 
 export const SIGNAL = 0xd4ff3a;
+/** How much brighter than white the line's core is drawn, so the look's bloom catches it (and nothing
+    darker). The colour stays the signal colour. */
+export const LINE_HDR = 2.4;
 const HALF_WIDTH = 0.9;
 const STEPS = 3200;
 /** How far either side of a reading moment the pulse shows: 0.6 of a screen of scrolling. */
@@ -104,7 +107,7 @@ export function buildLine(): Mesh {
   const material = new ShaderMaterial({
     uniforms: UniformsUtils.merge([
       UniformsLib.fog,
-      { uColor: { value: new Color(SIGNAL) }, uPulse: { value: 0 }, uPulseU: { value: 0 }, uLength: { value: circuit.length } },
+      { uColor: { value: new Color(SIGNAL).multiplyScalar(LINE_HDR) }, uPulse: { value: 0 }, uPulseU: { value: 0 }, uLength: { value: circuit.length } },
     ]),
     vertexShader,
     fragmentShader,

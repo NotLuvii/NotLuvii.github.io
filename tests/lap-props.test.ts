@@ -9,7 +9,7 @@ import { PATH } from "../src/lap/path";
 import { buildWorld } from "../src/lap/world";
 import { SIGNAL } from "../src/lap/world/line";
 import { FOG } from "../src/lap/world/surface";
-import { loadProps } from "../src/lap/world/props";
+import { LAMP_HDR, loadProps } from "../src/lap/world/props";
 import { fromFiles } from "./support/props";
 
 /* The hero props as the site serves them: public/models/*.glb, built by `npm run art` from art/props.py. */
@@ -231,6 +231,9 @@ describe("the props on the lap", () => {
     };
     expect(lit("grid")).toEqual([true, true, true, true, true]);
     expect(lit("contact")).toEqual([false, false, false, false, false]);
+    // Lit brighter than white, so they bloom.
+    const grid = world.group.children.find((o) => o.name.startsWith("prop:grid:"))!;
+    grid.traverse((o) => o instanceof Mesh && o.name.startsWith("gantry-light-") && expect((o.material as MeshStandardMaterial).emissiveIntensity).toBe(LAMP_HDR));
   });
 
   it("never brings the camera within half a metre of a prop", async () => {

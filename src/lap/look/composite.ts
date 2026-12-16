@@ -1,4 +1,5 @@
 import { ShaderMaterial, Vector2, type Texture } from "three";
+import { BLOOM } from "./bloom";
 import type { FxName } from "./fx";
 import { COMMON, FULLSCREEN_VERT } from "./shaders";
 
@@ -13,6 +14,8 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
     defines,
     uniforms: {
       tScene: { value: null as Texture | null },
+      tBloom: { value: null as Texture | null },
+      uBloomStrength: { value: BLOOM.strength },
       uExposure: { value: 0 },
       uSeed: { value: 0 },
       uResolution: { value: new Vector2(1, 1) },
@@ -20,6 +23,8 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
     vertexShader: FULLSCREEN_VERT,
     fragmentShader: /* glsl */ `
       uniform sampler2D tScene;
+      uniform sampler2D tBloom;
+      uniform float uBloomStrength;
       uniform float uExposure;
       uniform float uSeed;
       uniform vec2 uResolution;
@@ -27,6 +32,9 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
       ${COMMON}
       void main() {
         vec3 c = texture2D(tScene, vUv).rgb;
+        #ifdef FX_BLOOM
+          c += texture2D(tBloom, vUv).rgb * uBloomStrength;
+        #endif
         c *= exp2(uExposure);
         #ifdef FX_TONE
           c = acesFit(c);

@@ -4,6 +4,7 @@ import {
   Mesh,
   OrthographicCamera,
   Scene,
+  Vector2,
   WebGLRenderTarget,
   type PerspectiveCamera,
   type ShaderMaterial,
@@ -11,6 +12,7 @@ import {
   type WebGLRenderer,
 } from "three";
 import { TIERS, type Tier } from "../tier";
+import { BLOOM, createBloom } from "./bloom";
 import { createComposite } from "./composite";
 import type { FxName } from "./fx";
 import type { Grade } from "./grade";
@@ -35,7 +37,7 @@ export type Post = {
 };
 
 /** The passes built so far. */
-const BUILT: readonly FxName[] = ["tone"];
+const BUILT: readonly FxName[] = ["tone", "bloom"];
 
 /** A float colour buffer to draw into: WebGL2 needs one of these extensions to render to half floats. */
 const halfFloatTargets = (renderer: WebGLRenderer) =>
@@ -66,11 +68,16 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
   quadScene.add(quad);
   const quadCamera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const lazy: LazyPass[] = [];
+  const bloom = passes.includes("bloom") ? createBloom(BLOOM.levels[tier]) : undefined;
+  const size = new Vector2(1, 1);
 
-  const draw = (material: ShaderMaterial, target: WebGLRenderTarget | null) => {
+  const draw = (material: ShaderMaterial, target: WebGLRenderTarget | null, add = false) => {
     quad.material = material;
     renderer.setRenderTarget(target);
+    const clear = renderer.autoClear;
+    renderer.autoClear = !add;
     renderer.render(quadScene, quadCamera);
+    renderer.autoClear = clear;
   };
 
   return {
@@ -79,14 +86,18 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
       renderer.info.reset();
       renderer.setRenderTarget(sceneTarget);
       renderer.render(scene, camera);
+      if (bloom) bloom.render(sceneTarget.texture, size, draw);
       const u = composite.uniforms;
       u.tScene.value = sceneTarget.texture;
+      if (bloom) u.tBloom.value = bloom.texture;
       u.uExposure.value = f.grade.exposure;
       u.uSeed.value = f.seed % 1024;
       draw(composite, null);
     },
     resize(width, height) {
       sceneTarget.setSize(width, height);
+      size.set(width, height);
+      bloom?.resize(width, height);
       composite.uniforms.uResolution.value.set(width, height);
       for (const p of lazy) p.resize(width, height);
     },
@@ -97,6 +108,7 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
       sceneTarget.depthTexture?.dispose();
       sceneTarget.dispose();
       composite.dispose();
+      bloom?.dispose();
       quad.geometry.dispose();
       for (const p of lazy) p.dispose();
     },

@@ -16,6 +16,8 @@ const fetchGltf: PropLoad = (url) => (loader ??= new GLTFLoader().setMeshoptDeco
 
 /** The finish gantry's lights stay off: the signal colour is the start's alone, and the intro's camera
     starts just in front of them. */
+/** The start lights' glow: brighter than white, so the look's bloom catches them (the model's own value). */
+export const LAMP_HDR = 4;
 const finishLight = new MeshStandardMaterial({ color: new Color("#1a1c20"), roughness: 0.4 });
 
 function put(into: Group, scene: Object3D, name: string, at: { position: Vec3; yaw: number }) {
@@ -58,6 +60,10 @@ export async function loadProps(
         if (l.kind === "finish")
           prop.traverse((o) => {
             if (o instanceof Mesh && o.name.startsWith("gantry-light-")) o.material = finishLight;
+          });
+        else if (l.kind === "gantry")
+          prop.traverse((o) => {
+            if (o instanceof Mesh && o.name.startsWith("gantry-light-")) (o.material as MeshStandardMaterial).emissiveIntensity = LAMP_HDR;
           });
       });
       loaded.push(spec.name);

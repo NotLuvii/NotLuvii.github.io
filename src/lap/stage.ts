@@ -1,4 +1,4 @@
-import { Color, Fog, GridHelper, MathUtils, PerspectiveCamera, Scene, WebGLRenderer, type Material, type Mesh } from "three";
+import { Color, Fog, MathUtils, PerspectiveCamera, Scene, WebGLRenderer, type Material, type Mesh } from "three";
 import type { Pose } from "./keyframes";
 import { TIERS, type Tier } from "./tier";
 
@@ -32,11 +32,6 @@ export function createStage(canvas: HTMLCanvasElement, tier: Tier): Stage {
   scene.background = new Color(BG);
   scene.fog = new Fog(BG, 30, 240);
   const camera = new PerspectiveCamera(50, 1, 0.1, 1000);
-
-  // Until the grey-box world lands: a ground grid down the length of the lap, so frames aren't empty.
-  const grid = new GridHelper(600, 120, 0x4a4a44, 0x22221f);
-  grid.position.set(0, 0, -100);
-  scene.add(grid);
 
   let lost = false;
   const onLost = (e: Event) => {

@@ -6,6 +6,7 @@ import { fitPanels } from "./panels";
 import { Progress, Spring2 } from "./progress";
 import { createStage, type Stage } from "./stage";
 import { chooseTier } from "./tier";
+import { buildGreybox } from "./world/greybox";
 
 /* The lap: a fixed WebGL canvas behind a tall native scroll track of real text. Scroll position becomes
    a damped 0–1 progress, and the camera samples a keyframed path with it. The text never waits on any
@@ -29,7 +30,7 @@ declare global {
   }
 }
 
-/** Until the camera path is authored (Phase 2): a dolly down the grid, looking ahead. */
+/** Until the camera path is authored (Task 11): a dolly up the main straight, looking ahead. */
 const FRAMES: Keyframe[] = [
   { at: 0, pos: [0, 2, 10], look: [0, 2, -20], fov: 50 },
   { at: 1, pos: [0, 2, -200], look: [0, 2, -230], fov: 50 },
@@ -56,6 +57,7 @@ function boot() {
     location.replace(`basic.html${location.hash}`);
     return;
   }
+  stage.scene.add(buildGreybox());
   performance.mark("lap:stage");
   new ResizeObserver(() => stage.resize()).observe(canvas);
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { circuit, CORNERS, PIT_SIDE, TRACK_WIDTH } from "../src/lap/circuit";
+import { circuit, CORNERS, PIT_LANE, TRACK_WIDTH } from "../src/lap/circuit";
 
 const L = circuit.length;
 const metres = (m: number) => m / L;
@@ -70,11 +70,19 @@ describe("the circuit", () => {
       }
     expect(closest.d, closest.where).toBeGreaterThan(2 * TRACK_WIDTH);
     let pit = Infinity;
-    for (let m = 0; m <= 500; m += 10) {
-      const p = circuit.at(metres(m), PIT_SIDE, 0);
+    for (let u = PIT_LANE.from; u <= PIT_LANE.to; u += metres(10)) {
+      const p = circuit.at(u, PIT_LANE.side, 0);
       for (const b of pts) pit = Math.min(pit, dist(p, b.p));
     }
     expect(pit).toBeGreaterThan(18);
+  });
+
+  it("has a pit lane at least 350 m long between the back straight and the final corner", () => {
+    const last = CORNERS[CORNERS.length - 1];
+    expect((PIT_LANE.to - PIT_LANE.from) * L).toBeGreaterThanOrEqual(350);
+    expect(PIT_LANE.from).toBeGreaterThan(0.5);
+    expect(PIT_LANE.to).toBeLessThan(last.u);
+    expect(PIT_LANE.side).toBeLessThan(-TRACK_WIDTH);
   });
 });
 

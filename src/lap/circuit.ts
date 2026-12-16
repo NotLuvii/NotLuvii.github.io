@@ -2,13 +2,11 @@ import { CatmullRomCurve3, Vector3 } from "three";
 import type { Vec3 } from "./keyframes";
 
 /* The circuit: one closed, original track, drawn clockwise seen from above, with travel up the main
-   straight towards −z. Everything on the lap is placed along it: the asphalt, the racing line (the
+   straight towards −z; the start and finish lines are both on the main straight. Everything on the lap is placed along it: the asphalt, the racing line (the
    site's thread), the landmarks and the camera. Distances are in metres. */
 
 /** Asphalt width. */
 export const TRACK_WIDTH = 12;
-/** The pit lane runs beside the main straight, this far to the left of the centreline. */
-export const PIT_SIDE = -30;
 
 /** Control points, as [east, north] in metres; the curve starts at the first, on the main straight. */
 const POINTS: [number, number][] = [
@@ -194,3 +192,12 @@ export const circuit = {
   /** The racing line's offset from the centreline at u, in metres, positive to the right. */
   line: (u: number) => sample(offset, u),
 };
+
+/** The pit lane: beside the bottom of the lap, from after the turn off the back straight to before the
+    final corner, 30 m to the left of the centreline (outside the loop). The lap visits it after the
+    sectors and before the finish, so its garages and the paddock behind them come in chapter order. */
+export const PIT_LANE = (() => {
+  const offBack = CORNERS[CORNERS.length - 2];
+  const final = CORNERS[CORNERS.length - 1];
+  return { from: offBack.u + 80 / length, to: final.u - 90 / length, side: -30 };
+})();

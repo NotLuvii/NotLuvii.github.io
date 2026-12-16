@@ -53,7 +53,9 @@ html {
   display: flex;
   align-items: center;
   gap: 1.25rem;
-  background: linear-gradient(rgba(5, 5, 5, 0.85), rgba(5, 5, 5, 0));
+  /* Solid behind the name and the links, where a tall pinned panel's top lines pass underneath, then a
+     short fade into the scene. */
+  background: linear-gradient(var(--bg) 70%, rgba(5, 5, 5, 0));
   /* Only the controls catch the pointer; the rest of the HUD and the map let it through to the page. */
   pointer-events: none;
 }
@@ -173,11 +175,7 @@ html {
   gap: 1rem;
 }
 @media (min-width: 60rem) and (min-height: 45rem) {
-  .stop-grid .panel,
-  .stop-scam-detection .panel,
-  .stop-resume-analyzer .panel,
-  .stop-vehicle-counter .panel,
-  .stop-contact .panel {
+  .panel {
     position: sticky;
     /* A panel taller than the screen holds by its bottom edge (src/lap/panels.ts). */
     top: var(--panel-top, 0px);

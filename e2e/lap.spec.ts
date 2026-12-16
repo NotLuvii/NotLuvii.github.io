@@ -8,6 +8,7 @@ import { axe } from "./helpers";
    quality, and software rendering at the low tier is about 2.4× cheaper per frame, which keeps the
    damped camera's timing real when every worker is drawing at once. */
 const LAP = "/?force3d&q=low";
+const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 700;
 
 test.describe("the gate", () => {
   test("reduced motion goes to the basic page, keeping the place", async ({ browser }) => {
@@ -273,6 +274,57 @@ test.describe("the HUD", () => {
       const [x, y] = await marker(page);
       return Math.hypot(x - atGrid[0], y - atGrid[1]);
     }).toBeGreaterThan(10);
+  });
+
+  test("on a large screen, every chapter's text stays on screen all through its chapter", async ({ page }) => {
+    test.skip(isPhone(page), "phones scroll the text with the page");
+    await page.goto(LAP);
+    await running(page);
+    for (const { id } of lap.stops) {
+      for (const f of [0.1, 0.5, 0.9]) {
+        const visible = await page.locator(`#${id}`).evaluate((s: HTMLElement, f) => {
+          const top = s.getBoundingClientRect().top + scrollY;
+          scrollTo({ top: top + f * (s.offsetHeight - innerHeight), behavior: "instant" });
+          const r = s.querySelector(".panel")!.getBoundingClientRect();
+          return Math.min(r.bottom, innerHeight) - Math.max(r.top, 0);
+        }, f);
+        expect(visible, `${id} at ${f}`).toBeGreaterThan(200);
+      }
+    }
+  });
+
+  test("on a large screen, text pinned under the HUD never shows through it", async ({ page }) => {
+    test.skip(isPhone(page), "phones scroll the text with the page");
+    await page.goto(LAP);
+    await running(page);
+    const band = await page.locator(".wordmark").evaluate((w) => {
+      const r = w.getBoundingClientRect();
+      return { x: Math.ceil(r.right) + 24, y: 0, width: 560, height: Math.floor(r.top + r.height / 2) + 6 };
+    });
+    for (const { id } of lap.stops) {
+      await page.locator(`#${id}`).evaluate((s: HTMLElement) => {
+        const top = s.getBoundingClientRect().top + scrollY;
+        scrollTo({ top: top + 0.9 * (s.offsetHeight - innerHeight), behavior: "instant" });
+      });
+      await page.waitForTimeout(100);
+      const png = (await page.screenshot({ clip: band })).toString("base64");
+      // The brightest pixel in the band beside the name: text showing through would be near-white.
+      const brightest = await page.evaluate(async (b64) => {
+        const img = new Image();
+        img.src = `data:image/png;base64,${b64}`;
+        await img.decode();
+        const c = document.createElement("canvas");
+        c.width = img.width;
+        c.height = img.height;
+        const g = c.getContext("2d")!;
+        g.drawImage(img, 0, 0);
+        const d = g.getImageData(0, 0, c.width, c.height).data;
+        let max = 0;
+        for (let i = 0; i < d.length; i += 4) max = Math.max(max, (d[i] + d[i + 1] + d[i + 2]) / 3);
+        return max;
+      }, png);
+      expect(brightest, id).toBeLessThan(40);
+    }
   });
 
   test("the map's links take the lap to their chapter", async ({ page }) => {

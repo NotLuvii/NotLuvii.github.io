@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 import { chapters } from "./src/content";
+import { GATE, NOSCRIPT } from "./src/lap/gate";
 import { renderBody, renderHead, setStillSizes, setTotals, type StillSizes, type Totals } from "./src/render";
 
 /** Still sizes from each sequence's manifest, so the stills reserve their space. */
@@ -37,7 +38,7 @@ function story(): Plugin {
         return html
           .replace("<!--basic-head-->", () => renderHead())
           .replace("<!--basic-body-->", () => renderBody())
-          .replace("<!--lap-head-->", () => LAP_FORWARD)
+          .replace("<!--lap-head-->", () => `<script>${GATE}</script>${NOSCRIPT}${LAP_FORWARD}`)
           .replace("<!--lap-body-->", () => "");
       },
     },

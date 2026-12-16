@@ -302,6 +302,15 @@ a {
   .motion-toggle {
     margin-right: 0;
   }
+  /* "3D version" shows as "3D"; the rest is read out but not drawn. */
+  .version3d-more {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 /* The narrowest phones: a little less padding, so even a wide font fits the bar. */
 @media (max-width: 22.5rem) {

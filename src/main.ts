@@ -36,6 +36,16 @@ if (!reduce.matches) {
   import("./motion").then((m) => m.startMotion());
 }
 
+/* The 3D version, offered only where its gate would let the visitor in: motion welcome and WebGL2. */
+const version3d = document.querySelector<HTMLElement>("[data-version3d]");
+if (version3d && !reduce.matches) {
+  try {
+    if (document.createElement("canvas").getContext("webgl2")) version3d.hidden = false;
+  } catch {
+    /* no WebGL: the basic page is the whole site here */
+  }
+}
+
 /* The field of dots behind every section (drawn still with reduced motion), and the greeting. Both move
    on their own, so they come with a way to pause them, remembered on this device. */
 const field = startField({ still: reduce.matches });

@@ -1,4 +1,4 @@
-import { about, chapters, education, greeting, more, roles, site, thread, type Chapter } from "./content";
+import { about, chapters, education, greeting, lap, more, roles, site, thread, type Chapter } from "./content";
 
 /** Escape text for HTML. */
 export const esc = (s: string) =>
@@ -212,6 +212,12 @@ function contact() {
 </section>`;
 }
 
+/** "3D version": on phones the bar shows only the first word; the rest stays for screen readers. */
+function version3dLabel() {
+  const [first, ...rest] = lap.version3d.split(" ");
+  return `${esc(first)}<span class="version3d-more"> ${esc(rest.join(" "))}</span>`;
+}
+
 export function renderBody() {
   return `
 <a class="skip" href="#work">Skip to the work</a>
@@ -227,6 +233,7 @@ export function renderBody() {
       </ul>
     </nav>
     <button class="motion-toggle" type="button" data-motion-toggle hidden><span class="motion-toggle-icon" aria-hidden="true"></span><span class="visually-hidden" data-motion-label>Pause motion</span></button>
+    <a class="pill small" href="./" data-version3d hidden>${version3dLabel()}</a>
     <a class="pill small" href="${esc(site.resume)}" download>Resume</a>
   </div>
 </header>

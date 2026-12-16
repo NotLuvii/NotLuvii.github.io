@@ -44,3 +44,35 @@ export function chapterAt(t: number): { index: number; local: number } {
 
 /** Lap progress for a scroll position, with `vh` the height of one viewport in pixels. */
 export const tFromScroll = (scrollY: number, vh: number) => clamp01(scrollY / (RANGE * vh));
+
+/** Where the stops' sections really are on the page, in pixels: each one's top, and the foot of the
+    scroll (the page height less one screen). Measured from layout, so a section that has grown past its
+    span (large text, a narrow screen) still starts its chapter exactly where its text begins. */
+export type Bounds = { tops: number[]; end: number };
+
+/** Lap progress for a scroll position: piecewise linear between the stops' tops, and 1 at the foot. */
+export function tFromBounds(scrollY: number, b: Bounds): number {
+  if (scrollY <= 0) return 0;
+  if (scrollY >= b.end - 0.5) return 1;
+  const i = chapterFromScroll(scrollY, b, 0);
+  const from = b.tops[i];
+  const to = i < b.tops.length - 1 ? b.tops[i + 1] : b.end;
+  return to > from ? globalT(i, (scrollY - from) / (to - from)) : chapterStart(i);
+}
+
+/** The scroll position for a lap progress: the inverse of tFromBounds. */
+export function scrollFromT(t: number, b: Bounds): number {
+  const { index, local } = chapterAt(t);
+  if (t >= 1) return b.end;
+  const from = b.tops[index];
+  const to = index < b.tops.length - 1 ? b.tops[index + 1] : b.end;
+  return from + local * (to - from);
+}
+
+/** Which stop is on screen at a scroll position. `slack` forgives sub-pixel rounding at a stop's top,
+    so a link that lands on a section's first line names that section. */
+export function chapterFromScroll(scrollY: number, b: Bounds, slack = 1): number {
+  let index = 0;
+  for (let i = 1; i < b.tops.length; i++) if (b.tops[i] <= scrollY + slack) index = i;
+  return index;
+}

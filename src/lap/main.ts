@@ -1,6 +1,220 @@
-/* The 3D lap. Built up task by task (docs/superpowers/plans/2026-12-15-hot-lap-phases-1-2.md). */
 import { mountCheckerWhenReady } from "../mount-checker";
+import { chapterFromScroll, scrollFromT, tFromBounds, type Bounds } from "./chapters";
+import { parseFlags, type Flags } from "./flags";
+import { createPath, type Keyframe } from "./keyframes";
 import { fitPanels } from "./panels";
+import { Progress, Spring2 } from "./progress";
+import { createStage, type Stage } from "./stage";
+import { chooseTier } from "./tier";
 
+/* The lap: a fixed WebGL canvas behind a tall native scroll track of real text. Scroll position becomes
+   a damped 0–1 progress, and the camera samples a keyframed path with it. The text never waits on any
+   of this: the checker and the panels work before the first frame, and without one. */
+
+type LapDebug = {
+  t: number;
+  target: number;
+  velocity: number;
+  chapter: number;
+  /** Each keyframe's lap progress, for ?s and tests. */
+  keys: number[];
+  /** Frames drawn so far: the lap draws only when something moves. */
+  frames: number;
+  jump(key: string | number): void;
+  redraw(): void;
+};
+declare global {
+  interface Window {
+    __lap?: LapDebug;
+  }
+}
+
+/** Until the camera path is authored (Phase 2): a dolly down the grid, looking ahead. */
+const FRAMES: Keyframe[] = [
+  { at: 0, pos: [0, 2, 10], look: [0, 2, -20], fov: 50 },
+  { at: 1, pos: [0, 2, -200], look: [0, 2, -230], fov: 50 },
+];
+
+performance.mark("lap:start");
 mountCheckerWhenReady();
 fitPanels();
+boot();
+
+function boot() {
+  const html = document.documentElement;
+  const flags = parseFlags(location.search);
+  performance.mark("lap:flags");
+  const tier = chooseTier(flags, { coarse: matchMedia("(pointer: coarse)").matches, minDim: Math.min(innerWidth, innerHeight) });
+  if (flags.clean) html.classList.add("clean");
+
+  const canvas = document.getElementById("gl") as HTMLCanvasElement;
+  let stage: Stage;
+  try {
+    stage = createStage(canvas, tier);
+  } catch {
+    // The gate found WebGL2, but the renderer couldn't start: the basic portfolio has everything.
+    location.replace(`basic.html${location.hash}`);
+    return;
+  }
+  performance.mark("lap:stage");
+  new ResizeObserver(() => stage.resize()).observe(canvas);
+
+  const track = document.getElementById("track") as HTMLElement;
+  const stops = [...track.querySelectorAll<HTMLElement>(".stop")];
+  const measure = (): Bounds => ({
+    tops: stops.map((s) => s.getBoundingClientRect().top + scrollY),
+    end: Math.max(0, html.scrollHeight - innerHeight),
+  });
+  let bounds = measure();
+  let trackHeight = track.offsetHeight;
+
+  const path = createPath(FRAMES);
+  const progress = new Progress();
+  const settle = () => {
+    progress.target = tFromBounds(scrollY, bounds);
+    progress.snap();
+  };
+  const scrollToY = (top: number) => scrollTo({ top, behavior: "instant" });
+
+  /** Go straight to a keyframe (a number) or to an element by id, with the camera already there. */
+  function jump(key: string | number) {
+    bounds = measure();
+    if (typeof key === "number") {
+      const k = FRAMES[Math.min(Math.max(0, Math.floor(key)), FRAMES.length - 1)];
+      scrollToY(scrollFromT(k.at, bounds));
+    } else {
+      document.getElementById(key)?.scrollIntoView({ block: "start", behavior: "instant" });
+    }
+    settle();
+  }
+
+  // Where to start: ?s, then ?chapter, then the address's #hash; otherwise wherever the page is.
+  const hash = decodeURIComponent(location.hash.slice(1));
+  const start: string | number | undefined = flags.s ?? flags.chapter ?? (hash || undefined);
+  if (start !== undefined) jump(start);
+  else settle();
+
+  // The browser may restore a reload's scroll position at load: start there too, unless the reader has
+  // already begun to scroll.
+  let touched = false;
+  for (const type of ["wheel", "touchstart", "keydown", "pointerdown"]) addEventListener(type, () => (touched = true), { once: true, passive: true });
+  if (document.readyState !== "complete")
+    addEventListener(
+      "load",
+      () => {
+        bounds = measure();
+        if (!touched) settle();
+      },
+      { once: true }
+    );
+
+  // A new viewport size (a rotated phone, a resized window) resizes the sections: keep the reader's
+  // place in the lap rather than their pixel offset. A phone's address bar showing or hiding leaves the
+  // sections alone (they're sized in svh), so it changes nothing. Content that grows on its own (the
+  // checker's result) re-measures without moving anyone.
+  addEventListener("resize", () => {
+    const keep = progress.target;
+    bounds = measure();
+    if (Math.abs(track.offsetHeight - trackHeight) > 1) {
+      trackHeight = track.offsetHeight;
+      scrollToY(scrollFromT(keep, bounds));
+    }
+  });
+  new ResizeObserver(() => {
+    bounds = measure();
+    trackHeight = track.offsetHeight;
+  }).observe(track);
+
+  // Pointer parallax, on fine pointers only: the camera leans up to 1.5° towards the pointer.
+  const sway = new Spring2();
+  let px = 0;
+  let py = 0;
+  if (matchMedia("(pointer: fine)").matches) {
+    addEventListener("pointermove", (e) => {
+      px = (e.clientX / innerWidth) * 2 - 1;
+      py = (e.clientY / innerHeight) * 2 - 1;
+    }, { passive: true });
+    html.addEventListener("pointerleave", () => (px = py = 0));
+  }
+
+  const debug: LapDebug = {
+    t: 0,
+    target: 0,
+    velocity: 0,
+    chapter: 0,
+    keys: FRAMES.map((f) => f.at),
+    frames: 0,
+    jump,
+    redraw: () => (stage.stale = true),
+  };
+  window.__lap = debug;
+  const meter = flags.perf ? perfMeter() : undefined;
+
+  let last = performance.now();
+  let first = true;
+  // What the last drawn frame showed: the lap draws again only when one of these moves, so a reader
+  // who stops on a chapter costs the battery nothing.
+  let drawnT = NaN;
+  let drawnX = NaN;
+  let drawnY = NaN;
+  const MOVED = 1e-6;
+  function frame(now: number) {
+    const dt = (now - last) / 1000;
+    last = now;
+    progress.target = tFromBounds(scrollY, bounds);
+    progress.step(dt);
+    sway.step(px, py, dt);
+    debug.t = progress.value;
+    debug.target = progress.target;
+    debug.velocity = progress.velocity;
+    debug.chapter = chapterFromScroll(scrollY, bounds);
+    const moved = progress.value !== drawnT || Math.abs(sway.x - drawnX) > MOVED || Math.abs(sway.y - drawnY) > MOVED;
+    if (!stage.lost && (moved || stage.stale)) {
+      stage.render(path(progress.value), sway);
+      drawnT = progress.value;
+      drawnX = sway.x;
+      drawnY = sway.y;
+      debug.frames++;
+      if (first) {
+        first = false;
+        html.dataset.lap = "running";
+        performance.mark("lap:first-frame");
+        if (flags.perf) reportBoot(flags);
+      }
+    }
+    meter?.(dt);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
+/** ?perf: how long each boot step took, in the console. */
+function reportBoot(flags: Flags) {
+  const steps: [string, string, string][] = [
+    ["flags", "lap:start", "lap:flags"],
+    ["stage", "lap:flags", "lap:stage"],
+    ["first frame", "lap:stage", "lap:first-frame"],
+    ["boot", "lap:start", "lap:first-frame"],
+  ];
+  const rows = Object.fromEntries(steps.map(([name, a, b]) => [name, Math.round(performance.measure(`lap:${name}`, a, b).duration)]));
+  console.info("[lap] boot ms", { ...rows, "since navigation": Math.round(performance.now()) }, flags);
+}
+
+/** ?perf: a small frames-per-second and frame-time readout, refreshed twice a second. */
+function perfMeter() {
+  const el = document.createElement("div");
+  el.className = "perf";
+  el.setAttribute("aria-hidden", "true");
+  document.body.append(el);
+  let frames = 0;
+  let time = 0;
+  return (dt: number) => {
+    frames++;
+    time += dt;
+    if (time >= 0.5) {
+      el.textContent = `${Math.round(frames / time)} fps · ${((time / frames) * 1000).toFixed(1)} ms`;
+      frames = 0;
+      time = 0;
+    }
+  };
+}

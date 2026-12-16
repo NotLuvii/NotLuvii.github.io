@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { lap, site } from "../src/content";
 import { axe } from "./helpers";
 
@@ -96,5 +96,156 @@ test.describe("the lap page", () => {
     expect(reachedEnd, seen.join(" | ")).toBe(true);
     // The way out comes first.
     expect(seen[0]).toContain(lap.skip);
+  });
+});
+
+type Lap = { t: number; target: number; velocity: number; chapter: number; keys: number[]; frames: number; redraw(): void };
+const lapState = (page: Page) => page.evaluate(() => {
+  const l = (window as unknown as { __lap: Lap }).__lap;
+  return { t: l.t, target: l.target, velocity: l.velocity, chapter: l.chapter, keys: l.keys, frames: l.frames };
+});
+const running = (page: Page) => expect(page.locator("html[data-lap=running]")).toHaveCount(1, { timeout: 15_000 });
+
+/** How much the canvas varies, read in an animation frame right after the lap's own render: the lap only
+    draws when something moves, so this asks it to redraw, then reads in the same frame, while the frame's
+    drawing buffer is still intact (no preserveDrawingBuffer needed). 0 means a flat colour. */
+const canvasSpread = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        (window as unknown as { __lap: Lap }).__lap.redraw();
+        requestAnimationFrame(() => {
+          const c = document.createElement("canvas");
+          c.width = c.height = 64;
+          const ctx = c.getContext("2d")!;
+          ctx.drawImage(document.getElementById("gl") as HTMLCanvasElement, 0, 0, 64, 64);
+          const d = ctx.getImageData(0, 0, 64, 64).data;
+          let lo = 765;
+          let hi = 0;
+          for (let i = 0; i < d.length; i += 4) {
+            const v = d[i] + d[i + 1] + d[i + 2];
+            lo = Math.min(lo, v);
+            hi = Math.max(hi, v);
+          }
+          resolve(hi - lo);
+        });
+      })
+  );
+
+test.describe("the running lap", () => {
+  test("renders a frame that isn't a flat colour, with no errors", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+    await page.goto(LAP);
+    await running(page);
+    await expect.poll(() => canvasSpread(page)).toBeGreaterThan(20);
+    await page.evaluate(() => scrollTo(0, 4000));
+    await page.waitForTimeout(500);
+    expect(errors).toEqual([]);
+  });
+
+  test("scrolling drives the lap", async ({ page }) => {
+    await page.goto(LAP);
+    await running(page);
+    await page.locator("#resume-analyzer").evaluate((e) => scrollTo(0, e.getBoundingClientRect().top + scrollY));
+    // Damping alone takes about 1.6 s to close a jump of this size to within 0.005.
+    await expect.poll(async () => {
+      const s = await lapState(page);
+      return s.chapter === 2 && Math.abs(s.t - s.target) < 0.005;
+    }, { timeout: 3_000 }).toBe(true);
+  });
+
+  test("a deep link starts the camera at its chapter, with no fly-in from the grid", async ({ page }) => {
+    await page.goto(`${LAP}#vehicle-counter`);
+    await running(page);
+    const s = await lapState(page);
+    expect(s.chapter).toBe(3);
+    expect(Math.abs(s.t - s.target)).toBeLessThan(0.01);
+    expect(s.target).toBeGreaterThan(0.4);
+  });
+
+  test("End and Home land exactly on the lap's ends", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto(LAP);
+    await running(page);
+    // The browser scrolls to the end on its own (smoothly), then the camera follows: damping alone takes
+    // about 2.7 s to close the whole lap to within 0.001.
+    await page.keyboard.press("End");
+    await expect.poll(async () => (await lapState(page)).target, { timeout: 3_000 }).toBe(1);
+    await expect.poll(async () => (await lapState(page)).t, { timeout: 4_000 }).toBeGreaterThan(0.999);
+    await expect.poll(async () => (await lapState(page)).t, { timeout: 4_000 }).toBe(1);
+    await page.keyboard.press("Home");
+    await expect.poll(async () => (await lapState(page)).target, { timeout: 3_000 }).toBe(0);
+    await expect.poll(async () => (await lapState(page)).t, { timeout: 4_000 }).toBeLessThan(0.001);
+    const s = await lapState(page);
+    expect(Number.isFinite(s.velocity)).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
+  test("the phone's address bar showing or hiding doesn't move the lap", async ({ browser }) => {
+    const ctx = await browser.newContext({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true });
+    const page = await ctx.newPage();
+    await page.goto(LAP);
+    await running(page);
+    await page.locator("#resume-analyzer").evaluate((e) => scrollTo(0, e.getBoundingClientRect().top + scrollY + (e as HTMLElement).offsetHeight / 2));
+    await expect.poll(async () => (await lapState(page)).chapter).toBe(2);
+    const before = (await lapState(page)).target;
+    await page.setViewportSize({ width: 412, height: 835 });
+    await page.waitForTimeout(300);
+    const after = await lapState(page);
+    expect(after.chapter).toBe(2);
+    expect(Math.abs(after.target - before)).toBeLessThan(0.01);
+    await ctx.close();
+  });
+
+  test("losing the WebGL context keeps the text, and rendering comes back", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto(`${LAP}#scam-detection`);
+    await running(page);
+    await page.evaluate(() => {
+      const ext = (document.getElementById("gl") as HTMLCanvasElement).getContext("webgl2")!.getExtension("WEBGL_lose_context")!;
+      (window as unknown as { __lose: WEBGL_lose_context }).__lose = ext;
+      ext.loseContext();
+    });
+    await page.waitForTimeout(300);
+    await expect(page.getByRole("heading", { level: 2, name: "It tells you why." })).toBeVisible();
+    await page.evaluate(() => (window as unknown as { __lose: WEBGL_lose_context }).__lose.restoreContext());
+    await expect.poll(() => canvasSpread(page), { timeout: 2_000 }).toBeGreaterThan(20);
+    expect(errors).toEqual([]);
+  });
+
+  test("?clean hides the HUD and the map, and keeps the text", async ({ page }) => {
+    await page.goto(`${LAP}&clean`);
+    await running(page);
+    for (const sel of [".hud", ".map"]) expect(await page.locator(sel).evaluate((e) => getComputedStyle(e).visibility)).toBe("hidden");
+    await expect(page.locator("h1")).toBeVisible();
+  });
+
+  test("?s= jumps to a keyframe", async ({ page }) => {
+    await page.goto(`${LAP}&s=1`);
+    await running(page);
+    const s = await lapState(page);
+    expect(Math.abs(s.target - s.keys[1])).toBeLessThan(0.002);
+    expect(Math.abs(s.t - s.target)).toBeLessThan(0.01);
+  });
+
+  test("draws only when something moves", async ({ page }) => {
+    await page.goto(LAP);
+    await running(page);
+    await page.waitForTimeout(300);
+    const a = (await lapState(page)).frames;
+    await page.waitForTimeout(500);
+    expect((await lapState(page)).frames).toBe(a);
+    await page.evaluate(() => scrollBy(0, 600));
+    await expect.poll(async () => (await lapState(page)).frames).toBeGreaterThan(a + 5);
+  });
+
+  test("?chapter= jumps to a chapter", async ({ page }) => {
+    await page.goto(`${LAP}&chapter=paddock`);
+    await running(page);
+    expect((await lapState(page)).chapter).toBe(5);
   });
 });

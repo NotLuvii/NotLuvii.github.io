@@ -34,7 +34,7 @@ describe("the circuit", () => {
   });
 
   it("has esses: three corners in a row that alternate direction, within 350 m", () => {
-    const found = CORNERS.some((c, i) => {
+    const found = CORNERS.some((_, i) => {
       const run = CORNERS.slice(i, i + 3);
       if (run.length < 3) return false;
       const signs = run.map((r) => Math.sign(circuit.curvature(r.u)));

@@ -1,21 +1,11 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { axe } from "./helpers";
 import { chapters, greeting, site } from "../src/content";
 
 /** Today's page, now the basic portfolio; "/" is the 3D lap. */
 const BASIC = "/basic.html";
-const AXE = readFileSync("node_modules/axe-core/axe.min.js", "utf8");
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 700;
-
-async function axe(page: Page) {
-  await page.addScriptTag({ content: AXE });
-  return page.evaluate(async () => {
-    const r = await (window as unknown as { axe: { run: (d: Document, o: object) => Promise<{ violations: { id: string; nodes: unknown[] }[] }> } }).axe.run(document, {
-      runOnly: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa", "best-practice"],
-    });
-    return r.violations.map((v) => `${v.id} x${v.nodes.length}`);
-  });
-}
 
 /** Scroll to a fraction of the way through a chapter's stage track. */
 async function into(page: Page, id: string, f: number) {

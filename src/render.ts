@@ -8,7 +8,7 @@ export const esc = (s: string) =>
 const figs = (s: string) => esc(s).replace(/(\d+)%/g, '<span class="figure" data-to="$1">$1%</span>');
 
 const ext = (href: string) => /^https?:/.test(href);
-const link = (label: string, href: string, cls = "text-link") =>
+export const link = (label: string, href: string, cls = "text-link") =>
   `<a class="${cls}" href="${esc(href)}"${ext(href) ? ' target="_blank" rel="noopener"' : ""}>${esc(label)}${
     ext(href) ? '<span class="visually-hidden"> (opens in a new tab)</span><span class="arrow" aria-hidden="true">↗</span>' : ""
   }</a>`;
@@ -64,7 +64,7 @@ function moments(c: Chapter) {
     .join("");
 }
 
-function checker() {
+export function checker() {
   return `
   <section class="try" id="try" aria-labelledby="try-title">
     <h3 id="try-title" class="try-title">Try it on your own text</h3>

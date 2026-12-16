@@ -1,0 +1,382 @@
+/* The 3D lap: a fixed canvas behind a tall scroll track of real text. Tokens, type and links come from
+   the basic page's base.css; here the stage is near-black, the text warm off-white, and the signal
+   colour, #d4ff3a, is the one accent: the racing line, the focus ring, what each tool caught. */
+@import "../styles/base.css";
+@import "../styles/checker.css";
+
+:root {
+  --bg: #050505;
+  --text: #efece4;
+  --text-2: rgba(239, 236, 228, 0.74);
+  --text-3: rgba(239, 236, 228, 0.6);
+  --focus: #d4ff3a;
+  --scrim: rgba(5, 5, 5, 0.78);
+  --hud-h: 3.5rem;
+  --map-h: 0rem;
+}
+html {
+  scroll-padding-top: calc(var(--hud-h) + 1rem);
+  scroll-padding-bottom: calc(var(--map-h) + 1rem);
+}
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+.skip {
+  background: var(--signal);
+}
+
+/* ── The stage ── */
+#gl {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  z-index: 0;
+}
+#track {
+  position: relative;
+  z-index: 1;
+}
+
+/* ── Always on screen: the name, where you are, your scroll speed, and the ways out ── */
+.hud {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 20;
+  min-height: var(--hud-h);
+  padding: 0 var(--gutter);
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  background: linear-gradient(rgba(5, 5, 5, 0.85), rgba(5, 5, 5, 0));
+  /* Only the controls catch the pointer; the rest of the HUD and the map let it through to the page. */
+  pointer-events: none;
+}
+.hud a,
+.map a {
+  pointer-events: auto;
+}
+.wordmark {
+  margin-right: auto;
+  min-height: 2.75rem;
+  display: inline-flex;
+  align-items: center;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.counter {
+  font-size: 0.875rem;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.speed {
+  display: grid;
+  grid-template-columns: auto auto;
+  column-gap: 0.3rem;
+  align-items: baseline;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.speed-value {
+  min-width: 3ch;
+  text-align: right;
+  color: var(--signal);
+}
+.speed-label {
+  grid-column: 1 / -1;
+  font-size: 0.6875rem;
+  letter-spacing: 0.06em;
+  font-variant-caps: all-small-caps;
+  color: var(--text-3);
+}
+.hud-link {
+  min-height: 2.75rem;
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.875rem;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-decoration-color: rgba(239, 236, 228, 0.35);
+  text-underline-offset: 0.25em;
+}
+
+/* ── The track map: the lap's outline and a link to every stop ── */
+.map {
+  position: fixed;
+  right: var(--gutter);
+  bottom: 1.25rem;
+  z-index: 20;
+  display: flex;
+  align-items: flex-end;
+  gap: 1rem;
+  pointer-events: none;
+}
+.map-trace {
+  width: 8rem;
+  height: 8rem;
+}
+.map a {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 1.75rem;
+  font-size: 0.8125rem;
+  color: var(--text-2);
+  text-decoration: none;
+}
+.map a[aria-current="step"] {
+  color: var(--text);
+}
+.map-n {
+  width: 1.25rem;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── The stops: each a section as tall as its span, its text in a panel that holds still ── */
+.stop {
+  position: relative;
+  min-height: calc(var(--span) * 100svh);
+  /* A link to a stop lands on the stop's first line of scroll, the chapter's start: its panel already
+     pads for the HUD, so the page's scroll padding (there for focused controls) is cancelled here. */
+  scroll-margin-top: calc(-1 * (var(--hud-h) + 1rem));
+  padding: 0 var(--gutter);
+  display: flex;
+  flex-direction: column;
+}
+.stick {
+  flex: 1;
+}
+.panel {
+  max-width: 36rem;
+  margin-left: calc(-1 * var(--gutter));
+  padding: calc(var(--hud-h) + 2rem) 2rem 2rem var(--gutter);
+  background: linear-gradient(90deg, var(--scrim), rgba(5, 5, 5, 0.6) 75%, rgba(5, 5, 5, 0));
+  display: grid;
+  gap: 1rem;
+}
+@media (min-width: 60rem) and (min-height: 45rem) {
+  .stop-grid .panel,
+  .stop-scam-detection .panel,
+  .stop-resume-analyzer .panel,
+  .stop-vehicle-counter .panel,
+  .stop-contact .panel {
+    position: sticky;
+    /* A panel taller than the screen holds by its bottom edge (src/lap/panels.ts). */
+    top: var(--panel-top, 0px);
+  }
+}
+.stop-pit-lane .panel,
+.stop-paddock .panel {
+  max-width: 52rem;
+}
+.stop-grid .display {
+  font-size: clamp(2.75rem, 1.4rem + 5vw, 6rem);
+}
+.title {
+  font-family: var(--font-display);
+  font-size: clamp(1.875rem, 1.3rem + 2vw, 3rem);
+  font-weight: 700;
+  line-height: 1.06;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+.sector {
+  color: var(--signal);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 1.25rem;
+}
+.moments {
+  display: grid;
+  gap: 0.625rem;
+  counter-reset: moment;
+}
+.moments li {
+  counter-increment: moment;
+  padding-left: 1.75rem;
+  position: relative;
+}
+.moments li::before {
+  content: counter(moment);
+  position: absolute;
+  left: 0;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.moments h3 {
+  font-size: 1rem;
+}
+.moments p,
+.recorded,
+.meta,
+.coursework,
+.also-used,
+.from {
+  color: var(--text-2);
+  font-size: 0.9375rem;
+}
+.limit {
+  padding-left: 0.875rem;
+  border-left: 2px solid var(--signal);
+  color: var(--text-2);
+  font-size: 0.9375rem;
+}
+.limit-label {
+  display: block;
+  color: var(--signal);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.totals {
+  display: flex;
+  gap: 2rem;
+}
+.totals dt {
+  font-size: 0.8125rem;
+  color: var(--text-3);
+}
+.totals dd {
+  font-size: 2rem;
+  font-weight: 700;
+  color: var(--signal);
+  font-variant-numeric: tabular-nums;
+}
+.stop .try {
+  width: 100%;
+  margin: 2rem auto;
+  padding: 1.5rem;
+  border-radius: 1.5rem;
+  background: var(--scrim);
+}
+.thread-line {
+  max-width: 36rem;
+  margin: 2rem 0 4rem;
+  padding: 1rem 0;
+  font-size: clamp(1.25rem, 1rem + 1vw, 1.75rem);
+  font-weight: 600;
+  background: linear-gradient(90deg, var(--scrim), rgba(5, 5, 5, 0));
+}
+.block {
+  display: grid;
+  gap: 1rem;
+  margin-bottom: 2rem;
+}
+.block h3 {
+  font-size: 1.0625rem;
+}
+.projects {
+  display: grid;
+  gap: 1.5rem;
+}
+@media (min-width: 60rem) {
+  .projects {
+    grid-template-columns: 1fr 1fr;
+    column-gap: 2rem;
+  }
+}
+.stints {
+  display: grid;
+  gap: 1.5rem;
+}
+.when {
+  color: var(--text-3);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.points {
+  display: grid;
+  gap: 0.375rem;
+  margin-top: 0.5rem;
+  color: var(--text-2);
+}
+.approach {
+  display: grid;
+  gap: 0.5rem;
+}
+.skills div {
+  display: grid;
+  grid-template-columns: 11rem 1fr;
+  gap: 1rem;
+}
+.skills dt {
+  color: var(--text-3);
+}
+.contact-email a {
+  font-size: clamp(1.375rem, 1rem + 1.6vw, 2.25rem);
+  font-weight: 600;
+  text-decoration-color: var(--signal);
+  text-underline-offset: 0.2em;
+  overflow-wrap: anywhere;
+}
+
+/* ── Phones and narrow windows: the map becomes a bar of numbered stops along the bottom ── */
+@media (max-width: 47.99rem) {
+  :root {
+    --map-h: 3.25rem;
+    --hud-h: 3.25rem;
+  }
+  .hud {
+    gap: 0.875rem;
+  }
+  .counter,
+  .speed {
+    display: none;
+  }
+  .map {
+    inset: auto 0 0;
+    gap: 0;
+    padding: 0 0.5rem env(safe-area-inset-bottom);
+    background: var(--bg);
+    border-top: 1px solid rgba(239, 236, 228, 0.12);
+    /* A solid bar on phones: it takes the taps it covers. */
+    pointer-events: auto;
+  }
+  .map-trace,
+  .map-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .map ol {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+  }
+  .map a {
+    justify-content: center;
+    min-height: var(--map-h);
+    line-height: 1;
+  }
+  .map-n {
+    width: auto;
+    text-align: center;
+  }
+  .panel {
+    max-width: none;
+    margin-right: calc(-1 * var(--gutter));
+    padding-right: var(--gutter);
+    background: var(--scrim);
+  }
+  .skills div {
+    grid-template-columns: 1fr;
+    gap: 0.25rem;
+  }
+}

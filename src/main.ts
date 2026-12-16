@@ -1,14 +1,9 @@
-import { mountChecker } from "./checker";
 import { startField } from "./field";
 import { startGreeting } from "./greeting";
+import { mountCheckerWhenReady } from "./mount-checker";
 
 /* The checker and copy-email work with or without motion. */
-function whenRulesLoaded(fn: () => void) {
-  if (typeof (window as unknown as { Detectors?: unknown }).Detectors !== "undefined" || document.readyState === "complete") fn();
-  else window.addEventListener("load", fn, { once: true });
-}
-const checker = document.querySelector<HTMLElement>("[data-checker]");
-if (checker) whenRulesLoaded(() => mountChecker(checker));
+mountCheckerWhenReady();
 
 const copy = document.querySelector<HTMLButtonElement>("[data-copy]");
 const copyStatus = document.querySelector<HTMLElement>("[data-copy-status]");

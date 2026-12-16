@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 import { chapters } from "./src/content";
 import { GATE, NOSCRIPT } from "./src/lap/gate";
+import { renderLapBody, renderLapHead } from "./src/lap/render";
 import { renderBody, renderHead, setStillSizes, setTotals, type StillSizes, type Totals } from "./src/render";
 
 /** Still sizes from each sequence's manifest, so the stills reserve their space. */
@@ -22,9 +23,6 @@ function totals(): Totals | null {
   return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")).result.final : null;
 }
 
-/** Until the lap's own HTML lands, its page forwards to the basic portfolio, keeping the hash. */
-const LAP_FORWARD = '<script>location.replace("basic.html" + location.hash);</script>';
-
 /** Both pages are written from src/content.ts at build time, so all of it reads without JavaScript:
     basic.html is today's page (the basic portfolio), index.html the 3D lap. */
 function story(): Plugin {
@@ -38,8 +36,8 @@ function story(): Plugin {
         return html
           .replace("<!--basic-head-->", () => renderHead())
           .replace("<!--basic-body-->", () => renderBody())
-          .replace("<!--lap-head-->", () => `<script>${GATE}</script>${NOSCRIPT}${LAP_FORWARD}`)
-          .replace("<!--lap-body-->", () => "");
+          .replace("<!--lap-head-->", () => `<script>${GATE}</script>${NOSCRIPT}${renderLapHead()}`)
+          .replace("<!--lap-body-->", () => renderLapBody());
       },
     },
   };

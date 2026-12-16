@@ -44,7 +44,8 @@ export function findBlender(
   return "blender";
 }
 
-/** Weld, prune and Meshopt-compress one GLB. Named parts stay separate meshes: nothing is joined here. */
+/** Weld, prune and Meshopt-compress one GLB. Named parts stay separate meshes: nothing is joined here, and
+    every vertex attribute stays, UVs included: the site puts its own pictures on the parts that have them. */
 export async function compress(input, output) {
   const { NodeIO } = await import("@gltf-transform/core");
   const { ALL_EXTENSIONS } = await import("@gltf-transform/extensions");
@@ -55,7 +56,7 @@ export async function compress(input, output) {
     .registerExtensions(ALL_EXTENSIONS)
     .registerDependencies({ "meshopt.encoder": MeshoptEncoder, "meshopt.decoder": MeshoptDecoder });
   const doc = await io.read(input);
-  await doc.transform(dedup(), weld(), prune(), meshopt({ encoder: MeshoptEncoder, level: "high" }));
+  await doc.transform(dedup(), weld(), prune({ keepAttributes: true }), meshopt({ encoder: MeshoptEncoder, level: "high" }));
   await io.write(output, doc);
 }
 

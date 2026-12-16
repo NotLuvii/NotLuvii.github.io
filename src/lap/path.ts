@@ -30,6 +30,7 @@ export function kf(stop: StopId, local: number, o: Shot): Keyframe {
     pos: circuit.at(o.u, o.side ?? circuit.line(o.u), o.height),
     look: circuit.at(o.lookU, o.lookSide ?? circuit.line(o.lookU), o.lookHeight ?? o.height),
     fov: o.fov,
+    u: o.u,
   };
   if (o.roll !== undefined) k.roll = o.roll;
   return k;

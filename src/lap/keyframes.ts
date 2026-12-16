@@ -1,7 +1,7 @@
 export type Vec3 = readonly [number, number, number];
 /** A camera keyframe: at lap progress `at`, the camera stands at `pos`, looks at `look`, with a vertical
     field of view `fov` and a `roll` about its view axis, both in degrees. */
-export type Keyframe = { at: number; pos: Vec3; look: Vec3; fov: number; roll?: number };
+export type Keyframe = { at: number; pos: Vec3; look: Vec3; fov: number; roll?: number; u?: number };
 export type Pose = { pos: Vec3; look: Vec3; fov: number; roll: number };
 
 type V = [number, number, number];

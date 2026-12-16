@@ -26,7 +26,7 @@ describe("kf", () => {
     expect(k.pos).toEqual(circuit.at(0.4, circuit.line(0.4), 1.5));
     expect(k.look).toEqual(circuit.at(0.42, circuit.line(0.42), 1.5));
     const o = kf("grid", 0, { u: 0.1, side: -4, height: 9, lookU: 0.2, lookSide: 2, lookHeight: 3, fov: 40, roll: 0.1 });
-    expect(o).toEqual({ at: 0, pos: circuit.at(0.1, -4, 9), look: circuit.at(0.2, 2, 3), fov: 40, roll: 0.1 });
+    expect(o).toEqual({ at: 0, pos: circuit.at(0.1, -4, 9), look: circuit.at(0.2, 2, 3), fov: 40, roll: 0.1, u: 0.1 });
   });
 });
 

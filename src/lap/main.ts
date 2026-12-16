@@ -2,7 +2,7 @@ import type { Mesh } from "three";
 import { mountCheckerWhenReady } from "../mount-checker";
 import { chapterFromScroll, scrollFromT, tFromBounds, type Bounds } from "./chapters";
 import { hashId, parseFlags, type Flags } from "./flags";
-import { updateHud } from "./hud";
+import { kmh, updateHud } from "./hud";
 import { fitPanels, keepFocusInView } from "./panels";
 import { KEYFRAMES, PATH } from "./path";
 import { Progress, Spring2 } from "./progress";
@@ -10,6 +10,7 @@ import { createStage, type Stage } from "./stage";
 import { chooseTier } from "./tier";
 import { buildGreybox } from "./world/greybox";
 import { setPulse } from "./world/line";
+import { buildTrace } from "./world/trace";
 
 /* The lap: a fixed WebGL canvas behind a tall native scroll track of real text. Scroll position becomes
    a damped 0–1 progress, and the camera samples a keyframed path with it. The text never waits on any
@@ -24,6 +25,8 @@ type LapDebug = {
   keys: number[];
   /** Frames drawn so far: the lap draws only when something moves. */
   frames: number;
+  /** The speed trace: its pen's bin, the bins drawn, and the bin the pen is heading for. */
+  trace(): { head: number; drawn: number; pen: number };
   jump(key: string | number): void;
   redraw(): void;
 };
@@ -59,6 +62,8 @@ function boot() {
   const world = buildGreybox();
   stage.scene.add(world);
   const line = world.getObjectByName("racing-line") as Mesh;
+  const trace = buildTrace();
+  stage.scene.add(trace.mesh);
   performance.mark("lap:stage");
   new ResizeObserver(() => stage.resize()).observe(canvas);
 
@@ -72,9 +77,13 @@ function boot() {
   let trackHeight = track.offsetHeight;
 
   const progress = new Progress();
+  // A jump (a deep link, ?s, the page settling at load) puts the camera straight there: the speed trace
+  // starts afresh from that point rather than drawing the jump.
+  let jumped = true;
   const settle = () => {
     progress.target = tFromBounds(scrollY, bounds);
     progress.snap();
+    jumped = true;
   };
   const scrollToY = (top: number) => scrollTo({ top, behavior: "instant" });
 
@@ -146,6 +155,7 @@ function boot() {
     chapter: 0,
     keys: KEYFRAMES.map((f) => f.at),
     frames: 0,
+    trace: () => trace.state(),
     jump,
     redraw: () => (stage.stale = true),
   };
@@ -173,6 +183,13 @@ function boot() {
     debug.velocity = progress.velocity;
     debug.chapter = chapterFromScroll(scrollY, bounds);
     const moved = progress.value !== drawnT || Math.abs(sway.x - drawnX) > MOVED || Math.abs(sway.y - drawnY) > MOVED;
+    if (jumped) {
+      jumped = false;
+      trace.reset(progress.value);
+      stage.stale = true;
+    } else if (progress.value !== poseT) {
+      trace.update(progress.value, kmh(progress.velocity));
+    }
     if (progress.value !== poseT) {
       pose = PATH(progress.value);
       poseT = progress.value;

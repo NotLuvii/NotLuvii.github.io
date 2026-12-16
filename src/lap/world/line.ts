@@ -40,12 +40,15 @@ attribute float aU;
 attribute float aAcross;
 varying float vU;
 varying float vAcross;
+varying float vNear;
 #include <fog_pars_vertex>
 void main() {
   vU = aU;
   vAcross = aAcross;
   vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
   gl_Position = projectionMatrix * mvPosition;
+  // Faded right under the camera, where it would fill the bottom of the screen.
+  vNear = 0.25 + 0.75 * smoothstep(3.0, 16.0, -mvPosition.z);
   #include <fog_vertex>
 }`;
 
@@ -56,14 +59,15 @@ uniform float uPulseU;
 uniform float uLength;
 varying float vU;
 varying float vAcross;
+varying float vNear;
 #include <fog_pars_fragment>
 void main() {
   float a = abs(vAcross);
   float core = 1.0 - smoothstep(0.16, 0.24, a);
-  float glow = (1.0 - smoothstep(0.0, 1.0, a)) * 0.3;
+  float glow = (1.0 - smoothstep(0.0, 1.0, a)) * 0.22;
   float metres = abs(fract(vU - uPulseU + 0.5) - 0.5) * uLength;
   float band = 1.0 - smoothstep(0.0, 10.0, metres);
-  float b = (core + glow) * (1.0 + 1.5 * uPulse * band);
+  float b = (core + glow) * (1.0 + 1.5 * uPulse * band) * vNear;
   #ifdef USE_FOG
     b *= 1.0 - smoothstep(fogNear, fogFar, vFogDepth);
   #endif

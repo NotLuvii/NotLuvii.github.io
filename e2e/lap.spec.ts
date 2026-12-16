@@ -262,6 +262,27 @@ test.describe("the running lap", () => {
     expect(errors).toEqual([]);
   });
 
+  test("the speed trace draws as the reader scrolls on, erases going back, and starts empty on a deep link", async ({ page }) => {
+    test.setTimeout(60_000);
+    const trace = () => page.evaluate(() => window.__lap!.trace());
+    const settle = { timeout: 12_000 };
+    await page.goto(LAP);
+    await running(page);
+    expect(await trace()).toEqual({ head: 0, drawn: 0, pen: 0 });
+    await page.evaluate(() => scrollTo(0, 3000));
+    await expect.poll(async () => (await trace()).drawn, settle).toBeGreaterThan(0);
+    await page.keyboard.press("Home");
+    await expect.poll(trace, settle).toEqual({ head: 0, drawn: 0, pen: 0 });
+    // A fresh load (the same page with a new #hash would only scroll there, drawing the drive).
+    const deep = await page.context().newPage();
+    await deep.goto(`${LAP}#vehicle-counter`);
+    await running(deep);
+    const s = await deep.evaluate(() => window.__lap!.trace());
+    expect(s.drawn).toBe(0);
+    expect(s.head).toBeGreaterThan(0);
+    expect(s.head).toBe(s.pen);
+  });
+
   test("the phone's address bar showing or hiding doesn't move the lap", async ({ browser }) => {
     const ctx = await browser.newContext({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true });
     const page = await ctx.newPage();

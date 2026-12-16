@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { chapters, greeting, site } from "../src/content";
 
+/** Today's page, now the basic portfolio; "/" is the 3D lap. */
+const BASIC = "/basic.html";
 const AXE = readFileSync("node_modules/axe-core/axe.min.js", "utf8");
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 700;
 
@@ -39,7 +41,7 @@ test.describe("the story", () => {
     page.on("pageerror", (e) => errors.push(String(e)));
     page.on("console", (m) => m.type() === "error" && !m.text().startsWith("Failed to load resource") && errors.push(m.text()));
     page.on("response", (r) => r.status() >= 400 && errors.push(`${r.status()} ${new URL(r.url()).pathname}`));
-    await page.goto("/", { waitUntil: "networkidle" });
+    await page.goto(BASIC, { waitUntil: "networkidle" });
     for (const c of chapters) for (const f of [0, 0.5, 1]) await into(page, c.id, f);
     await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
     await page.waitForTimeout(300);
@@ -47,14 +49,14 @@ test.describe("the story", () => {
   });
 
   test("opens on the line, with the way in and the resume", async ({ page }) => {
-    await page.goto("/");
+    await page.goto(BASIC);
     await expect(page.getByRole("heading", { level: 1 })).toHaveAccessibleName(greeting.label);
     await expect(page.getByRole("link", { name: "See the work" })).toHaveAttribute("href", "#work");
     await expect(page.locator(`a[href="${site.resume}"][download]`).first()).toBeVisible();
   });
 
   test("the chapters come in order, and each scrubs its recording through three moments", async ({ page }) => {
-    await page.goto("/");
+    await page.goto(BASIC);
     await expect(page.locator("html")).toHaveClass(/motion/);
     for (const c of chapters) {
       await expect(page.locator(`#${c.id}`)).toHaveClass(/has-sequence/);
@@ -75,7 +77,7 @@ test.describe("the story", () => {
 
   test("the counter's totals are the run's, frame by frame", async ({ page }) => {
     const m = JSON.parse(readFileSync("public/sequences/traffic/manifest.json", "utf8"));
-    await page.goto("/");
+    await page.goto(BASIC);
     await into(page, "vehicle-counter", 1);
     const last = m.desktop.counts.at(-1);
     await expect(page.locator("[data-car]")).toHaveText(String(last.car));
@@ -87,7 +89,7 @@ test.describe("the story", () => {
 
   test("a chapter shows where the visitor is, even when the page opens part way through it", async ({ page }) => {
     const m = JSON.parse(readFileSync("public/sequences/traffic/manifest.json", "utf8"));
-    await page.goto("/", { waitUntil: "networkidle" });
+    await page.goto(BASIC, { waitUntil: "networkidle" });
     await into(page, "vehicle-counter", 1);
     await page.reload({ waitUntil: "networkidle" });
     expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
@@ -100,7 +102,7 @@ test.describe("the story", () => {
     for (const id of ["resume-analyzer", "vehicle-counter", "contact"]) {
       // A fresh load each time: arriving from a link, not moving within the page.
       const page = await context.newPage();
-      await page.goto(`/#${id}`, { waitUntil: "networkidle" });
+      await page.goto(`${BASIC}#${id}`, { waitUntil: "networkidle" });
       await expect(page.locator("#vehicle-counter")).toHaveClass(/has-sequence/);
       await page.waitForTimeout(300);
       const { top, atEnd } = await page.locator(`#${id}`).evaluate((e) => ({
@@ -119,7 +121,7 @@ test.describe("the story", () => {
   test("phones get the phone recording; desktops the desktop one", async ({ page }) => {
     const requested: string[] = [];
     page.on("request", (r) => r.url().includes("/sequences/scam/") && requested.push(r.url()));
-    await page.goto("/");
+    await page.goto(BASIC);
     await into(page, "scam-detection", 0.5);
     await page.waitForTimeout(500);
     const form = isPhone(page) ? "phone" : "desktop";
@@ -131,7 +133,7 @@ test.describe("the story", () => {
   test("footage loads only as its chapter approaches", async ({ page }) => {
     const frames: string[] = [];
     page.on("request", (r) => /\/sequences\/\w+\/(desktop|phone)\//.test(r.url()) && frames.push(r.url()));
-    await page.goto("/");
+    await page.goto(BASIC);
     await page.waitForTimeout(800);
     expect(frames.filter((u) => u.includes("/resume/"))).toHaveLength(0);
   });
@@ -143,12 +145,12 @@ test.describe("the story", () => {
       const len = Number(r.headers()["content-length"] ?? 0) || (await r.body().catch(() => Buffer.alloc(0))).length;
       bytes += len;
     });
-    await page.goto("/", { waitUntil: "networkidle" });
+    await page.goto(BASIC, { waitUntil: "networkidle" });
     expect(bytes).toBeLessThan(900_000);
   });
 
   test("the thread turns the caught phrases into the matched skills", async ({ page }) => {
-    await page.goto("/");
+    await page.goto(BASIC);
     const at = async (f: number) => {
       await page.evaluate((f) => {
         const t = document.getElementById("thread-1")!;
@@ -162,7 +164,7 @@ test.describe("the story", () => {
   });
 
   test("nothing overlaps the next chapter's heading when it arrives", async ({ page }) => {
-    await page.goto("/");
+    await page.goto(BASIC);
     await page.locator("#resume-analyzer .chapter-title").scrollIntoViewIfNeeded();
     await page.waitForTimeout(300);
     const over = await page.evaluate(() => {
@@ -180,7 +182,7 @@ test.describe("the story", () => {
     for (const width of [320, 360, 390]) {
       const ctx = await browser.newContext({ viewport: { width, height: 640 }, isMobile: true, hasTouch: true });
       const page = await ctx.newPage();
-      await page.goto("/");
+      await page.goto(BASIC);
       const lines = await page.locator(".wordmark").evaluate((e) => {
         const range = document.createRange();
         range.selectNodeContents(e);
@@ -201,7 +203,7 @@ test.describe("the story", () => {
     const at = async (width: number, height: number) => {
       const ctx = await browser.newContext({ viewport: { width, height } });
       const page = await ctx.newPage();
-      await page.goto("/", { waitUntil: "networkidle" });
+      await page.goto(BASIC, { waitUntil: "networkidle" });
       await expect(page.locator("#vehicle-counter")).toHaveClass(/has-sequence/);
       const r = await page.evaluate(() => ({
         root: parseFloat(getComputedStyle(document.documentElement).fontSize),
@@ -222,7 +224,7 @@ test.describe("the story", () => {
   test("no sideways scrolling, at any width", async ({ page }) => {
     for (const width of [320, 390, 768, 1024, 1440, 2560]) {
       await page.setViewportSize({ width, height: 860 });
-      await page.goto("/");
+      await page.goto(BASIC);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${width}`).toBe(0);
     }
   });
@@ -230,7 +232,7 @@ test.describe("the story", () => {
   test("on a small phone, the thread's spread chips stay inside the screen", async ({ browser }) => {
     const ctx = await browser.newContext({ viewport: { width: 320, height: 640 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
     const page = await ctx.newPage();
-    await page.goto("/", { waitUntil: "networkidle" });
+    await page.goto(BASIC, { waitUntil: "networkidle" });
     for (const id of ["thread-1", "thread-2"]) {
       await page.evaluate((id) => {
         const t = document.getElementById(id)!;
@@ -251,7 +253,7 @@ test.describe("the story", () => {
   test("on a laptop, the thread's spread chips are whole", async ({ browser }) => {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const page = await ctx.newPage();
-    await page.goto("/", { waitUntil: "networkidle" });
+    await page.goto(BASIC, { waitUntil: "networkidle" });
     await into(page, "scam-detection", 0);
     await page.evaluate(() => {
       const t = document.getElementById("thread-1")!;
@@ -272,7 +274,7 @@ test.describe("the story", () => {
   });
 
   test("passes axe", async ({ page }) => {
-    await page.goto("/", { waitUntil: "networkidle" });
+    await page.goto(BASIC, { waitUntil: "networkidle" });
     expect(await axe(page)).toEqual([]);
     await into(page, "scam-detection", 0.6);
     expect(await axe(page)).toEqual([]);
@@ -283,7 +285,7 @@ test.describe("without motion", () => {
   test("reduced motion: no stage holds; every moment is a still with its caption", async ({ browser }) => {
     const ctx = await browser.newContext({ reducedMotion: "reduce", viewport: { width: 1440, height: 900 } });
     const page = await ctx.newPage();
-    await page.goto("/", { waitUntil: "networkidle" });
+    await page.goto(BASIC, { waitUntil: "networkidle" });
     await expect(page.locator("html")).not.toHaveClass(/motion/);
     for (const c of chapters) {
       const stills = page.locator(`#${c.id} .still`);
@@ -303,7 +305,7 @@ test.describe("without motion", () => {
   test("without JavaScript the whole story reads", async ({ browser }) => {
     const ctx = await browser.newContext({ javaScriptEnabled: false });
     const page = await ctx.newPage();
-    await page.goto("/");
+    await page.goto(BASIC);
     await expect(page.locator("h1")).toHaveText(`${greeting.lead} ${greeting.phrases[0]}`);
     await expect(page.locator("canvas.field")).toHaveCount(0);
     for (const c of chapters) {
@@ -317,7 +319,7 @@ test.describe("without motion", () => {
 
 test.describe("the checker", () => {
   test("a sample scores as the tool does, and every control answers by keyboard", async ({ page }) => {
-    await page.goto("/");
+    await page.goto(BASIC);
     const card = page.locator("[data-checker]");
     await card.scrollIntoViewIfNeeded();
     await card.getByRole("button", { name: "try a sample" }).click();
@@ -336,7 +338,7 @@ test.describe("contact", () => {
   test("copies the email address", async ({ browser }) => {
     const ctx = await browser.newContext({ permissions: ["clipboard-read", "clipboard-write"] });
     const page = await ctx.newPage();
-    await page.goto("/");
+    await page.goto(BASIC);
     const copy = page.getByRole("button", { name: "Copy email address" });
     await copy.scrollIntoViewIfNeeded();
     await copy.click();
@@ -346,7 +348,7 @@ test.describe("contact", () => {
   });
 
   test("keyboard: the skip link, then the navigation, all with a visible focus ring", async ({ page }) => {
-    await page.goto("/");
+    await page.goto(BASIC);
     await page.keyboard.press("Tab");
     await expect(page.getByRole("link", { name: "Skip to the work" })).toBeFocused();
     for (let i = 0; i < 6; i++) {
@@ -371,7 +373,8 @@ test.describe("the old site's addresses", () => {
     test(`${from} goes to where that project is now`, async ({ page }) => {
       await page.route(`**${from}`, (r) => r.fulfill({ status: 404, contentType: "text/html", body: notFound() }));
       await page.goto(from);
-      await expect(page).toHaveURL(new RegExp(`:4174/${to}$`));
+      // The 404 page sends people to the lap at "/", whose gate may pass them on to the basic page.
+      await expect(page).toHaveURL(new RegExp(`:4174/(basic\\.html)?${to}$`));
       await expect(page.locator(to)).toBeAttached();
     });
   }
@@ -403,7 +406,7 @@ test.describe("the greeting and the field of dots", () => {
     });
 
   test("the greeting turns the name into each phrase, and nothing below it moves or spills", async ({ page }) => {
-    await page.goto("/", { waitUntil: "networkidle" });
+    await page.goto(BASIC, { waitUntil: "networkidle" });
     const now = page.locator(".cycle-now");
     await expect(now).toHaveText(greeting.phrases[0]);
     const lede = page.locator(".opening-copy .lede");
@@ -435,7 +438,7 @@ test.describe("the greeting and the field of dots", () => {
   });
 
   test("the dots drift behind every section, faintly", async ({ page }) => {
-    await page.goto("/", { waitUntil: "networkidle" });
+    await page.goto(BASIC, { waitUntil: "networkidle" });
     const field = page.locator("canvas.field");
     await expect(field).toHaveCount(1);
     await expect(field).toHaveCSS("position", "fixed");
@@ -459,7 +462,7 @@ test.describe("the greeting and the field of dots", () => {
   });
 
   test("the dots stay put when the page scrolls", async ({ page }) => {
-    await page.goto("/", { waitUntil: "networkidle" });
+    await page.goto(BASIC, { waitUntil: "networkidle" });
     // Paused, the only thing that could change them is the scroll.
     await page.getByRole("button", { name: "Pause motion" }).click();
     await page.mouse.move(5, 300);
@@ -472,7 +475,7 @@ test.describe("the greeting and the field of dots", () => {
 
   test("the dots reach for the mouse", async ({ page }) => {
     test.skip(isPhone(page), "touch screens have no pointer");
-    await page.goto("/", { waitUntil: "networkidle" });
+    await page.goto(BASIC, { waitUntil: "networkidle" });
     const field = page.locator("canvas.field");
     await expect(field).toHaveAttribute("data-reach", "0");
     for (let i = 0; i < 10; i++) {
@@ -483,7 +486,7 @@ test.describe("the greeting and the field of dots", () => {
   });
 
   test("Pause motion stops the greeting and the dots, and the page remembers it", async ({ page }) => {
-    await page.goto("/", { waitUntil: "networkidle" });
+    await page.goto(BASIC, { waitUntil: "networkidle" });
     const pause = page.getByRole("button", { name: "Pause motion" });
     await expect(pause).toBeVisible();
     await pause.click();
@@ -508,7 +511,7 @@ test.describe("the greeting and the field of dots", () => {
   test("with reduced motion, the dots are drawn still and the greeting stays on the name", async ({ browser }) => {
     const ctx = await browser.newContext({ reducedMotion: "reduce" });
     const page = await ctx.newPage();
-    await page.goto("/", { waitUntil: "networkidle" });
+    await page.goto(BASIC, { waitUntil: "networkidle" });
     await expect(page.locator("canvas.field")).toHaveCount(1);
     const a = await print(page);
     expect(a.ink).toBeGreaterThan(30);
@@ -533,7 +536,7 @@ test.describe("scroll animations", () => {
     await page.waitForTimeout(250);
   };
   const ready = async (page: Page) => {
-    await page.goto("/", { waitUntil: "networkidle" });
+    await page.goto(BASIC, { waitUntil: "networkidle" });
     await expect(page.locator("#vehicle-counter")).toHaveClass(/has-sequence/);
   };
   /** Vertical offset of each element's transform, in px. */
@@ -618,7 +621,7 @@ test.describe("scroll animations", () => {
   test("with reduced motion, everything is simply in place", async ({ browser }) => {
     const ctx = await browser.newContext({ reducedMotion: "reduce" });
     const page = await ctx.newPage();
-    await page.goto("/", { waitUntil: "networkidle" });
+    await page.goto(BASIC, { waitUntil: "networkidle" });
     await expect(page.locator(".rise-in, .read")).toHaveCount(0);
     for (const [shown, to] of await page.locator(".figure").evaluateAll((els) => els.map((e) => [e.textContent, (e as HTMLElement).dataset.to + "%"]))) expect(shown).toBe(to);
     await page.locator("#more").scrollIntoViewIfNeeded();

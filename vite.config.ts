@@ -1,5 +1,6 @@
 /// <reference types="vitest/config" />
 import { existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 import { chapters } from "./src/content";
 import { renderBody, renderHead, setStillSizes, type StillSizes } from "./src/render";
@@ -14,7 +15,11 @@ function stillSizes(): StillSizes {
   return out;
 }
 
-/** The page is written from src/content.ts at build time, so all of it reads without JavaScript. */
+/** Until the lap's own HTML lands, its page forwards to the basic portfolio, keeping the hash. */
+const LAP_FORWARD = '<script>location.replace("basic.html" + location.hash);</script>';
+
+/** Both pages are written from src/content.ts at build time, so all of it reads without JavaScript:
+    basic.html is today's page (the basic portfolio), index.html the 3D lap. */
 function story(): Plugin {
   return {
     name: "story-html",
@@ -22,7 +27,11 @@ function story(): Plugin {
       order: "pre",
       handler: (html) => {
         setStillSizes(stillSizes());
-        return html.replace("<!--head-->", renderHead()).replace("<!--body-->", renderBody());
+        return html
+          .replace("<!--basic-head-->", () => renderHead())
+          .replace("<!--basic-body-->", () => renderBody())
+          .replace("<!--lap-head-->", () => LAP_FORWARD)
+          .replace("<!--lap-body-->", () => "");
       },
     },
   };
@@ -30,8 +39,16 @@ function story(): Plugin {
 
 export default defineConfig({
   base: "./",
+  // Like GitHub Pages: an address with no page is a 404, never a fallback to index.html.
+  appType: "mpa",
   plugins: [story()],
-  build: { target: "es2022", assetsInlineLimit: 0 },
+  build: {
+    target: "es2022",
+    assetsInlineLimit: 0,
+    rollupOptions: {
+      input: { main: fileURLToPath(new URL("index.html", import.meta.url)), basic: fileURLToPath(new URL("basic.html", import.meta.url)) },
+    },
+  },
   server: { port: 5173 },
   // The unit tests; the browser tests in e2e/ run under Playwright.
   test: { include: ["tests/**/*.test.ts"] },

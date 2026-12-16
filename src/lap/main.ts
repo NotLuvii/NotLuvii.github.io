@@ -1,8 +1,8 @@
 import { mountCheckerWhenReady } from "../mount-checker";
 import { chapterFromScroll, scrollFromT, tFromBounds, type Bounds } from "./chapters";
 import { parseFlags, type Flags } from "./flags";
-import { createPath, type Keyframe } from "./keyframes";
 import { fitPanels } from "./panels";
+import { KEYFRAMES, PATH } from "./path";
 import { Progress, Spring2 } from "./progress";
 import { createStage, type Stage } from "./stage";
 import { chooseTier } from "./tier";
@@ -30,11 +30,6 @@ declare global {
   }
 }
 
-/** Until the camera path is authored (Task 11): a dolly up the main straight, looking ahead. */
-const FRAMES: Keyframe[] = [
-  { at: 0, pos: [0, 2, 10], look: [0, 2, -20], fov: 50 },
-  { at: 1, pos: [0, 2, -200], look: [0, 2, -230], fov: 50 },
-];
 
 performance.mark("lap:start");
 mountCheckerWhenReady();
@@ -70,7 +65,6 @@ function boot() {
   let bounds = measure();
   let trackHeight = track.offsetHeight;
 
-  const path = createPath(FRAMES);
   const progress = new Progress();
   const settle = () => {
     progress.target = tFromBounds(scrollY, bounds);
@@ -82,7 +76,7 @@ function boot() {
   function jump(key: string | number) {
     bounds = measure();
     if (typeof key === "number") {
-      const k = FRAMES[Math.min(Math.max(0, Math.floor(key)), FRAMES.length - 1)];
+      const k = KEYFRAMES[Math.min(Math.max(0, Math.floor(key)), KEYFRAMES.length - 1)];
       scrollToY(scrollFromT(k.at, bounds));
     } else {
       document.getElementById(key)?.scrollIntoView({ block: "start", behavior: "instant" });
@@ -144,7 +138,7 @@ function boot() {
     target: 0,
     velocity: 0,
     chapter: 0,
-    keys: FRAMES.map((f) => f.at),
+    keys: KEYFRAMES.map((f) => f.at),
     frames: 0,
     jump,
     redraw: () => (stage.stale = true),
@@ -172,7 +166,7 @@ function boot() {
     debug.chapter = chapterFromScroll(scrollY, bounds);
     const moved = progress.value !== drawnT || Math.abs(sway.x - drawnX) > MOVED || Math.abs(sway.y - drawnY) > MOVED;
     if (!stage.lost && (moved || stage.stale)) {
-      stage.render(path(progress.value), sway);
+      stage.render(PATH(progress.value), sway);
       drawnT = progress.value;
       drawnX = sway.x;
       drawnY = sway.y;

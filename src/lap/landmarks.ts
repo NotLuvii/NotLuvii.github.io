@@ -35,7 +35,7 @@ const garages: Landmark[] = (() => {
     u: PIT_LANE.from + (i + 0.5) * span,
     side: PIT_LANE.side - 11,
     height: 0,
-    size: [14, 6, span * circuit.length - 3],
+    size: [14, 6, 20], // a bay 20 m wide, with open ground between bays: one project each
     label: p.title,
   }));
 })();

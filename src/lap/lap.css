@@ -13,6 +13,8 @@
   --scrim: rgba(5, 5, 5, 0.78);
   --hud-h: 3.5rem;
   --map-h: 0rem;
+  /* The track map's width beside the text (13.8rem as drawn): panels leave it free. */
+  --map-w: 14rem;
 }
 html {
   scroll-padding-top: calc(var(--hud-h) + 1rem);
@@ -146,6 +148,9 @@ html {
 .map a[aria-current="step"] {
   color: var(--text);
 }
+.map a[aria-current="step"] .map-n {
+  color: var(--signal);
+}
 .map-n {
   width: 1.25rem;
   color: var(--text-3);
@@ -184,6 +189,17 @@ html {
 .stop-pit-lane .panel,
 .stop-paddock .panel {
   max-width: 52rem;
+}
+/* Where the map sits beside the text (not the phone bar), a panel stops short of it: on tablets and
+   small laptops the text would otherwise run under the map's outline and labels. */
+@media (min-width: 48rem) and (min-height: 30rem) {
+  .panel {
+    max-width: min(36rem, calc(100% + var(--gutter) - var(--map-w)));
+  }
+  .stop-pit-lane .panel,
+  .stop-paddock .panel {
+    max-width: min(52rem, calc(100% + var(--gutter) - var(--map-w)));
+  }
 }
 .stop-grid .display {
   font-size: clamp(2.75rem, 1.4rem + 5vw, 6rem);
@@ -334,8 +350,9 @@ html {
   overflow-wrap: anywhere;
 }
 
-/* ── Phones and narrow windows: the map becomes a bar of numbered stops along the bottom ── */
-@media (max-width: 47.99rem) {
+/* ── Phones, narrow windows and short ones (a phone on its side): the map becomes a bar of numbered
+   stops along the bottom, its current stop lit ── */
+@media (max-width: 47.99rem), (max-height: 29.99rem) {
   :root {
     --map-h: 3.25rem;
     --hud-h: 3.25rem;
@@ -378,6 +395,9 @@ html {
   .map-n {
     width: auto;
     text-align: center;
+  }
+  .map a[aria-current="step"] {
+    box-shadow: inset 0 2px var(--signal);
   }
   .panel {
     max-width: none;

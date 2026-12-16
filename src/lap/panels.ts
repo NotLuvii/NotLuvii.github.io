@@ -12,3 +12,35 @@ export function fitPanels(root: ParentNode = document) {
   for (const p of panels) ro.observe(p);
   addEventListener("resize", fit);
 }
+
+/** Keeps a focused control in the clear band between the HUD and the bottom of the screen (or the
+    phone's map bar). Browsers leave a control alone if any of it shows, even with its edge under the
+    HUD or the bar. And a panel pinned by its bottom edge doesn't move while the page scrolls back up, so
+    the browser's own scroll to a control near its top (Shift+Tab) can leave that control above the
+    screen: that one is brought to where it sits in the page's flow, just under the HUD, where the panel
+    is not pinned yet. Runs after the browser has scrolled. */
+export function keepFocusInView(doc: Document = document) {
+  doc.addEventListener("focusin", (e) => {
+    const el = e.target as HTMLElement;
+    if (!el.closest || el.closest(".hud, .map")) return;
+    requestAnimationFrame(() => {
+      if (doc.activeElement !== el) return;
+      const top = doc.querySelector<HTMLElement>(".hud")?.getBoundingClientRect().bottom ?? 0;
+      // On phones the map is a solid bar across the width; elsewhere it sits beside the text.
+      const map = doc.querySelector<HTMLElement>(".map")?.getBoundingClientRect();
+      const bottom = map && map.left <= 0 ? map.top : innerHeight;
+      const r = el.getBoundingClientRect();
+      if (r.top >= top && r.bottom <= bottom) return;
+      const panel = el.closest<HTMLElement>(".panel");
+      if (r.top < top && panel) {
+        const pad = parseFloat(getComputedStyle(doc.documentElement).scrollPaddingTop) || top;
+        const inPanel = r.top - panel.getBoundingClientRect().top;
+        const flowTop = panel.parentElement!.getBoundingClientRect().top + scrollY;
+        scrollTo({ top: flowTop + inPanel - pad, behavior: "instant" });
+      } else {
+        // The page's scroll padding keeps it clear of the HUD and the bar.
+        el.scrollIntoView({ block: "nearest", behavior: "instant" });
+      }
+    });
+  });
+}

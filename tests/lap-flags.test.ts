@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseFlags } from "../src/lap/flags";
+import { hashId, parseFlags } from "../src/lap/flags";
 import { TIERS, chooseTier } from "../src/lap/tier";
 
 const none = parseFlags("");
@@ -42,5 +42,19 @@ describe("quality tiers", () => {
       med: { maxDpr: 1.5, renderScale: 1, msaa: true },
       high: { maxDpr: 2, renderScale: 1, msaa: true },
     });
+  });
+});
+
+describe("the address's #hash", () => {
+  it("names the element to start at, decoded", () => {
+    expect(hashId("#vehicle-counter")).toBe("vehicle-counter");
+    expect(hashId("#caf%C3%A9")).toBe("café");
+    expect(hashId("")).toBe("");
+    expect(hashId("#")).toBe("");
+  });
+
+  it("keeps a malformed one as it is, instead of throwing", () => {
+    expect(hashId("#50%")).toBe("50%");
+    expect(hashId("#%E0%A4%A")).toBe("%E0%A4%A");
   });
 });

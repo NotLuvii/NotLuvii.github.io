@@ -20,3 +20,14 @@ export function parseFlags(search: string): Flags {
   if (chapter && STOP_IDS.includes(chapter)) flags.chapter = chapter as StopId;
   return flags;
 }
+
+/** The id an address's #hash names, decoded. A malformed one (a stray "%") is kept as it is: it names
+    nothing, and the lap starts as if there were none. */
+export function hashId(hash: string): string {
+  const raw = hash.replace(/^#/, "");
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}

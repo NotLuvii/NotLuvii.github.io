@@ -10,6 +10,45 @@ import { axe } from "./helpers";
 const LAP = "/?force3d&q=low";
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 700;
 
+/** The focused control: on screen, and clear of the HUD and the map. Both let the pointer through, so
+    elementFromPoint can't see them: this checks by geometry. On phones the map is a solid bar, so its
+    whole box counts; elsewhere only its outline and its links do. */
+const focused = (page: Page) =>
+  page.evaluate(() => {
+    const el = document.activeElement as HTMLElement | null;
+    if (!el || el === document.body) return null;
+    const b = el.getBoundingClientRect();
+    const hits = (r: DOMRect) => r.width > 0 && r.height > 0 && b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top;
+    const hud = document.querySelector<HTMLElement>(".hud")!;
+    const map = document.querySelector<HTMLElement>(".map")!;
+    const solid = getComputedStyle(map).backgroundColor !== "rgba(0, 0, 0, 0)";
+    const marks = solid ? [map.getBoundingClientRect()] : [...map.querySelectorAll("svg, a")].map((n) => n.getBoundingClientRect());
+    const covered = (!hud.contains(el) && hits(hud.getBoundingClientRect())) || (!map.contains(el) && marks.some(hits));
+    return {
+      label: `${el.tagName} ${(el.getAttribute("aria-label") ?? el.textContent ?? "").trim().slice(0, 50)}`,
+      href: el.getAttribute("href"),
+      ok: b.top >= 0 && b.bottom <= innerHeight && !covered,
+      where: `top ${Math.round(b.top)}, bottom ${Math.round(b.bottom)} of ${innerHeight}${covered ? ", covered" : ""}`,
+    };
+  });
+
+/** Presses Tab (or Shift+Tab) until `last` is focused, checking every control on the way. */
+async function tabThrough(page: Page, key: "Tab" | "Shift+Tab", last: (label: string, href: string | null) => boolean) {
+  const seen: string[] = [];
+  for (let i = 0; i < 120; i++) {
+    await page.keyboard.press(key);
+    const r = await focused(page);
+    if (!r) continue;
+    await expect.poll(async () => {
+      const now = await focused(page);
+      return now?.ok ? "ok" : `${now?.label}: ${now?.where}`;
+    }, { timeout: 5_000 }).toBe("ok");
+    seen.push(r.label);
+    if (last(r.label, r.href)) return seen;
+  }
+  throw new Error(`never reached the end: ${seen.join(" | ")}`);
+}
+
 test.describe("the gate", () => {
   test("reduced motion goes to the basic page, keeping the place", async ({ browser }) => {
     const ctx = await browser.newContext({ reducedMotion: "reduce" });
@@ -72,35 +111,57 @@ test.describe("the lap page", () => {
     await expect(card).toContainText("High risk");
   });
 
-  test("Tab reaches every control in reading order, each on screen and uncovered", async ({ page }) => {
+  test("Tab reaches every control in reading order, each on screen and clear of the HUD and the map", async ({ page }) => {
     await page.goto(LAP, { waitUntil: "networkidle" });
-    const seen: string[] = [];
-    let reachedEnd = false;
-    for (let i = 0; i < 120 && !reachedEnd; i++) {
-      await page.keyboard.press("Tab");
-      const r = await page.evaluate(() => {
-        const el = document.activeElement as HTMLElement | null;
-        if (!el || el === document.body) return null;
-        const b = el.getBoundingClientRect();
-        const x = b.left + b.width / 2;
-        const y = b.top + b.height / 2;
-        const hit = document.elementFromPoint(x, y);
-        return {
-          label: `${el.tagName} ${(el.getAttribute("aria-label") ?? el.textContent ?? "").trim().slice(0, 50)}`,
-          href: el.getAttribute("href"),
-          inView: x >= 0 && x <= innerWidth && y >= 0 && y <= innerHeight,
-          uncovered: !!hit && (hit === el || el.contains(hit)),
-        };
-      });
-      if (!r) continue;
-      expect(r.inView, r.label).toBe(true);
-      expect(r.uncovered, r.label).toBe(true);
-      seen.push(r.label);
-      reachedEnd = r.href === "#grid" && r.label.endsWith(lap.again);
-    }
-    expect(reachedEnd, seen.join(" | ")).toBe(true);
+    const seen = await tabThrough(page, "Tab", (label, href) => href === "#grid" && label.endsWith(lap.again));
     // The way out comes first.
     expect(seen[0]).toContain(lap.skip);
+  });
+
+  test("Shift+Tab goes back through every control, each on screen and clear of the HUD and the map", async ({ page }) => {
+    await page.goto(LAP, { waitUntil: "networkidle" });
+    await page.locator('a[href="#grid"]', { hasText: lap.again }).focus();
+    await tabThrough(page, "Shift+Tab", (label) => label.includes(lap.skip));
+  });
+
+  test("on a landscape phone, Tab keeps every control on screen and clear of the HUD and the map", async ({ page }) => {
+    test.skip(isPhone(page), "sized here");
+    await page.setViewportSize({ width: 915, height: 412 });
+    await page.goto(LAP, { waitUntil: "networkidle" });
+    await tabThrough(page, "Tab", (label, href) => href === "#grid" && label.endsWith(lap.again));
+  });
+
+  test("on tablets and landscape phones, the map never sits on the text", async ({ page }) => {
+    test.skip(isPhone(page), "sized here");
+    for (const [width, height] of [[1024, 768], [800, 1100], [915, 412]]) {
+      await page.setViewportSize({ width, height });
+      await page.goto(LAP);
+      await running(page);
+      for (const { id } of lap.stops) {
+        for (const f of [0.1, 0.5, 0.9]) {
+          const over = await page.locator(`#${id}`).evaluate((s: HTMLElement, f) => {
+            scrollTo({ top: s.getBoundingClientRect().top + scrollY + f * Math.max(0, s.offsetHeight - innerHeight), behavior: "instant" });
+            const map = document.querySelector<HTMLElement>(".map")!;
+            // A solid bar hides what scrolls under it, as the HUD does: only a see-through map can sit on text.
+            if (getComputedStyle(map).backgroundColor !== "rgba(0, 0, 0, 0)") return [];
+            const marks = [...map.querySelectorAll("svg, a")].map((n) => n.getBoundingClientRect());
+            const lines: string[] = [];
+            const walk = document.createTreeWalker(s.querySelector(".panel")!, NodeFilter.SHOW_TEXT);
+            const range = document.createRange();
+            for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+              if (!n.textContent!.trim()) continue;
+              range.selectNodeContents(n);
+              for (const r of range.getClientRects()) {
+                if (r.width <= 1 || r.height <= 1 || r.bottom < 0 || r.top > innerHeight) continue;
+                if (marks.some((m) => r.left < m.right && r.right > m.left && r.top < m.bottom && r.bottom > m.top)) lines.push(n.textContent!.trim().slice(0, 40));
+              }
+            }
+            return lines;
+          }, f);
+          expect(over, `${width}×${height}, ${id} at ${f}`).toEqual([]);
+        }
+      }
+    }
   });
 });
 
@@ -169,6 +230,14 @@ test.describe("the running lap", () => {
     expect(s.chapter).toBe(3);
     expect(Math.abs(s.t - s.target)).toBeLessThan(0.01);
     expect(s.target).toBeGreaterThan(0.4);
+  });
+
+  test("a malformed #hash still starts the lap", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto(`${LAP}#50%`);
+    await running(page);
+    expect(errors).toEqual([]);
   });
 
   test("End and Home land exactly on the lap's ends", async ({ page }) => {
@@ -277,6 +346,17 @@ test.describe("the HUD", () => {
       const [x, y] = await marker(page);
       return Math.hypot(x - atGrid[0], y - atGrid[1]);
     }).toBeGreaterThan(10);
+  });
+
+  test("the current chapter stands out on the map, phones included", async ({ page }) => {
+    await page.goto(LAP);
+    await running(page);
+    await page.locator("#resume-analyzer").evaluate((e) => scrollTo(0, e.getBoundingClientRect().top + scrollY));
+    await expect(page.locator('[data-stop-link="2"]')).toHaveAttribute("aria-current", "step");
+    const colour = (i: number) => page.locator(`[data-stop-link="${i}"] .map-n`).evaluate((e) => getComputedStyle(e).color);
+    expect(await colour(2)).toBe("rgb(212, 255, 58)");
+    expect(await colour(1)).not.toBe("rgb(212, 255, 58)");
+    await expect(page.locator('[data-stop-link="2"] .map-n')).toBeVisible();
   });
 
   test("on a large screen, every chapter's text stays on screen all through its chapter", async ({ page }) => {

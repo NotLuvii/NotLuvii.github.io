@@ -1,8 +1,8 @@
 import { mountCheckerWhenReady } from "../mount-checker";
 import { chapterFromScroll, scrollFromT, tFromBounds, type Bounds } from "./chapters";
-import { parseFlags, type Flags } from "./flags";
+import { hashId, parseFlags, type Flags } from "./flags";
 import { updateHud } from "./hud";
-import { fitPanels } from "./panels";
+import { fitPanels, keepFocusInView } from "./panels";
 import { KEYFRAMES, PATH } from "./path";
 import { Progress, Spring2 } from "./progress";
 import { createStage, type Stage } from "./stage";
@@ -35,6 +35,7 @@ declare global {
 performance.mark("lap:start");
 mountCheckerWhenReady();
 fitPanels();
+keepFocusInView();
 boot();
 
 function boot() {
@@ -86,7 +87,7 @@ function boot() {
   }
 
   // Where to start: ?s, then ?chapter, then the address's #hash; otherwise wherever the page is.
-  const hash = decodeURIComponent(location.hash.slice(1));
+  const hash = hashId(location.hash);
   const start: string | number | undefined = flags.s ?? flags.chapter ?? (hash || undefined);
   if (start !== undefined) jump(start);
   else settle();

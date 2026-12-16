@@ -174,17 +174,20 @@ test.describe("the running lap", () => {
   test("End and Home land exactly on the lap's ends", async ({ page }) => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
+    // This checks where the lap lands, not how fast: tests/lap-progress.test.ts pins the settling time.
+    // Here the browser scrolls to the end on its own (smoothly), then the camera follows; with several
+    // software-rendered pages at once, frames run long and both take far longer than the ~2.7 s they
+    // take on a real screen, so the waits are generous.
+    test.setTimeout(60_000);
     await page.goto(LAP);
     await running(page);
-    // The browser scrolls to the end on its own (smoothly), then the camera follows: damping alone takes
-    // about 2.7 s to close the whole lap to within 0.001.
+    const settle = { timeout: 12_000 };
     await page.keyboard.press("End");
-    await expect.poll(async () => (await lapState(page)).target, { timeout: 3_000 }).toBe(1);
-    await expect.poll(async () => (await lapState(page)).t, { timeout: 4_000 }).toBeGreaterThan(0.999);
-    await expect.poll(async () => (await lapState(page)).t, { timeout: 4_000 }).toBe(1);
+    await expect.poll(async () => (await lapState(page)).target, settle).toBe(1);
+    await expect.poll(async () => (await lapState(page)).t, settle).toBe(1);
     await page.keyboard.press("Home");
-    await expect.poll(async () => (await lapState(page)).target, { timeout: 3_000 }).toBe(0);
-    await expect.poll(async () => (await lapState(page)).t, { timeout: 4_000 }).toBeLessThan(0.001);
+    await expect.poll(async () => (await lapState(page)).target, settle).toBe(0);
+    await expect.poll(async () => (await lapState(page)).t, settle).toBe(0);
     const s = await lapState(page);
     expect(Number.isFinite(s.velocity)).toBe(true);
     expect(errors).toEqual([]);

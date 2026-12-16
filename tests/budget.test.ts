@@ -22,6 +22,7 @@ describe("the initial-JS budget", () => {
     const loader = Buffer.from('const E={KHR_MATERIALS_EMISSIVE_STRENGTH:"KHR_materials_emissive_strength"};');
     expect(problems(loader)).toEqual([expect.stringMatching(/glTF loader/)]);
     expect(problems(Buffer.from('import{gsap as t}from"./gsap-abc.js";'))).toEqual([expect.stringMatching(/GSAP/)]);
+    expect(problems(Buffer.from('this.transcoderPath+"basis_transcoder.js"'))).toEqual([expect.stringMatching(/KTX2 loader/)]);
     expect(problems(Buffer.from("const a = 1;"))).toEqual([]);
   });
 

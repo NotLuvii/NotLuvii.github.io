@@ -241,6 +241,28 @@ test.describe("the running lap", () => {
     expect(errors).toEqual([]);
   });
 
+  test("photos land on the boards with no errors", async ({ page, request }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+    const manifest = (await (await request.get("/photos/photos.json")).json()) as unknown[];
+    await page.goto(LAP);
+    await running(page);
+    await expect.poll(() => page.evaluate(() => window.__lap!.photos), { timeout: 20_000 }).toBe(manifest.length);
+    expect(errors).toEqual([]);
+  });
+
+  test("a failed photo leaves the procedural board", async ({ page, request }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    const manifest = (await (await request.get("/photos/photos.json")).json()) as { file: string }[];
+    await page.route(`**/photos/${manifest[0].file}`, (r) => r.fulfill({ status: 404, body: "" }));
+    await page.goto(LAP);
+    await running(page);
+    await expect.poll(() => page.evaluate(() => window.__lap!.photos), { timeout: 20_000 }).toBe(manifest.length - 1);
+    expect(errors).toEqual([]);
+  });
+
   test("scrolling drives the lap", async ({ page }) => {
     await page.goto(LAP);
     await running(page);
@@ -365,8 +387,8 @@ test.describe("the running lap", () => {
   test("draws only when something moves", async ({ page }) => {
     await page.goto(LAP);
     await running(page);
-    // The props arriving after the first frame ask for one redraw: let them settle first.
-    await expect.poll(() => page.evaluate(() => window.__lap!.props), { timeout: 15_000 }).not.toBe("loading");
+    // The props, then the photos, arriving after the first frame each ask for one redraw: let them settle.
+    await expect.poll(() => page.evaluate(() => window.__lap!.photos), { timeout: 20_000 }).toBeGreaterThanOrEqual(0);
     await page.waitForTimeout(300);
     const a = (await lapState(page)).frames;
     await page.waitForTimeout(500);

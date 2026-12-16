@@ -387,12 +387,20 @@ export function buildDressing(l: Layout): Dressing {
   const boardMaterial = new MeshStandardMaterial({ map: plain, emissiveMap: plain, emissive: new Color(1, 1, 1), emissiveIntensity: 0.25, roughness: 0.8 });
   group.add(instanced("hoardings", new BoxGeometry(6, 3, 0.12).translate(0, 1.8, 0), boardMaterial, "hoardings", l.hoardings));
 
-  // The photo boards: the middle hoarding of every corner, and the four along the main straight.
+  // The photo boards: the middle hoarding of every corner, and the four along the main straight. Their
+  // pictures are mapped as glTF maps them (v = 0 at the top), so a KTX2 photo, which can't be flipped as
+  // it uploads, lands upright; the plain board's texture is flipped back to match its neighbours.
   const photoSpots = [...CORNERS.map((_, i) => l.hoardings[i * 3 + 1]), ...l.hoardings.slice(CORNERS.length * 3)];
+  const face = new PlaneGeometry(6, 3);
+  const uv = face.getAttribute("uv");
+  for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
+  const plainFlipped = plain.clone();
+  plainFlipped.repeat.set(1, -1);
+  plainFlipped.offset.set(0, 1);
   const photoBoards = photoSpots.map((s, i) => {
     const m = new Mesh(
-      new PlaneGeometry(6, 3),
-      new MeshStandardMaterial({ map: plain, emissiveMap: plain, emissive: new Color(1, 1, 1), emissiveIntensity: 0.6, roughness: 0.8 }),
+      face,
+      new MeshStandardMaterial({ map: plainFlipped, emissiveMap: plainFlipped, emissive: new Color(1, 1, 1), emissiveIntensity: 0.6, roughness: 0.8 }),
     );
     m.name = `hoarding-photo-${i}`;
     m.position.set(s.pos[0], s.pos[1] + 1.8, s.pos[2]);

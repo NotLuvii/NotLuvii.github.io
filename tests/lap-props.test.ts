@@ -1,16 +1,15 @@
 import { getBounds, NodeIO, type Document, type Node } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { MeshoptDecoder } from "meshoptimizer";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { Box3, Color, Mesh, MeshStandardMaterial, type Object3D, Triangle, Vector3 } from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { MeshoptDecoder as ThreeMeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { LANDMARKS, type Landmark } from "../src/lap/landmarks";
 import { PATH } from "../src/lap/path";
 import { buildWorld } from "../src/lap/world";
 import { SIGNAL } from "../src/lap/world/line";
 import { loadProps } from "../src/lap/world/props";
+import { fromFiles } from "./support/props";
 
 /* The hero props as the site serves them: public/models/*.glb, built by `npm run art` from art/props.py. */
 
@@ -162,14 +161,6 @@ describe("the hero props", () => {
   });
 });
 
-/** Loads props from public/models/ as the site would fetch them, failing the files named in `missing`. */
-const fromFiles = (missing: string[] = []) => (url: string): Promise<Object3D> => {
-  const name = url.split("/").pop()!;
-  if (missing.includes(name)) return Promise.reject(new Error(`404: ${name}`));
-  const buf = readFileSync(`public/models/${name}`);
-  const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
-  return new Promise((ok, fail) => new GLTFLoader().setMeshoptDecoder(ThreeMeshoptDecoder).parse(ab, "", (g) => ok(g.scene), fail));
-};
 const box = (group: Object3D, i: number) => group.getObjectByName(`landmark:${LANDMARKS[i].stop}:${i}`)!;
 
 describe("the props on the lap", () => {

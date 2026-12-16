@@ -5,6 +5,8 @@ import { FOG } from "./world/surface";
 
 export type Stage = {
   scene: Scene;
+  /** The renderer, for loaders that must know what the GPU supports (KTX2). */
+  readonly renderer: WebGLRenderer;
   /** Draw the scene from a pose, swayed by the pointer parallax (each axis −1…1). */
   render(pose: Pose, sway?: { x: number; y: number }): void;
   resize(): void;
@@ -91,6 +93,7 @@ export function createStage(canvas: HTMLCanvasElement, tier: Tier): Stage {
 
   return {
     scene,
+    renderer,
     render,
     resize,
     dispose,

@@ -22,8 +22,9 @@ export type World = {
   /** Start the speed trace afresh at lap progress t (after a jump). */
   reset(t: number): void;
   trace(): { head: number; drawn: number; pen: number };
-  /** Surfaces that later steps put photos on. */
-  slots: { hoardings: Mesh[]; walls: Mesh[] };
+  /** Surfaces that take a photo each, all mapped as glTF maps them (v = 0 at the picture's top): the
+      twelve hoarding boards, and the paddock's three walls, left to right, once its prop has loaded. */
+  slots: { hoardings: Mesh[]; readonly walls: Mesh[] };
 };
 
 export function buildWorld(tier: Tier): World {
@@ -76,6 +77,14 @@ export function buildWorld(tier: Tier): World {
       dressing.update(pos);
     },
     trace: () => trace.state(),
-    slots: { hoardings: dressing.photoBoards, walls: [] },
+    slots: {
+      hoardings: dressing.photoBoards,
+      get walls() {
+        const paddock = group.children.find((o) => o.name.startsWith("prop:paddock:"));
+        const walls: Mesh[] = [];
+        paddock?.traverse((o) => o instanceof Mesh && /^paddock-wall-\d+$/.test(o.name) && walls.push(o));
+        return walls.sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));
+      },
+    },
   };
 }

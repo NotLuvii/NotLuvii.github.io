@@ -27,6 +27,8 @@ type LapDebug = {
   trace(): { head: number; drawn: number; pen: number };
   /** The modelled props: loading after the first frame, then all loaded or some missing (their boxes stay). */
   props: "loading" | "loaded" | "partial";
+  /** The photos placed on the boards, once they have all settled (−1 until then). */
+  photos: number;
   /** Each landmark's grey box, by name, and whether it shows. */
   boxes(): Record<string, boolean>;
   jump(key: string | number): void;
@@ -159,6 +161,7 @@ function boot() {
     frames: 0,
     trace: () => world.trace(),
     props: "loading",
+    photos: -1,
     boxes: () => Object.fromEntries(world.group.children.filter((o) => o.name.startsWith("landmark:")).map((o) => [o.name, o.visible])),
     jump,
     redraw: () => (stage.stale = true),
@@ -167,17 +170,32 @@ function boot() {
   const meter = flags.perf ? perfMeter() : undefined;
 
   /** The modelled props, in a chunk of their own after the first frame: each replaces its grey box. */
+  const base = import.meta.env.BASE_URL;
   const loadPropsLater = () =>
     import("./world/props")
-      .then(({ loadProps }) =>
-        loadProps(world.group, `${import.meta.env.BASE_URL}models/`, undefined, stage.compile),
-      )
+      .then(({ loadProps }) => loadProps(world.group, `${base}models/`, undefined, stage.compile))
       .then(({ failed }) => (debug.props = failed.length ? "partial" : "loaded"))
       .catch((e: unknown) => {
         console.warn("The props didn't load, so the grey boxes stay.", e);
         debug.props = "partial";
       })
-      .finally(() => (stage.stale = true));
+      .finally(() => {
+        stage.stale = true;
+        void loadPhotosLater();
+      });
+
+  /** His photos, in a chunk of their own once the props are in: the paddock's walls are among the slots. */
+  const loadPhotosLater = () =>
+    import("./world/photos")
+      .then(({ loadPhotos }) => loadPhotos(stage.renderer, [...world.slots.hoardings, ...world.slots.walls], base))
+      .catch((e: unknown) => {
+        console.warn("The photos didn't load, so the boards stay plain.", e);
+        return 0;
+      })
+      .then((n) => {
+        debug.photos = n;
+        stage.stale = true;
+      });
 
   let last = performance.now();
   let first = true;

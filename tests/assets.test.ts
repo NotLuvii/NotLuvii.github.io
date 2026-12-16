@@ -31,7 +31,6 @@ describe("asset credits", () => {
     "public/sequences/traffic",
     "public/models",
     "public/photos",
-    "public/basis",
   ];
 
   it("names every asset folder in the README's Credits", () => {
@@ -45,9 +44,15 @@ describe("asset credits", () => {
     expect(text).toContain("CC BY-SA 4.0");
   });
 
-  it("credits every model, photo and transcoder file by its folder", () => {
+  it("credits the KTX2 transcoder the build bundles from three.js, with its licence", () => {
     const text = credits();
-    for (const dir of ["public/models", "public/photos", "public/basis"])
+    expect(text).toContain("`assets/basis_transcoder-*`");
+    expect(text).toMatch(/Binomial LLC \| Apache-2\.0/);
+  });
+
+  it("credits every model and photo file by its folder", () => {
+    const text = credits();
+    for (const dir of ["public/models", "public/photos"])
       for (const f of filesIn(dir)) expect(text, f).toContain(`\`${dir}/\``);
   });
 });

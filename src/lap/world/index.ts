@@ -3,7 +3,8 @@ import { kmh } from "../hud";
 import { circuit } from "../circuit";
 import { LANDMARKS } from "../landmarks";
 import { PATH } from "../path";
-import type { Tier } from "../tier";
+import { TIERS, type Tier } from "../tier";
+import { buildDressing, layout } from "./dressing";
 import { buildLine, setPulse } from "./line";
 import { buildSky, buildSurface, HORIZON, yaw } from "./surface";
 import { buildTrace } from "./trace";
@@ -25,10 +26,13 @@ export type World = {
   slots: { hoardings: Mesh[]; walls: Mesh[] };
 };
 
-export function buildWorld(_tier: Tier): World {
+export function buildWorld(tier: Tier): World {
   const group = new Group();
   group.name = "world";
   group.add(buildSurface());
+
+  const dressing = buildDressing(layout(TIERS[tier].density));
+  group.add(dressing.group);
 
   const sky = buildSky();
   group.add(sky);
@@ -58,16 +62,20 @@ export function buildWorld(_tier: Tier): World {
     group,
     horizon: HORIZON.clone(),
     update(t, velocity) {
-      sky.position.set(...PATH(t).pos);
+      const { pos } = PATH(t);
+      sky.position.set(...pos);
       setPulse(line, t);
       trace.update(t, kmh(velocity));
+      dressing.update(pos);
     },
     reset(t) {
-      sky.position.set(...PATH(t).pos);
+      const { pos } = PATH(t);
+      sky.position.set(...pos);
       setPulse(line, t);
       trace.reset(t);
+      dressing.update(pos);
     },
     trace: () => trace.state(),
-    slots: { hoardings: [], walls: [] },
+    slots: { hoardings: dressing.photoBoards, walls: [] },
   };
 }

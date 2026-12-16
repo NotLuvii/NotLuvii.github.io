@@ -133,6 +133,7 @@ test.describe("the lap page", () => {
 
   test("on tablets and landscape phones, the map never sits on the text", async ({ page }) => {
     test.skip(isPhone(page), "sized here");
+    test.slow(); // 63 scroll positions, each drawn by the software renderer
     for (const [width, height] of [[1024, 768], [800, 1100], [915, 412]]) {
       await page.setViewportSize({ width, height });
       await page.goto(LAP);
@@ -216,11 +217,12 @@ test.describe("the running lap", () => {
     await running(page);
     await page.locator("#resume-analyzer").evaluate((e) => scrollTo(0, e.getBoundingClientRect().top + scrollY));
     // Damping alone takes about 1.6 s to close a jump of this size to within 0.005 (its rate is pinned by
-    // the unit tests); software rendering under a full parallel run can stretch that past 3 s.
+    // the unit tests). The lap moves for at most 0.1 s of any frame, so software rendering under a full
+    // parallel run, with frames past 0.1 s, can stretch that several times over.
     await expect.poll(async () => {
       const s = await lapState(page);
       return s.chapter === 2 && Math.abs(s.t - s.target) < 0.005;
-    }, { timeout: 6_000 }).toBe(true);
+    }, { timeout: 12_000 }).toBe(true);
   });
 
   test("a deep link starts the camera at its chapter, with no fly-in from the grid", async ({ page }) => {

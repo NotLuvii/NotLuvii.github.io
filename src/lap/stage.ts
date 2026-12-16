@@ -1,6 +1,7 @@
 import { Color, Fog, MathUtils, PerspectiveCamera, Scene, WebGLRenderer, type Material, type Mesh } from "three";
 import type { Pose } from "./keyframes";
 import { TIERS, type Tier } from "./tier";
+import { FOG } from "./world/surface";
 
 export type Stage = {
   scene: Scene;
@@ -30,7 +31,7 @@ export function createStage(canvas: HTMLCanvasElement, tier: Tier): Stage {
 
   const scene = new Scene();
   scene.background = new Color(BG);
-  scene.fog = new Fog(BG, 30, 240);
+  scene.fog = new Fog(BG, FOG.near, FOG.far);
   const camera = new PerspectiveCamera(50, 1, 0.1, 1000);
 
   let lost = false;

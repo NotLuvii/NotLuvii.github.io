@@ -29,6 +29,8 @@ import { rng } from "./random";
     ground melts into the sky. */
 export const ZENITH = new Color("#05070d");
 export const HORIZON = new Color("#1a1d26");
+/** Where the fog starts and where it hides everything, in metres from the camera. */
+export const FOG = { near: 30, far: 240 } as const;
 
 const smoothstep = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -40,6 +42,12 @@ export const yaw = (u: number) => {
   const t = circuit.tangent(u);
   return Math.atan2(t[0], t[2]);
 };
+
+/** The pit lane's ramps, as lap positions: it blends off the track over this distance and back on. */
+export const PIT_RAMP = 70 / circuit.length;
+/** The pit lane's centre at lap position u, metres right of the track's centreline (0 off the pits). */
+export const pitCentre = (u: number) =>
+  PIT_LANE.side * smoothstep(PIT_LANE.from - PIT_RAMP, PIT_LANE.from, u) * (1 - smoothstep(PIT_LANE.to, PIT_LANE.to + PIT_RAMP, u));
 
 /** Metres of asphalt per texture repeat, both ways. */
 const TILE = 4;
@@ -136,11 +144,8 @@ export function buildSurface(): Group {
   group.add(road);
 
   // The pit lane, with its entry and exit ramps blending off and back onto the track.
-  const ramp = 70 / circuit.length;
-  const pitCentre = (u: number) =>
-    PIT_LANE.side * smoothstep(PIT_LANE.from - ramp, PIT_LANE.from, u) * (1 - smoothstep(PIT_LANE.to, PIT_LANE.to + ramp, u));
   const pit = new Mesh(
-    ribbon(PIT_LANE.from - ramp, PIT_LANE.to + ramp, 300, (u) => pitCentre(u) - 4, (u) => pitCentre(u) + 4, 0.015),
+    ribbon(PIT_LANE.from - PIT_RAMP, PIT_LANE.to + PIT_RAMP, 300, (u) => pitCentre(u) - 4, (u) => pitCentre(u) + 4, 0.015),
     new MeshStandardMaterial({ map: asphalt, color: new Color(0.8, 0.8, 0.8), roughness: 0.9, metalness: 0 }),
   );
   pit.name = "pit-lane";

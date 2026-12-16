@@ -31,6 +31,8 @@ type LapDebug = {
   photos: number;
   /** Each landmark's grey box, by name, and whether it shows. */
   boxes(): Record<string, boolean>;
+  /** The last frame's draw calls and triangles, and the geometries and textures on the GPU. */
+  info(): { calls: number; triangles: number; geometries: number; textures: number };
   jump(key: string | number): void;
   redraw(): void;
 };
@@ -162,6 +164,10 @@ function boot() {
     trace: () => world.trace(),
     props: "loading",
     photos: -1,
+    info: () => {
+      const { render, memory } = stage.renderer.info;
+      return { calls: render.calls, triangles: render.triangles, geometries: memory.geometries, textures: memory.textures };
+    },
     boxes: () => Object.fromEntries(world.group.children.filter((o) => o.name.startsWith("landmark:")).map((o) => [o.name, o.visible])),
     jump,
     redraw: () => (stage.stale = true),
@@ -231,6 +237,7 @@ function boot() {
     }
     updateHud({ index: debug.chapter, pose, velocity: progress.velocity }, now);
     if (!stage.lost && (moved || stage.stale)) {
+      world.cull(pose.pos);
       stage.render(pose, sway);
       drawnT = progress.value;
       drawnX = sway.x;

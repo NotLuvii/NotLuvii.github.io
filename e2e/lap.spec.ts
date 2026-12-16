@@ -172,14 +172,29 @@ const lapState = (page: Page) => page.evaluate(() => {
   return { t: l.t, target: l.target, velocity: l.velocity, chapter: l.chapter, keys: l.keys, frames: l.frames };
 });
 const running = (page: Page) => expect(page.locator("html[data-lap=running]")).toHaveCount(1, { timeout: 15_000 });
+/** Waits until the props and then the photos have all arrived (or failed). */
+const settled = (page: Page) =>
+  expect.poll(() => page.evaluate(() => window.__lap!.photos), { timeout: 20_000 }).toBeGreaterThanOrEqual(0);
+/** Waits until the camera has come to rest where the scroll put it. */
+const atRest = (page: Page) =>
+  expect.poll(() => page.evaluate(() => window.__lap!.t === window.__lap!.target && window.__lap!.velocity === 0), { timeout: 40_000 }).toBe(true);
+/** Scrolls to the middle of a chapter: halfway between its section's top and the next one's (or the end). */
+const toMiddle = (page: Page, id: string) =>
+  page.evaluate((id) => {
+    const tops = [...document.querySelectorAll<HTMLElement>("#track > section.stop")].map((s) => ({ id: s.id, top: s.getBoundingClientRect().top + scrollY }));
+    const i = tops.findIndex((s) => s.id === id);
+    const end = i + 1 < tops.length ? tops[i + 1].top : document.documentElement.scrollHeight - innerHeight;
+    scrollTo(0, (tops[i].top + end) / 2);
+  }, id);
 
-/** How much the canvas varies, read in an animation frame right after the lap's own render: the lap only
-    draws when something moves, so this asks it to redraw, then reads in the same frame, while the frame's
-    drawing buffer is still intact (no preserveDrawingBuffer needed). 0 means a flat colour. */
-const canvasSpread = (page: Page) =>
+/** The canvas's darkest-to-brightest spread and its mean brightness (each 0–765), read in an animation
+    frame right after the lap's own render: the lap only draws when something moves, so this asks it to
+    redraw, then reads in the same frame, while the frame's drawing buffer is still intact (no
+    preserveDrawingBuffer needed). A spread of 0 means a flat colour. */
+const canvasStats = (page: Page) =>
   page.evaluate(
     () =>
-      new Promise<number>((resolve) => {
+      new Promise<{ spread: number; mean: number }>((resolve) => {
         (window as unknown as { __lap: Lap }).__lap.redraw();
         requestAnimationFrame(() => {
           const c = document.createElement("canvas");
@@ -189,15 +204,18 @@ const canvasSpread = (page: Page) =>
           const d = ctx.getImageData(0, 0, 64, 64).data;
           let lo = 765;
           let hi = 0;
+          let sum = 0;
           for (let i = 0; i < d.length; i += 4) {
             const v = d[i] + d[i + 1] + d[i + 2];
             lo = Math.min(lo, v);
             hi = Math.max(hi, v);
+            sum += v;
           }
-          resolve(hi - lo);
+          resolve({ spread: hi - lo, mean: sum / (d.length / 4) });
         });
       })
   );
+const canvasSpread = async (page: Page) => (await canvasStats(page)).spread;
 
 test.describe("the running lap", () => {
   test("renders a frame that isn't a flat colour, with no errors", async ({ page }) => {
@@ -261,6 +279,57 @@ test.describe("the running lap", () => {
     await running(page);
     await expect.poll(() => page.evaluate(() => window.__lap!.photos), { timeout: 20_000 }).toBe(manifest.length - 1);
     expect(errors).toEqual([]);
+  });
+
+  for (const q of ["low", "med"] as const)
+    test(`the world stays within its draw budget at q=${q}`, async ({ page }, info) => {
+      test.skip(q === "med" && info.project.name !== "desktop", "the medium tier's caps are for desktops");
+      test.slow();
+      const cap = q === "low" ? { calls: 60, triangles: 250_000 } : { calls: 90, triangles: 600_000 };
+      await page.goto(`/?force3d&q=${q}`);
+      await running(page);
+      await settled(page);
+      const seen: Record<string, { calls: number; triangles: number }> = {};
+      for (const { id } of lap.stops) {
+        await toMiddle(page, id);
+        await atRest(page);
+        await canvasStats(page);
+        const { calls, triangles } = await page.evaluate(() => window.__lap!.info());
+        seen[id] = { calls, triangles };
+      }
+      for (const [id, r] of Object.entries(seen)) {
+        expect(r.calls, `${id}: ${JSON.stringify(seen)}`).toBeLessThanOrEqual(cap.calls);
+        expect(r.triangles, `${id}: ${JSON.stringify(seen)}`).toBeLessThanOrEqual(cap.triangles);
+      }
+    });
+
+  test("a lap down and back leaks nothing", async ({ page }) => {
+    test.slow();
+    await page.goto(LAP);
+    await running(page);
+    await settled(page);
+    const keys = (await lapState(page)).keys.length;
+    /** Scrolls all the way down, then back to the top, each time waiting until the lap has arrived; then
+        stops at every keyframe, so whatever the camera ever frames has been drawn. */
+    const lapDownAndBack = async () => {
+      for (const end of [1, 0]) {
+        await page.evaluate((end) => scrollTo(0, end ? document.documentElement.scrollHeight : 0), end);
+        await expect
+          .poll(() => page.evaluate((end) => Math.abs(window.__lap!.target - end) < 0.01 && window.__lap!.t === window.__lap!.target && window.__lap!.velocity === 0, end), { timeout: 40_000 })
+          .toBe(true);
+      }
+      for (let k = 0; k < keys; k++) {
+        await page.evaluate((k) => window.__lap!.jump(k), k);
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      }
+    };
+    // The first lap uploads what the camera hadn't seen yet; a second must add nothing.
+    await lapDownAndBack();
+    const before = await page.evaluate(() => window.__lap!.info());
+    await lapDownAndBack();
+    const after = await page.evaluate(() => window.__lap!.info());
+    expect({ geometries: after.geometries, textures: after.textures }).toEqual({ geometries: before.geometries, textures: before.textures });
+    expect(before.geometries).toBeGreaterThan(20);
   });
 
   test("scrolling drives the lap", async ({ page }) => {
@@ -357,6 +426,9 @@ test.describe("the running lap", () => {
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto(`${LAP}#scam-detection`);
     await running(page);
+    // With the whole world in: the props, the photos and every instanced mesh must come back.
+    await settled(page);
+    const before = await canvasStats(page);
     await page.evaluate(() => {
       const ext = (document.getElementById("gl") as HTMLCanvasElement).getContext("webgl2")!.getExtension("WEBGL_lose_context")!;
       (window as unknown as { __lose: WEBGL_lose_context }).__lose = ext;
@@ -365,7 +437,10 @@ test.describe("the running lap", () => {
     await page.waitForTimeout(300);
     await expect(page.getByRole("heading", { level: 2, name: "It tells you why." })).toBeVisible();
     await page.evaluate(() => (window as unknown as { __lose: WEBGL_lose_context }).__lose.restoreContext());
-    await expect.poll(() => canvasSpread(page), { timeout: 2_000 }).toBeGreaterThan(20);
+    await expect.poll(() => canvasSpread(page), { timeout: 5_000 }).toBeGreaterThan(20);
+    // The same view as before the loss, give or take a little.
+    const after = await canvasStats(page);
+    expect(Math.abs(after.mean - before.mean)).toBeLessThan(before.mean * 0.1 + 2);
     expect(errors).toEqual([]);
   });
 

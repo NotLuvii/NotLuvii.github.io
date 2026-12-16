@@ -1,4 +1,5 @@
-import { BoxGeometry, Color, DirectionalLight, Group, HemisphereLight, Mesh, MeshStandardMaterial } from "three";
+import { Box3, BoxGeometry, Color, DirectionalLight, Group, HemisphereLight, Mesh, MeshStandardMaterial, type Object3D, Sphere } from "three";
+import type { Vec3 } from "../keyframes";
 import { kmh } from "../hud";
 import { circuit } from "../circuit";
 import { LANDMARKS } from "../landmarks";
@@ -6,7 +7,7 @@ import { PATH } from "../path";
 import { TIERS, type Tier } from "../tier";
 import { buildDressing, layout } from "./dressing";
 import { buildLine, setPulse } from "./line";
-import { buildSky, buildSurface, HORIZON, yaw } from "./surface";
+import { buildSky, buildSurface, FOG, HORIZON, yaw } from "./surface";
 import { buildTrace } from "./trace";
 
 /* The lap's world: the circuit's surface, the night sky, the racing line, the speed trace and a box per
@@ -21,6 +22,9 @@ export type World = {
   update(t: number, velocity: number): void;
   /** Start the speed trace afresh at lap progress t (after a jump). */
   reset(t: number): void;
+  /** Hide what the fog hides from a camera at this position (trackside neighbourhoods, photo boards,
+      props), and show the rest: past the fog's far edge, drawing costs and shows nothing. */
+  cull(camera: Vec3): void;
   trace(): { head: number; drawn: number; pen: number };
   /** Surfaces that take a photo each, all mapped as glTF maps them (v = 0 at the picture's top): the
       twelve hoarding boards, and the paddock's three walls, left to right, once its prop has loaded. */
@@ -59,6 +63,21 @@ export function buildWorld(tier: Tier): World {
   moon.position.set(-300, 400, 200);
   group.add(skyLight, moon);
 
+  // The props arrive after the first frame: their reach is measured once, when they're in.
+  let props: { prop: Object3D; reach: Sphere }[] = [];
+  let children = -1;
+  function cull(camera: Vec3) {
+    dressing.update(camera);
+    if (group.children.length !== children) {
+      children = group.children.length;
+      props = group.children.filter((o) => o.name.startsWith("prop:")).map((prop) => ({ prop, reach: new Box3().setFromObject(prop).getBoundingSphere(new Sphere()) }));
+    }
+    for (const { prop, reach } of props) {
+      const c = reach.center;
+      prop.visible = Math.hypot(c.x - camera[0], c.y - camera[1], c.z - camera[2]) - reach.radius < FOG.far;
+    }
+  }
+
   return {
     group,
     horizon: HORIZON.clone(),
@@ -67,15 +86,16 @@ export function buildWorld(tier: Tier): World {
       sky.position.set(...pos);
       setPulse(line, t);
       trace.update(t, kmh(velocity));
-      dressing.update(pos);
+      cull(pos);
     },
     reset(t) {
       const { pos } = PATH(t);
       sky.position.set(...pos);
       setPulse(line, t);
       trace.reset(t);
-      dressing.update(pos);
+      cull(pos);
     },
+    cull,
     trace: () => trace.state(),
     slots: {
       hoardings: dressing.photoBoards,

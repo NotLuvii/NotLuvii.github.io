@@ -166,6 +166,20 @@ describe("the trackside dressing", () => {
     }
   });
 
+  it("hides the photo boards the fog hides, wherever the camera is", () => {
+    d.group.updateMatrixWorld(true);
+    for (const t of [0, 0.2, 0.45, 0.7, 0.85, 1]) {
+      const at = new Vector3(...PATH(t).pos);
+      d.update(PATH(t).pos);
+      for (const b of d.photoBoards) {
+        b.geometry.computeBoundingSphere();
+        const s = b.geometry.boundingSphere!.clone().applyMatrix4(b.matrixWorld);
+        expect(b.visible, `${b.name} at t ${t}`).toBe(seen(s, at));
+      }
+      expect(d.photoBoards.some((b) => !b.visible), `t ${t}`).toBe(true);
+    }
+  });
+
   it("hides the neighbourhoods the fog hides, wherever the camera is", () => {
     const chunks = all.filter((o) => CHUNKED.includes(o.name)) as InstancedMesh[];
     for (const t of [0, 0.2, 0.45, 0.7, 0.85, 1]) {

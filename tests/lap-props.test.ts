@@ -2,12 +2,13 @@ import { getBounds, NodeIO, type Document, type Node } from "@gltf-transform/cor
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { MeshoptDecoder } from "meshoptimizer";
 import { existsSync, statSync } from "node:fs";
-import { Box3, Color, Mesh, MeshStandardMaterial, type Object3D, Triangle, Vector3 } from "three";
+import { Box3, Color, Mesh, MeshStandardMaterial, type Object3D, Sphere, Triangle, Vector3 } from "three";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { LANDMARKS, type Landmark } from "../src/lap/landmarks";
 import { PATH } from "../src/lap/path";
 import { buildWorld } from "../src/lap/world";
 import { SIGNAL } from "../src/lap/world/line";
+import { FOG } from "../src/lap/world/surface";
 import { loadProps } from "../src/lap/world/props";
 import { fromFiles } from "./support/props";
 
@@ -196,6 +197,26 @@ describe("the props on the lap", () => {
     warn.mockRestore();
     expect(r.failed).toEqual([]);
     expect(again.group.children.filter((o) => o.name.startsWith("prop:"))).toHaveLength(LANDMARKS.length + 1);
+  });
+
+  it("hides each prop while the fog hides it, and shows it within reach, before every frame and as the lap moves", async () => {
+    const world = buildWorld("low");
+    await loadProps(world.group, "./models/", fromFiles());
+    const props = world.group.children.filter((o) => o.name.startsWith("prop:"));
+    const spheres = props.map((p) => new Box3().setFromObject(p).getBoundingSphere(new Sphere()));
+    const check = (t: number, how: string) => {
+      const at = new Vector3(...PATH(t).pos);
+      props.forEach((p, i) => expect(p.visible, `${p.name} at t ${t} (${how})`).toBe(spheres[i].center.distanceTo(at) - spheres[i].radius < FOG.far));
+      expect(props.some((p) => p.visible) && props.some((p) => !p.visible), `t ${t}`).toBe(true);
+    };
+    for (const t of [0.02, 0.3, 0.55, 0.8, 0.95]) {
+      world.cull(PATH(t).pos);
+      check(t, "cull");
+    }
+    world.update(0.3, 0);
+    check(0.3, "update");
+    world.reset(0.8);
+    check(0.8, "reset");
   });
 
   it("lights only the start gantry in the signal colour", async () => {

@@ -392,6 +392,8 @@ export function buildDressing(l: Layout): Dressing {
   // it uploads, lands upright; the plain board's texture is flipped back to match its neighbours.
   const photoSpots = [...CORNERS.map((_, i) => l.hoardings[i * 3 + 1]), ...l.hoardings.slice(CORNERS.length * 3)];
   const face = new PlaneGeometry(6, 3);
+  /** How far a board reaches from its centre: half its diagonal. */
+  const BOARD_REACH = Math.hypot(3, 1.5);
   const uv = face.getAttribute("uv");
   for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
   const plainFlipped = plain.clone();
@@ -436,6 +438,10 @@ export function buildDressing(l: Layout): Dressing {
       for (const c of chunks) {
         const s = c.boundingSphere!;
         c.visible = Math.hypot(s.center.x - camera[0], s.center.y - camera[1], s.center.z - camera[2]) - s.radius < FOG.far;
+      }
+      for (const b of photoBoards) {
+        const p = b.position;
+        b.visible = Math.hypot(p.x - camera[0], p.y - camera[1], p.z - camera[2]) - BOARD_REACH < FOG.far;
       }
     },
   };

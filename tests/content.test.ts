@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { chapters, more, roles, site, thread } from "../src/content";
+import { about, chapters, lap, more, roles, site, thread } from "../src/content";
 
 const manifest = (name: string) => JSON.parse(readFileSync(`public/sequences/${name}/manifest.json`, "utf8"));
 const chapter = (id: string) => chapters.find((c) => c.id === id)!;
@@ -94,5 +94,26 @@ describe("the vehicle counter's numbers are the run's", () => {
     expect(m.result.model).toBe("yolov8l.pt");
     expect(m.result.tracker).toBe("DeepSORT max_age=30");
     expect(m.result.counting).toBe("each confirmed track ID once");
+  });
+});
+
+describe("the lap", () => {
+  it("the lap's stops are the three chapters in order, between the grid and the finish", () => {
+    expect(lap.stops.map((s) => s.id)).toEqual(["grid", ...chapters.map((c) => c.id), "pit-lane", "paddock", "contact"]);
+  });
+
+  it("the F1 project is public: its entry links the repo and the live site", () => {
+    const f1 = more.find((p) => p.title === "F1 Driver Performance Indicator")!;
+    expect(f1.year).toBe("2026");
+    expect(f1.note).toBeUndefined();
+    expect(f1.summary).toBe(
+      "Puts any Formula 1 driver in any F1 car on any circuit and simulates the race thousands of times, with ratings learned from 1,155 Grands Prix (1950 to Singapore 2026). The simulator also runs in the browser, with a race replay."
+    );
+    expect(f1.links).toEqual([
+      { label: "Code on GitHub", href: "https://github.com/NotLuvii/F1-Driver-Performance-Indicator" },
+      { label: "Live site", href: "https://notluvii.github.io/F1-Driver-Performance-Indicator/" },
+    ]);
+    expect(about.interests).toContain("an F1 race simulator");
+    expect(about.interests).not.toContain("lap-time predictor");
   });
 });

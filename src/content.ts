@@ -187,11 +187,15 @@ export const more: Project[] = [
     links: [{ label: "Code on GitHub", href: `${GH}/StockPredictor` }],
   },
   {
-    title: "F1 lap time predictor",
+    title: "F1 Driver Performance Indicator",
     year: "2026",
     kind: "Personal project",
-    summary: "Estimates lap times across drivers, car eras and five circuits, rating drivers from 2024 OpenF1 lap data.",
-    note: "Private repository",
+    summary:
+      "Puts any Formula 1 driver in any F1 car on any circuit and simulates the race thousands of times, with ratings learned from 1,155 Grands Prix (1950 to Singapore 2026). The simulator also runs in the browser, with a race replay.",
+    links: [
+      { label: "Code on GitHub", href: `${GH}/F1-Driver-Performance-Indicator` },
+      { label: "Live site", href: "https://notluvii.github.io/F1-Driver-Performance-Indicator/" },
+    ],
   },
   {
     title: "Music stem separator",
@@ -275,7 +279,7 @@ export const education = {
 
 export const about = {
   interests:
-    "Most of my work sits where software meets data: validating it, finding the defects that let it go wrong, and writing things down so a fix stays fixed. Outside work I build my own tools: a vehicle counter for traffic video, an F1 lap-time predictor, a stock tracker with charts and a price prediction, and a music stem separator.",
+    "Most of my work sits where software meets data: validating it, finding the defects that let it go wrong, and writing things down so a fix stays fixed. Outside work I build my own tools: a vehicle counter for traffic video, an F1 race simulator, a stock tracker with charts and a price prediction, and a music stem separator.",
   approach: [
     { point: "Check figures against their source, and trace a discrepancy to its root cause.", from: "work on reports" },
     { point: "Show the reasons behind a score, so it can be checked rather than trusted.", from: "the scam detection tool" },
@@ -290,3 +294,24 @@ export const about = {
   ],
   alsoUsed: ["Java", "Kotlin (Android)", "C#", "C++", "C", "TensorFlow/Keras", "OpenCV"],
 };
+
+/** The words the 3D lap adds: where each stop sits on the lap, and its controls. No new facts. */
+export const lap = {
+  stops: [
+    { id: "grid", label: "Grid" },
+    { id: "scam-detection", label: "Sector 1" },
+    { id: "resume-analyzer", label: "Sector 2" },
+    { id: "vehicle-counter", label: "Sector 3" },
+    { id: "pit-lane", label: "Pit lane" },
+    { id: "paddock", label: "Paddock" },
+    { id: "contact", label: "Finish" },
+  ],
+  limits: "Track limits",
+  again: "Another lap",
+  basic: "Basic portfolio",
+  emailMe: "Email me",
+  skip: "Skip to the basic portfolio",
+  speed: "Your scroll speed",
+  map: "The lap",
+  version3d: "3D version",
+} as const;

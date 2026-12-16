@@ -1,9 +1,10 @@
 import { lap } from "../content";
 import type { StopId } from "./chapters";
+import { ALL_FX, type FxName } from "./look/fx";
 import type { Tier } from "./tier";
 
 /** The debug flags in the address (spec 6.5). */
-export type Flags = { s?: number; q?: Tier; clean: boolean; perf: boolean; chapter?: StopId; force3d: boolean };
+export type Flags = { s?: number; q?: Tier; clean: boolean; perf: boolean; chapter?: StopId; force3d: boolean; fx?: FxName[] | "none" };
 
 const TIER_NAMES: readonly string[] = ["low", "med", "high"];
 const STOP_IDS: readonly string[] = lap.stops.map((s) => s.id);
@@ -18,6 +19,10 @@ export function parseFlags(search: string): Flags {
   if (s && /^\d+$/.test(s)) flags.s = Number(s);
   const chapter = p.get("chapter");
   if (chapter && STOP_IDS.includes(chapter)) flags.chapter = chapter as StopId;
+  // ?fx=tone,bloom: only these passes (for comparing the look a pass at a time); ?fx=none: none.
+  const fx = p.get("fx");
+  if (fx === "none") flags.fx = "none";
+  else if (fx) flags.fx = fx.split(",").filter((n): n is FxName => (ALL_FX as readonly string[]).includes(n));
   return flags;
 }
 

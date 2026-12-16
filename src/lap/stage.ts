@@ -1,5 +1,8 @@
-import { Color, Fog, MathUtils, PerspectiveCamera, Scene, WebGLRenderer, type Material, type Mesh, type Object3D } from "three";
+import { Color, Fog, MathUtils, PerspectiveCamera, Scene, Vector2, WebGLRenderer, type Material, type Mesh, type Object3D } from "three";
 import type { Pose } from "./keyframes";
+import type { FxName } from "./look/fx";
+import { NEUTRAL } from "./look/grade";
+import { createPost, type LookFrame, type Post } from "./look/post";
 import { TIERS, type Tier } from "./tier";
 import { FOG } from "./world/surface";
 
@@ -7,8 +10,10 @@ export type Stage = {
   scene: Scene;
   /** The renderer, for loaders that must know what the GPU supports (KTX2). */
   readonly renderer: WebGLRenderer;
-  /** Draw the scene from a pose, swayed by the pointer parallax (each axis −1…1). */
-  render(pose: Pose, sway?: { x: number; y: number }): void;
+  /** The look's pass chain the scene draws through. */
+  readonly post: Post;
+  /** Draw the scene from a pose, swayed by the pointer parallax (each axis −1…1), through the look. */
+  render(pose: Pose, sway?: { x: number; y: number }, look?: LookFrame): void;
   resize(): void;
   dispose(): void;
   /** Compiles the shaders an object needs before it joins the scene, off the main thread where the
@@ -28,9 +33,11 @@ const SWAY = MathUtils.degToRad(1.5);
 /** The renderer, scene and camera behind the lap. The pixel ratio is capped by the quality tier, and a
     lost GPU context (a phone backgrounding the tab, a driver reset) pauses rendering until three.js
     restores it; the page's text never depends on it. */
-export function createStage(canvas: HTMLCanvasElement, tier: Tier): Stage {
-  const { maxDpr, renderScale, msaa } = TIERS[tier];
-  const renderer = new WebGLRenderer({ canvas, antialias: msaa, powerPreference: "high-performance" });
+export function createStage(canvas: HTMLCanvasElement, tier: Tier, fx: readonly FxName[] = []): Stage {
+  const { maxDpr, renderScale } = TIERS[tier];
+  // No antialiasing on the screen itself: the scene draws into the look's target, which is multisampled
+  // where the tier antialiases.
+  const renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, maxDpr) * renderScale);
   renderer.setClearColor(BG, 1);
 
@@ -38,6 +45,8 @@ export function createStage(canvas: HTMLCanvasElement, tier: Tier): Stage {
   scene.background = new Color(BG);
   scene.fog = new Fog(BG, FOG.near, FOG.far);
   const camera = new PerspectiveCamera(50, 1, 0.1, 1000);
+  const post = createPost(renderer, tier, fx);
+  const buffer = new Vector2();
 
   let lost = false;
   const onLost = (e: Event) => {
@@ -56,13 +65,15 @@ export function createStage(canvas: HTMLCanvasElement, tier: Tier): Stage {
     const w = canvas.clientWidth || 1;
     const h = canvas.clientHeight || 1;
     renderer.setSize(w, h, false);
+    renderer.getDrawingBufferSize(buffer);
+    post.resize(buffer.x, buffer.y);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     stale = true;
   }
   resize();
 
-  function render(pose: Pose, sway = { x: 0, y: 0 }) {
+  function render(pose: Pose, sway = { x: 0, y: 0 }, look: LookFrame = { grade: NEUTRAL, warp: 0, focus: 0, seed: 0 }) {
     if (lost) return;
     camera.position.set(pose.pos[0], pose.pos[1], pose.pos[2]);
     camera.lookAt(pose.look[0], pose.look[1], pose.look[2]);
@@ -73,7 +84,7 @@ export function createStage(canvas: HTMLCanvasElement, tier: Tier): Stage {
       camera.fov = pose.fov;
       camera.updateProjectionMatrix();
     }
-    renderer.render(scene, camera);
+    post.render(scene, camera, look);
     stale = false;
   }
 
@@ -86,6 +97,7 @@ export function createStage(canvas: HTMLCanvasElement, tier: Tier): Stage {
       const mats = (Array.isArray(m.material) ? m.material : m.material ? [m.material] : []) as Material[];
       for (const mat of mats) mat.dispose();
     });
+    post.dispose();
     renderer.dispose();
   }
 
@@ -94,6 +106,7 @@ export function createStage(canvas: HTMLCanvasElement, tier: Tier): Stage {
   return {
     scene,
     renderer,
+    post,
     render,
     resize,
     dispose,

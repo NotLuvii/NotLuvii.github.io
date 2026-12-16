@@ -17,6 +17,12 @@ describe("URL flags", () => {
     expect(f).not.toHaveProperty("s");
   });
 
+  it("reads ?fx as a list of known passes, or none", () => {
+    expect(parseFlags("?fx=tone,bloom,nope").fx).toEqual(["tone", "bloom"]);
+    expect(parseFlags("?fx=none").fx).toBe("none");
+    expect(parseFlags("").fx).toBeUndefined();
+  });
+
   it("has every switch off with no flags", () => {
     expect(none).toEqual({ clean: false, perf: false, force3d: false });
   });

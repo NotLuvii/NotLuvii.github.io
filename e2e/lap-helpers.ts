@@ -1,0 +1,55 @@
+import { expect, type Page } from "@playwright/test";
+
+/* The lap's browser-test helpers, shared by lap.spec.ts and look.spec.ts. */
+
+export type Lap = { t: number; target: number; velocity: number; chapter: number; keys: number[]; frames: number; redraw(): void };
+
+export const lapState = (page: Page) => page.evaluate(() => {
+  const l = (window as unknown as { __lap: Lap }).__lap;
+  return { t: l.t, target: l.target, velocity: l.velocity, chapter: l.chapter, keys: l.keys, frames: l.frames };
+});
+export const running = (page: Page) => expect(page.locator("html[data-lap=running]")).toHaveCount(1, { timeout: 15_000 });
+/** Waits until the props and then the photos have all arrived (or failed). */
+export const settled = (page: Page) =>
+  expect.poll(() => page.evaluate(() => window.__lap!.photos), { timeout: 20_000 }).toBeGreaterThanOrEqual(0);
+/** Waits until the camera has come to rest where the scroll put it. */
+export const atRest = (page: Page) =>
+  expect.poll(() => page.evaluate(() => window.__lap!.t === window.__lap!.target && window.__lap!.velocity === 0), { timeout: 40_000 }).toBe(true);
+/** Scrolls to the middle of a chapter: halfway between its section's top and the next one's (or the end). */
+export const toMiddle = (page: Page, id: string) =>
+  page.evaluate((id) => {
+    const tops = [...document.querySelectorAll<HTMLElement>("#track > section.stop")].map((s) => ({ id: s.id, top: s.getBoundingClientRect().top + scrollY }));
+    const i = tops.findIndex((s) => s.id === id);
+    const end = i + 1 < tops.length ? tops[i + 1].top : document.documentElement.scrollHeight - innerHeight;
+    scrollTo(0, (tops[i].top + end) / 2);
+  }, id);
+
+/** The canvas's darkest-to-brightest spread and its mean brightness (each 0–765), read in an animation
+    frame right after the lap's own render: the lap only draws when something moves, so this asks it to
+    redraw, then reads in the same frame, while the frame's drawing buffer is still intact (no
+    preserveDrawingBuffer needed). A spread of 0 means a flat colour. */
+export const canvasStats = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<{ spread: number; mean: number }>((resolve) => {
+        (window as unknown as { __lap: Lap }).__lap.redraw();
+        requestAnimationFrame(() => {
+          const c = document.createElement("canvas");
+          c.width = c.height = 64;
+          const ctx = c.getContext("2d")!;
+          ctx.drawImage(document.getElementById("gl") as HTMLCanvasElement, 0, 0, 64, 64);
+          const d = ctx.getImageData(0, 0, 64, 64).data;
+          let lo = 765;
+          let hi = 0;
+          let sum = 0;
+          for (let i = 0; i < d.length; i += 4) {
+            const v = d[i] + d[i + 1] + d[i + 2];
+            lo = Math.min(lo, v);
+            hi = Math.max(hi, v);
+            sum += v;
+          }
+          resolve({ spread: hi - lo, mean: sum / (d.length / 4) });
+        });
+      })
+  );
+export const canvasSpread = async (page: Page) => (await canvasStats(page)).spread;

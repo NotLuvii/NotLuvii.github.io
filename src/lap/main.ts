@@ -2,6 +2,8 @@ import { Color, Fog } from "three";
 import { mountCheckerWhenReady } from "../mount-checker";
 import { chapterFromScroll, scrollFromT, tFromBounds, type Bounds } from "./chapters";
 import { hashId, parseFlags, type Flags } from "./flags";
+import { fxFor, type FxName } from "./look/fx";
+import { NEUTRAL } from "./look/grade";
 import { updateHud } from "./hud";
 import { fitPanels, keepFocusInView } from "./panels";
 import { KEYFRAMES, PATH } from "./path";
@@ -31,8 +33,11 @@ type LapDebug = {
   photos: number;
   /** Each landmark's grey box, by name, and whether it shows. */
   boxes(): Record<string, boolean>;
-  /** The last frame's draw calls and triangles, and the geometries and textures on the GPU. */
+  /** The last frame's draw calls and triangles (every pass counted), and the geometries and textures on the GPU. */
   info(): { calls: number; triangles: number; geometries: number; textures: number };
+  /** The look: the passes running, the grade's chapters and how far it has blended from one to the
+      next, and the warp's strength. */
+  look(): { passes: FxName[]; from: string; to: string; blend: number; warp: number };
   jump(key: string | number): void;
   redraw(): void;
 };
@@ -59,7 +64,7 @@ function boot() {
   const canvas = document.getElementById("gl") as HTMLCanvasElement;
   let stage: Stage;
   try {
-    stage = createStage(canvas, tier);
+    stage = createStage(canvas, tier, fxFor(tier, flags.fx));
   } catch {
     // The gate found WebGL2, but the renderer couldn't start: the basic portfolio has everything.
     location.replace(`basic.html${location.hash}`);
@@ -168,6 +173,7 @@ function boot() {
       const { render, memory } = stage.renderer.info;
       return { calls: render.calls, triangles: render.triangles, geometries: memory.geometries, textures: memory.textures };
     },
+    look: () => ({ passes: [...stage.post.passes], from: "grid", to: "grid", blend: 0, warp: 0 }),
     boxes: () => Object.fromEntries(world.group.children.filter((o) => o.name.startsWith("landmark:")).map((o) => [o.name, o.visible])),
     jump,
     redraw: () => (stage.stale = true),
@@ -238,7 +244,7 @@ function boot() {
     updateHud({ index: debug.chapter, pose, velocity: progress.velocity }, now);
     if (!stage.lost && (moved || stage.stale)) {
       world.cull(pose.pos);
-      stage.render(pose, sway);
+      stage.render(pose, sway, { grade: NEUTRAL, warp: 0, focus: 0, seed: debug.frames });
       drawnT = progress.value;
       drawnX = sway.x;
       drawnY = sway.y;

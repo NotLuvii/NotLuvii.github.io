@@ -3,7 +3,11 @@ import { lap, site } from "../src/content";
 import { axe } from "./helpers";
 
 /** The lap, with the WebGL checks skipped so it can be tested on browsers with software GL. */
-const LAP = "/?force3d";
+/* force3d: the test browsers draw WebGL in software (no float colour buffers, so the gate would send
+   them to the basic page). q=low: these tests check scrolling, the camera and the page, not image
+   quality, and software rendering at the low tier is about 2.4× cheaper per frame, which keeps the
+   damped camera's timing real when every worker is drawing at once. */
+const LAP = "/?force3d&q=low";
 
 test.describe("the gate", () => {
   test("reduced motion goes to the basic page, keeping the place", async ({ browser }) => {
@@ -149,11 +153,12 @@ test.describe("the running lap", () => {
     await page.goto(LAP);
     await running(page);
     await page.locator("#resume-analyzer").evaluate((e) => scrollTo(0, e.getBoundingClientRect().top + scrollY));
-    // Damping alone takes about 1.6 s to close a jump of this size to within 0.005.
+    // Damping alone takes about 1.6 s to close a jump of this size to within 0.005 (its rate is pinned by
+    // the unit tests); software rendering under a full parallel run can stretch that past 3 s.
     await expect.poll(async () => {
       const s = await lapState(page);
       return s.chapter === 2 && Math.abs(s.t - s.target) < 0.005;
-    }, { timeout: 3_000 }).toBe(true);
+    }, { timeout: 6_000 }).toBe(true);
   });
 
   test("a deep link starts the camera at its chapter, with no fly-in from the grid", async ({ page }) => {

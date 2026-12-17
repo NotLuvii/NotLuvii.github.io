@@ -159,4 +159,64 @@ test.describe("the look", () => {
       expect(Math.abs(hue - SIGNAL_HUE), `${lap.stops[c].id}: ${seen}`).toBeLessThanOrEqual(12);
     }
   });
+
+  test("grain is fine, and still at rest", async ({ page }) => {
+    await open(page, "&q=med");
+    await frame(page, 1);
+    // At rest nothing is drawn, so the grain can't crawl.
+    const before = await page.evaluate(() => window.__lap!.frames);
+    await page.waitForTimeout(1000);
+    expect(await page.evaluate(() => window.__lap!.frames)).toBe(before);
+    // Two frames drawn at the same pose: the grain differs, finely (grain, not snow).
+    const share = await page.evaluate(
+      () =>
+        new Promise<number>((resolve) => {
+          const read = () => {
+            const gl = document.getElementById("gl") as HTMLCanvasElement;
+            const c = document.createElement("canvas");
+            c.width = gl.width;
+            c.height = gl.height;
+            const ctx = c.getContext("2d", { willReadFrequently: true })!;
+            ctx.drawImage(gl, 0, 0);
+            return ctx.getImageData(0, 0, c.width, c.height).data;
+          };
+          window.__lap!.redraw();
+          requestAnimationFrame(() => {
+            const a = read();
+            window.__lap!.redraw();
+            requestAnimationFrame(() => {
+              const b = read();
+              let n = 0;
+              for (let i = 0; i < a.length; i += 4)
+                if (Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])) > 3) n++;
+              resolve(n / (a.length / 4));
+            });
+          });
+        }),
+    );
+    expect(share).toBeGreaterThan(0.02);
+    expect(share).toBeLessThan(0.4);
+  });
+
+  test("the vignette darkens the corners", async ({ page }) => {
+    test.slow();
+    /** The mean brightness (0–1) of the four corner 64×64 patches and of the centre one. */
+    const patches = async (k: number) => {
+      const W = await page.evaluate(() => (document.getElementById("gl") as HTMLCanvasElement).width);
+      const H = await page.evaluate(() => (document.getElementById("gl") as HTMLCanvasElement).height);
+      const corners: [number, number, number][] = [[32, 32, 32], [W - 33, 32, 32], [32, H - 33, 32], [W - 33, H - 33, 32]];
+      const f = await frame(page, k, [...corners, [W >> 1, H >> 1, 32]]);
+      return { corners: f.windows.slice(0, 4).reduce((a, b) => a + b) / 4, centre: f.windows[4] };
+    };
+    await open(page, "&q=med&fx=tone,bloom");
+    const keys = await page.evaluate(() => window.__lap!.keys.length);
+    const grid: number[] = [];
+    for (let k = 0; k < keys && (await frame(page, k)).chapter === 0; k++) grid.push(k);
+    const k = grid[grid.length >> 1]; // the middle of the grid chapter
+    const plain = await patches(k);
+    await open(page, "&q=med&fx=tone,bloom,vignette");
+    const vignetted = await patches(k);
+    expect(vignetted.corners).toBeLessThan(plain.corners * 0.9);
+    expect(Math.abs(vignetted.centre - plain.centre)).toBeLessThanOrEqual(plain.centre * 0.03);
+  });
 });

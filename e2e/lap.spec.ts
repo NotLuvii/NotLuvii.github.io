@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { lap, site } from "../src/content";
 import { axe } from "./helpers";
-import { atRest, canvasSpread, canvasStats, lapState, running, settled, toMiddle } from "./lap-helpers";
+import { canvasSpread, canvasStats, lapState, running, settled } from "./lap-helpers";
 
 /** The lap, with the WebGL checks skipped so it can be tested on browsers with software GL. */
 /* force3d: the test browsers draw WebGL in software (no float colour buffers, so the gate would send
@@ -113,6 +113,7 @@ test.describe("the lap page", () => {
   });
 
   test("Tab reaches every control in reading order, each on screen and clear of the HUD and the map", async ({ page }) => {
+    test.slow(); // every control, each scrolled to and drawn by the software renderer
     await page.goto(LAP, { waitUntil: "networkidle" });
     const seen = await tabThrough(page, "Tab", (label, href) => href === "#grid" && label.endsWith(lap.again));
     // The way out comes first.
@@ -120,6 +121,7 @@ test.describe("the lap page", () => {
   });
 
   test("Shift+Tab goes back through every control, each on screen and clear of the HUD and the map", async ({ page }) => {
+    test.slow(); // every control, each scrolled to and drawn by the software renderer
     await page.goto(LAP, { waitUntil: "networkidle" });
     await page.locator('a[href="#grid"]', { hasText: lap.again }).focus();
     await tabThrough(page, "Shift+Tab", (label) => label.includes(lap.skip));
@@ -127,6 +129,7 @@ test.describe("the lap page", () => {
 
   test("on a landscape phone, Tab keeps every control on screen and clear of the HUD and the map", async ({ page }) => {
     test.skip(isPhone(page), "sized here");
+    test.slow(); // every control, each scrolled to and drawn by the software renderer
     await page.setViewportSize({ width: 915, height: 412 });
     await page.goto(LAP, { waitUntil: "networkidle" });
     await tabThrough(page, "Tab", (label, href) => href === "#grid" && label.endsWith(lap.again));
@@ -239,14 +242,18 @@ test.describe("the running lap", () => {
       await page.goto(`/?force3d&q=${q}`);
       await running(page);
       await settled(page);
+      // The busiest keyframe in each chapter (jumping, rather than scrolling and waiting for the camera to
+      // settle, which takes long under software rendering with every pass on).
       const seen: Record<string, { calls: number; triangles: number }> = {};
-      for (const { id } of lap.stops) {
-        await toMiddle(page, id);
-        await atRest(page);
+      const keys = await page.evaluate(() => window.__lap!.keys.length);
+      for (let k = 0; k < keys; k++) {
+        await page.evaluate((k) => window.__lap!.jump(k), k);
         await canvasStats(page);
-        const { calls, triangles } = await page.evaluate(() => window.__lap!.info());
-        seen[id] = { calls, triangles };
+        const { calls, triangles, chapter } = await page.evaluate(() => ({ ...window.__lap!.info(), chapter: window.__lap!.chapter }));
+        const id = lap.stops[chapter].id;
+        seen[id] = { calls: Math.max(calls, seen[id]?.calls ?? 0), triangles: Math.max(triangles, seen[id]?.triangles ?? 0) };
       }
+      expect(Object.keys(seen)).toHaveLength(lap.stops.length);
       for (const [id, r] of Object.entries(seen)) {
         expect(r.calls, `${id}: ${JSON.stringify(seen)}`).toBeLessThanOrEqual(cap.calls);
         expect(r.triangles, `${id}: ${JSON.stringify(seen)}`).toBeLessThanOrEqual(cap.triangles);

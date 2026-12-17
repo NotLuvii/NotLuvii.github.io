@@ -37,7 +37,7 @@ export type Post = {
 };
 
 /** The passes built so far. */
-const BUILT: readonly FxName[] = ["tone", "bloom"];
+const BUILT: readonly FxName[] = ["tone", "bloom", "grain", "vignette"];
 
 /** A float colour buffer to draw into: WebGL2 needs one of these extensions to render to half floats. */
 const halfFloatTargets = (renderer: WebGLRenderer) =>

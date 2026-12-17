@@ -389,15 +389,21 @@ test.describe("the look", () => {
   });
 
   /* WCAG 2.1 AA over a moving scene: each run of text against the brightest of what's behind it. */
-  type Block = { text: string; rects: [number, number, number, number][]; color: [number, number, number, number]; large: boolean };
-  type Reading = Block & { ratio: number; behind: [number, number, number] };
+  type Block = { text: string; rects: [number, number, number, number][]; color: [number, number, number, number]; opacity: number; large: boolean };
+  type Reading = Block & { ratio: number; behind: [number, number, number]; through: number };
 
   /** Every run of text on screen now (in the scroll track, the HUD and the map): its line boxes, its own
-      colour (alpha times every ancestor's opacity), and whether it counts as large text. */
+      colour (alpha times every ancestor's opacity), the ancestors' opacity alone, and whether it counts as
+      large text. The track's text is cut to the band between the HUD and, on phones, the map's bar: what
+      scrolls under those solid bars is out of sight, like text under any page's fixed header. */
   const textBlocks = (page: Page) =>
     page.evaluate(() => {
       const out: Block[] = [];
+      const hudBottom = document.querySelector(".hud")!.getBoundingClientRect().bottom;
+      const map = document.querySelector(".map")!;
+      const bar = getComputedStyle(map).backgroundColor !== "rgba(0, 0, 0, 0)" ? map.getBoundingClientRect().top : innerHeight;
       for (const root of document.querySelectorAll("#track, .hud, .map")) {
+        const [top, bottom] = root.id === "track" ? [hudBottom, bar] : [0, innerHeight];
         const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
         for (let node = walk.nextNode(); node; node = walk.nextNode()) {
           const text = (node.textContent ?? "").trim();
@@ -416,62 +422,86 @@ test.describe("the look", () => {
           const range = document.createRange();
           range.selectNodeContents(node);
           const rects = [...range.getClientRects()]
-            .map((r) => [Math.max(0, r.left), Math.max(0, r.top), Math.min(innerWidth, r.right), Math.min(innerHeight, r.bottom)] as [number, number, number, number])
+            .map((r) => [Math.max(0, r.left), Math.max(top, r.top), Math.min(innerWidth, r.right), Math.min(bottom, r.bottom)] as [number, number, number, number])
             .filter(([x0, y0, x1, y1]) => x1 - x0 >= 4 && y1 - y0 >= 4);
           if (!rects.length) continue;
-          let alpha = 1;
-          for (let a: Element | null = el; a; a = a.parentElement) alpha *= Number(getComputedStyle(a).opacity);
+          let opacity = 1;
+          for (let a: Element | null = el; a; a = a.parentElement) opacity *= Number(getComputedStyle(a).opacity);
           const m = cs.color.match(/[\d.]+/g)!.map(Number);
           const px = parseFloat(cs.fontSize);
-          out.push({ text: text.slice(0, 40), rects, color: [m[0], m[1], m[2], (m[3] ?? 1) * alpha], large: px >= 24 || (Number(cs.fontWeight) >= 700 && px >= 18.66) });
+          out.push({ text: text.slice(0, 40), rects, color: [m[0], m[1], m[2], (m[3] ?? 1) * opacity], opacity, large: px >= 24 || (Number(cs.fontWeight) >= 700 && px >= 18.66) });
         }
       }
       return out;
     });
 
-  /** Screenshots the frame with every word and underline made transparent, and measures each run's
-      contrast against the 98th-percentile brightest pixel behind it (text with alpha is blended over that
-      pixel first). */
+  /** Measures each run's contrast against the 98th-percentile brightest pixel behind it, from a shot with
+      every word and underline made transparent (text with alpha is blended over that pixel first). Anything
+      painted over the text (a wash, a bar) darkens the text as well as what's behind it, which that shot
+      can't see; so two more shots draw every word in thick strokes, once white and once black, and the
+      largest difference within a run's boxes is how much of its own light reaches the screen ("through",
+      1 when nothing covers it). The text is darkened by what covers it, treated as the scrim's near-black,
+      before its contrast is taken. */
   async function contrasts(page: Page): Promise<Reading[]> {
     const blocks = await textBlocks(page);
-    const hide = await page.addStyleTag({
-      content: "#track *, .hud *, .map * { color: transparent !important; text-shadow: none !important; -webkit-text-fill-color: transparent !important; text-decoration-color: transparent !important; }",
-    });
-    const png = (await page.screenshot()).toString("base64");
-    await hide.evaluate((el) => (el as Element).remove());
+    const shot = async (css: string) => {
+      const tag = await page.addStyleTag({ content: `#track *, .hud *, .map * { ${css} text-shadow: none !important; text-decoration-color: transparent !important; }` });
+      const png = (await page.screenshot()).toString("base64");
+      await tag.evaluate((el) => (el as Element).remove());
+      return png;
+    };
+    const paint = (c: string) => `color: ${c} !important; -webkit-text-fill-color: ${c} !important; -webkit-text-stroke: 3px ${c} !important;`;
+    const pngs = [await shot("color: transparent !important; -webkit-text-fill-color: transparent !important;"), await shot(paint("#fff")), await shot(paint("#000"))];
     return page.evaluate(
-      async ({ png, blocks }) => {
-        const img = new Image();
-        img.src = `data:image/png;base64,${png}`;
-        await img.decode();
-        const c = document.createElement("canvas");
-        [c.width, c.height] = [img.width, img.height];
-        const ctx = c.getContext("2d", { willReadFrequently: true })!;
-        ctx.drawImage(img, 0, 0);
-        const s = img.width / innerWidth;
+      async ({ pngs, blocks }) => {
+        const read = async (png: string) => {
+          const img = new Image();
+          img.src = `data:image/png;base64,${png}`;
+          await img.decode();
+          const c = document.createElement("canvas");
+          [c.width, c.height] = [img.width, img.height];
+          const ctx = c.getContext("2d", { willReadFrequently: true })!;
+          ctx.drawImage(img, 0, 0);
+          return { ctx, s: img.width / innerWidth };
+        };
+        const [hidden, white, black] = await Promise.all(pngs.map(read));
         const lin = (v: number) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
         const lum = (r: number, g: number, b: number) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+        const pixels = ({ ctx, s }: { ctx: CanvasRenderingContext2D; s: number }, [x0, y0, x1, y1]: number[]) =>
+          ctx.getImageData(Math.floor(x0 * s), Math.floor(y0 * s), Math.max(1, Math.floor((x1 - x0) * s)), Math.max(1, Math.floor((y1 - y0) * s))).data;
+        const SCRIM = 5;
         return blocks.map((b) => {
           const px: [number, number, number, number][] = [];
-          for (const [x0, y0, x1, y1] of b.rects) {
-            const d = ctx.getImageData(Math.floor(x0 * s), Math.floor(y0 * s), Math.max(1, Math.floor((x1 - x0) * s)), Math.max(1, Math.floor((y1 - y0) * s))).data;
+          let lit = 0;
+          for (const rect of b.rects) {
+            const d = pixels(hidden, rect);
             for (let i = 0; i < d.length; i += 4) px.push([lum(d[i], d[i + 1], d[i + 2]), d[i], d[i + 1], d[i + 2]]);
+            const [w, k] = [pixels(white, rect), pixels(black, rect)];
+            for (let i = 0; i < w.length; i += 4) lit = Math.max(lit, (w[i] - k[i] + w[i + 1] - k[i + 1] + w[i + 2] - k[i + 2]) / 3);
           }
+          const through = Math.min(1, lit / 255 / b.opacity);
           px.sort((p, q) => p[0] - q[0]);
-          const [, r, g, bl] = px[Math.min(px.length - 1, Math.floor(px.length * 0.98))];
+          const behind = px[Math.min(px.length - 1, Math.floor(px.length * 0.98))].slice(1) as [number, number, number];
+          // What lies under the cover, and the text over that, seen back through the cover.
+          const under = behind.map((v) => Math.min(255, Math.max(0, (v - (1 - through) * SCRIM) / Math.max(through, 1e-3))));
           const [tr, tg, tb, a] = b.color;
-          const text = lum(tr * a + r * (1 - a), tg * a + g * (1 - a), tb * a + bl * (1 - a));
-          const back = lum(r, g, bl);
-          return { ...b, behind: [r, g, bl] as [number, number, number], ratio: (Math.max(text, back) + 0.05) / (Math.min(text, back) + 0.05) };
+          const seen = [tr, tg, tb].map((t, i) => through * (t * a + under[i] * (1 - a)) + (1 - through) * SCRIM);
+          const text = lum(seen[0], seen[1], seen[2]);
+          const back = lum(...behind);
+          return { ...b, behind, through, ratio: (Math.max(text, back) + 0.05) / (Math.min(text, back) + 0.05) };
         });
       },
-      { png, blocks },
+      { pngs, blocks },
     );
   }
 
-  for (const q of ["med", "low"]) {
-    test(`every text block keeps 4.5:1 against the frame behind it (q=${q})`, async ({ page }) => {
+  // Every project at both tiers; on the desktop project also a 1024×768 laptop and an iPad held upright
+  // (where the map sits beside the text, closest to it).
+  for (const [q, size] of [["med"], ["low"], ["med", [1024, 768]], ["med", [820, 1180]]] as [string, [number, number]?][]) {
+    test(`every text block keeps 4.5:1 against the frame behind it (q=${q}${size ? `, ${size.join("×")}` : ""})`, async ({ page }, info) => {
+      test.skip(!!size && info.project.name !== "desktop", "window sizes are set on the desktop project");
       test.slow();
+      if (size) await page.setViewportSize({ width: size[0], height: size[1] });
       await open(page, `&q=${q}`);
       // Everything that loads after the first frame is in.
       if (q === "med") await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toContain("streaks");
@@ -479,21 +509,50 @@ test.describe("the look", () => {
       const nearest = (t: number) => keys.reduce((best, v, k) => (Math.abs(v - t) < Math.abs(keys[best] - t) ? k : best), 0);
       const failures: string[] = [];
       for (const [i, stop] of lap.stops.entries()) {
-        for (const [moment, key] of [["start", stop.id], ["middle", nearest(globalT(i, 0.5))]] as const) {
-          await page.evaluate((key) => {
-            window.__lap!.jump(key);
-            window.__lap!.redraw();
-          }, key);
+        const moments: [string, string | number, number?][] = [["start", stop.id], ["middle", nearest(globalT(i, 0.5))]];
+        // The scam detector's checker, the one card wider than the text column: at the top of the screen,
+        // then (scrolling back) halfway and three-quarters down it, on its way past the map.
+        if (stop.id === "scam-detection") moments.push(["checker", "try"], ["checker at 1/2", "try", 0.5], ["checker at 3/4", "try", 0.75]);
+        for (const [moment, key, at] of moments) {
+          await page.evaluate(
+            ([key, at]) => {
+              // A jump lands an element at the top of the screen (under the HUD); a scroll margin lands it
+              // that far down instead, with the camera already there.
+              const el = typeof key === "string" ? document.getElementById(key) : null;
+              if (el && at) el.style.scrollMarginTop = `calc(${at * innerHeight}px - var(--hud-h) - 1rem)`;
+              window.__lap!.jump(key);
+              el?.style.removeProperty("scroll-margin-top");
+              window.__lap!.redraw();
+            },
+            [key, at ?? 0] as const,
+          );
           await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 150)))));
           for (const b of await contrasts(page)) {
             const need = b.large ? 3 : 4.5;
-            if (b.ratio < need) failures.push(`${stop.id} ${moment}: "${b.text}" ${b.ratio.toFixed(2)} < ${need} (behind: rgb(${b.behind.join(",")}))`);
+            if (b.ratio < need) failures.push(`${stop.id} ${moment}: "${b.text}" ${b.ratio.toFixed(2)} < ${need} (behind: rgb(${b.behind.join(",")}), through ${b.through.toFixed(2)})`);
           }
         }
       }
       expect(failures, failures.join("\n")).toEqual([]);
     });
   }
+
+  test("a new pixel ratio (browser zoom, another screen) redraws at full sharpness", async ({ page, context }, info) => {
+    test.skip(info.project.name !== "desktop", "the screen's pixel ratio is emulated on the desktop project");
+    await open(page, "&q=med");
+    const buffer = () => page.evaluate(() => [(document.getElementById("gl") as HTMLCanvasElement).width, innerWidth]);
+    expect(await buffer()).toEqual([1440, 1440]);
+    // The window moves to a 1.5× screen: the CSS size stays the same, so no resize event fires.
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1.5, mobile: false });
+    await expect.poll(buffer, { timeout: 5_000 }).toEqual([2160, 1440]);
+    // Browser zoom to 200% on that screen: the CSS size halves and the ratio doubles (capped at q=med's 1.5).
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width: 720, height: 450, deviceScaleFactor: 3, mobile: false });
+    await expect.poll(buffer, { timeout: 5_000 }).toEqual([1080, 720]);
+    // Back to a 1× screen at full size.
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await expect.poll(buffer, { timeout: 5_000 }).toEqual([1440, 1440]);
+  });
 
   test("resizing frees the old targets", async ({ page }) => {
     test.slow();

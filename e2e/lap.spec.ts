@@ -137,13 +137,15 @@ test.describe("the lap page", () => {
 
   test("on tablets and landscape phones, the map never sits on the text", async ({ page }) => {
     test.skip(isPhone(page), "sized here");
-    test.slow(); // 63 scroll positions, each drawn by the software renderer
+    // 84 scroll positions, each drawn by the software renderer: 36 s alone, past 90 s under the full suite.
+    test.setTimeout(180_000);
     for (const [width, height] of [[1024, 768], [800, 1100], [915, 412]]) {
       await page.setViewportSize({ width, height });
       await page.goto(LAP);
       await running(page);
       for (const { id } of lap.stops) {
-        for (const f of [0.1, 0.5, 0.9]) {
+        // Through each stop to its last screen, where the scam detector's checker and the thread line pass.
+        for (const f of [0.1, 0.5, 0.9, 1]) {
           const over = await page.locator(`#${id}`).evaluate((s: HTMLElement, f) => {
             scrollTo({ top: s.getBoundingClientRect().top + scrollY + f * Math.max(0, s.offsetHeight - innerHeight), behavior: "instant" });
             const map = document.querySelector<HTMLElement>(".map")!;
@@ -151,7 +153,8 @@ test.describe("the lap page", () => {
             if (getComputedStyle(map).backgroundColor !== "rgba(0, 0, 0, 0)") return [];
             const marks = [...map.querySelectorAll("svg, a")].map((n) => n.getBoundingClientRect());
             const lines: string[] = [];
-            const walk = document.createTreeWalker(s.querySelector(".panel")!, NodeFilter.SHOW_TEXT);
+            // All of the stop's text: its panel, and the checker and thread line after it.
+            const walk = document.createTreeWalker(s, NodeFilter.SHOW_TEXT);
             const range = document.createRange();
             for (let n = walk.nextNode(); n; n = walk.nextNode()) {
               if (!n.textContent!.trim()) continue;
@@ -537,6 +540,9 @@ test.describe("the HUD", () => {
   });
 
   test("the speed reads 0 at rest, rises while scrolling, and stays within 0–360", async ({ page }) => {
+    // After End the lap flies the rest of the way, at most 0.1 s of it per frame: under the full suite's
+    // load the software renderer's frames stretch that settle in wall time.
+    test.slow();
     await page.goto(LAP);
     await running(page);
     const speed = () => page.locator("[data-speed-value]").textContent().then(Number);
@@ -550,6 +556,6 @@ test.describe("the HUD", () => {
     expect(top).toBeGreaterThan(0);
     expect(top).toBeLessThanOrEqual(360);
     await page.keyboard.press("End");
-    await expect.poll(speed, { timeout: 8_000 }).toBe(0);
+    await expect.poll(speed, { timeout: 20_000 }).toBe(0);
   });
 });

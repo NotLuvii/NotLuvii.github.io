@@ -30,15 +30,17 @@ const BG = 0x050505;
 /** The most the pointer parallax turns the camera, each way. */
 const SWAY = MathUtils.degToRad(1.5);
 
-/** The renderer, scene and camera behind the lap. The pixel ratio is capped by the quality tier, and a
-    lost GPU context (a phone backgrounding the tab, a driver reset) pauses rendering until three.js
-    restores it; the page's text never depends on it. */
+/** The renderer, scene and camera behind the lap. The pixel ratio is capped by the quality tier and read
+    afresh on every resize and whenever the screen's ratio changes (browser zoom, the window moving to
+    another screen), and a lost GPU context (a phone backgrounding the tab, a driver reset) pauses
+    rendering until three.js restores it; the page's text never depends on it. */
 export function createStage(canvas: HTMLCanvasElement, tier: Tier, fx: readonly FxName[] = []): Stage {
   const { maxDpr, renderScale } = TIERS[tier];
   // No antialiasing on the screen itself: the scene draws into the look's target, which is multisampled
   // where the tier antialiases.
   const renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, maxDpr) * renderScale);
+  const pixelRatio = () => Math.min(devicePixelRatio || 1, maxDpr) * renderScale;
+  renderer.setPixelRatio(pixelRatio());
   renderer.setClearColor(BG, 1);
 
   const scene = new Scene();
@@ -64,6 +66,7 @@ export function createStage(canvas: HTMLCanvasElement, tier: Tier, fx: readonly 
   function resize() {
     const w = canvas.clientWidth || 1;
     const h = canvas.clientHeight || 1;
+    renderer.setPixelRatio(pixelRatio());
     renderer.setSize(w, h, false);
     renderer.getDrawingBufferSize(buffer);
     post.resize(buffer.x, buffer.y);
@@ -72,6 +75,20 @@ export function createStage(canvas: HTMLCanvasElement, tier: Tier, fx: readonly 
     stale = true;
   }
   resize();
+
+  // A change of the screen's pixel ratio fires no resize when the window keeps its CSS size (moving to
+  // another screen), so the ratio itself is watched, and the watch re-armed for each new one.
+  let ratioWatch: MediaQueryList | undefined;
+  const onRatio = () => {
+    resize();
+    watchRatio();
+  };
+  function watchRatio() {
+    ratioWatch?.removeEventListener("change", onRatio);
+    ratioWatch = matchMedia(`(resolution: ${devicePixelRatio || 1}dppx)`);
+    ratioWatch.addEventListener("change", onRatio);
+  }
+  watchRatio();
 
   function render(pose: Pose, sway = { x: 0, y: 0 }, look: LookFrame = { grade: NEUTRAL, warp: 0, focus: 0, seed: 0 }) {
     if (lost) return;
@@ -89,6 +106,7 @@ export function createStage(canvas: HTMLCanvasElement, tier: Tier, fx: readonly 
   }
 
   function dispose() {
+    ratioWatch?.removeEventListener("change", onRatio);
     canvas.removeEventListener("webglcontextlost", onLost);
     canvas.removeEventListener("webglcontextrestored", onRestored);
     scene.traverse((o) => {

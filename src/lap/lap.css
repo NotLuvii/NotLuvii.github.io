@@ -15,8 +15,10 @@
   --scrim-fade: 12rem;
   --hud-h: 3.5rem;
   --map-h: 0rem;
-  /* The track map's width beside the text (13.8rem as drawn): panels leave it free. */
+  /* The track map's width beside the text (13.8rem as drawn): panels leave it free. Its height: seven
+     1.75rem links. */
   --map-w: 14rem;
+  --map-tall: 12.25rem;
 }
 html {
   scroll-padding-top: calc(var(--hud-h) + 1rem);
@@ -46,6 +48,24 @@ html {
   position: relative;
   z-index: 1;
 }
+/* Behind the map in its corner, a soft dark wash: the map's labels stay readable over the brightest frames.
+   It lies beneath the scroll track's text (not on the map, which sits above everything), so text passing
+   the corner is darkened behind, never over. */
+#track::before {
+  content: "";
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  width: calc(var(--map-w) + var(--gutter) + 4rem);
+  height: calc(var(--map-tall) + 5.25rem);
+  z-index: -1;
+  pointer-events: none;
+  background: var(--scrim);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 4rem), linear-gradient(transparent, #000 4rem);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(90deg, transparent, #000 4rem), linear-gradient(transparent, #000 4rem);
+  mask-composite: intersect;
+}
 
 /* ── Always on screen: the name, where you are, your scroll speed, and the ways out ── */
 .hud {
@@ -57,9 +77,9 @@ html {
   display: flex;
   align-items: center;
   gap: 1.25rem;
-  /* Solid behind the name and the links, where a tall pinned panel's top lines pass underneath, then a
-     short fade into the scene. */
-  background: linear-gradient(var(--bg) 70%, rgba(5, 5, 5, 0));
+  /* Solid behind the name, the readouts and the links (the speed readout's label reaches 45px of the 56),
+     where a tall pinned panel's top lines pass underneath, then a short fade into the scene. */
+  background: linear-gradient(var(--bg) calc(100% - 0.5rem), rgba(5, 5, 5, 0));
   /* Only the controls catch the pointer; the rest of the HUD and the map let it through to the page. */
   pointer-events: none;
 }
@@ -124,18 +144,6 @@ html {
   align-items: flex-end;
   gap: 1rem;
   pointer-events: none;
-}
-/* Behind the map in its corner, a soft dark wash: its labels stay readable over the brightest frames. */
-.map::before {
-  content: "";
-  position: absolute;
-  inset: -4rem calc(-1 * var(--gutter)) -1.25rem -4rem;
-  z-index: -1;
-  background: var(--scrim);
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 4rem), linear-gradient(transparent, #000 4rem);
-  -webkit-mask-composite: source-in;
-  mask-image: linear-gradient(90deg, transparent, #000 4rem), linear-gradient(transparent, #000 4rem);
-  mask-composite: intersect;
 }
 .map-trace {
   width: 8rem;
@@ -322,6 +330,19 @@ html {
   font-weight: 600;
   background: linear-gradient(90deg, var(--scrim), rgba(5, 5, 5, 0));
 }
+/* Where the map sits beside the text: the checker's card, wider than the text column, stops short of it
+   too, centred while there's room and moved left where there isn't; the thread line under it likewise.
+   (After the rules above, which set their margins and widths.) */
+@media (min-width: 48rem) and (min-height: 30rem) {
+  .stop .try {
+    max-width: min(44rem, calc(100% - var(--map-w) - 1rem));
+    margin-left: max(0px, min((100% - 44rem) / 2, 100% - var(--map-w) - 1rem - 44rem));
+    margin-right: auto;
+  }
+  .thread-line {
+    max-width: min(36rem, calc(100% - var(--map-w) - 1rem));
+  }
+}
 .block {
   display: grid;
   gap: 1rem;
@@ -424,7 +445,8 @@ html {
   .map a[aria-current="step"] {
     box-shadow: inset 0 2px var(--signal);
   }
-  .map::before {
+  /* The bar is solid: no wash behind it. */
+  #track::before {
     content: none;
   }
   .panel {

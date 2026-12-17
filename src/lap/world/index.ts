@@ -7,7 +7,7 @@ import { PATH } from "../path";
 import { TIERS, type Tier } from "../tier";
 import { buildDressing, layout } from "./dressing";
 import { buildLine, setPulse } from "./line";
-import { buildSky, buildSurface, FOG, HORIZON, yaw } from "./surface";
+import { buildSky, buildSurface, FOG, yaw } from "./surface";
 import { buildTrace } from "./trace";
 
 /* The lap's world: the circuit's surface, the night sky, the racing line, the speed trace and a box per
@@ -16,8 +16,8 @@ import { buildTrace } from "./trace";
 
 export type World = {
   group: Group;
-  /** The colour the far distance fades into (the fog's colour). */
-  horizon: Color;
+  /** The night sky's dome: its colours follow the chapter's grade. */
+  sky: Mesh;
   /** Move everything that follows the reader to lap progress t (lap progress per second: velocity). */
   update(t: number, velocity: number): void;
   /** Start the speed trace afresh at lap progress t (after a jump). */
@@ -80,7 +80,7 @@ export function buildWorld(tier: Tier): World {
 
   return {
     group,
-    horizon: HORIZON.clone(),
+    sky,
     update(t, velocity) {
       const { pos } = PATH(t);
       sky.position.set(...pos);

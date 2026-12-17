@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { lap } from "../src/content";
+import { globalT, type StopId } from "../src/lap/chapters";
 import { canvasStats, running, settled } from "./lap-helpers";
 
 /* The look: the post-processing chain behind the lap (spec 6.4). These run at q=med, where every pass
@@ -10,9 +11,9 @@ const look = (page: Page) => page.evaluate(() => window.__lap!.look());
 /** The signal colour's hue, in degrees: #d4ff3a. */
 const SIGNAL_HUE = 73.1;
 
-type FrameRead = { chapter: number; mean: number; hue: number; n: number; brightest: [number, number]; windows: number[] };
+type FrameRead = { chapter: number; mean: number; rgb: [number, number, number]; hue: number; n: number; brightest: [number, number]; windows: number[] };
 /** Jumps the camera to keyframe `k`, redraws, and reads the canvas at full size in the same frame: the
-    chapter it's in, its mean brightness (0–1), the median hue of its saturated bright pixels (S > 0.5,
+    chapter it's in, its mean brightness (0–1) and mean colour, the median hue of its saturated bright pixels (S > 0.5,
     V > 0.6: the racing line, the start lights) and how many there are, the brightest of those, and the
     mean brightness of each square window asked for ([x, y, radius]). */
 const frame = (page: Page, k: number, windows: [number, number, number][] = [], above = 1) =>
@@ -30,6 +31,7 @@ const frame = (page: Page, k: number, windows: [number, number, number][] = [], 
           ctx.drawImage(gl, 0, 0);
           const { data: d, width: W, height: H } = ctx.getImageData(0, 0, c.width, c.height);
           let sum = 0;
+          const rgb: [number, number, number] = [0, 0, 0];
           let best = -1;
           let bx = 0;
           let by = 0;
@@ -39,6 +41,9 @@ const frame = (page: Page, k: number, windows: [number, number, number][] = [], 
             const g = d[i + 1] / 255;
             const b = d[i + 2] / 255;
             sum += (r + g + b) / 3;
+            rgb[0] += r;
+            rgb[1] += g;
+            rgb[2] += b;
             const mx = Math.max(r, g, b);
             const mn = Math.min(r, g, b);
             if (mx > 0.6 && (mx - mn) / mx > 0.5) {
@@ -63,6 +68,7 @@ const frame = (page: Page, k: number, windows: [number, number, number][] = [], 
           resolve({
             chapter: window.__lap!.chapter,
             mean: sum / (W * H),
+            rgb: rgb.map((v) => v / (W * H)) as [number, number, number],
             hue: hues.length ? hues[hues.length >> 1] : NaN,
             n: hues.length,
             brightest: [bx, by],
@@ -200,13 +206,13 @@ test.describe("the look", () => {
 
   test("the vignette darkens the corners", async ({ page }) => {
     test.slow();
-    /** The mean brightness (0–1) of the four corner 64×64 patches and of the centre one. */
+    /** The mean brightness (0–1) of each corner 64×64 patch and of the centre one. */
     const patches = async (k: number) => {
       const W = await page.evaluate(() => (document.getElementById("gl") as HTMLCanvasElement).width);
       const H = await page.evaluate(() => (document.getElementById("gl") as HTMLCanvasElement).height);
       const corners: [number, number, number][] = [[32, 32, 32], [W - 33, 32, 32], [32, H - 33, 32], [W - 33, H - 33, 32]];
       const f = await frame(page, k, [...corners, [W >> 1, H >> 1, 32]]);
-      return { corners: f.windows.slice(0, 4).reduce((a, b) => a + b) / 4, centre: f.windows[4] };
+      return { corners: f.windows.slice(0, 4), centre: f.windows[4] };
     };
     await open(page, "&q=med&fx=tone,bloom");
     const keys = await page.evaluate(() => window.__lap!.keys.length);
@@ -216,7 +222,12 @@ test.describe("the look", () => {
     const plain = await patches(k);
     await open(page, "&q=med&fx=tone,bloom,vignette");
     const vignetted = await patches(k);
-    expect(vignetted.corners).toBeLessThan(plain.corners * 0.9);
+    // The vignette is a lens's falloff, in light before tone mapping: a highlight already at the top of the
+    // tone curve (the racing line can fill a corner on a phone) barely dims, as on film. Every other corner
+    // darkens by at least a tenth, and there are at least two of them.
+    const ordinary = plain.corners.map((v, i) => [v, vignetted.corners[i]]).filter(([v]) => v < 0.5);
+    expect(ordinary.length, JSON.stringify({ plain, vignetted })).toBeGreaterThanOrEqual(2);
+    for (const [before, after] of ordinary) expect(after, JSON.stringify({ plain, vignetted })).toBeLessThan(before * 0.9);
     expect(Math.abs(vignetted.centre - plain.centre)).toBeLessThanOrEqual(plain.centre * 0.03);
   });
 
@@ -358,5 +369,22 @@ test.describe("the look", () => {
     const side = Math.max(after[0] - before[0], after[1] - before[1]);
     expect(side, JSON.stringify({ before, after })).toBeGreaterThan(0.01);
     expect(Math.abs(after[2] - before[2]), JSON.stringify({ before, after })).toBeLessThanOrEqual(Math.max(before[2] * 0.03, 2 / 255));
+  });
+
+  test("each chapter has its own colour", async ({ page }) => {
+    test.slow();
+    await open(page, "&q=med");
+    const keys = await page.evaluate(() => window.__lap!.keys);
+    const nearest = (t: number) => keys.reduce((best, v, k) => (Math.abs(v - t) < Math.abs(keys[best] - t) ? k : best), 0);
+    const middle = async (id: StopId) => {
+      const f = await frame(page, nearest(globalT(lap.stops.findIndex((s) => s.id === id), 0.5)));
+      return { ...f, look: await look(page) };
+    };
+    const cool = await middle("scam-detection");
+    const sodium = await middle("vehicle-counter");
+    expect(cool.look).toMatchObject({ from: "scam-detection", to: "scam-detection", blend: 0 });
+    expect(sodium.look).toMatchObject({ from: "vehicle-counter", to: "vehicle-counter", blend: 0 });
+    const warmth = (f: FrameRead) => f.rgb[0] / f.rgb[2];
+    expect(warmth(sodium), JSON.stringify({ cool: cool.rgb, sodium: sodium.rgb })).toBeGreaterThan(warmth(cool) * 1.1);
   });
 });

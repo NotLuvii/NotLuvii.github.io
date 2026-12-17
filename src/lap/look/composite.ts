@@ -1,4 +1,4 @@
-import { ShaderMaterial, Vector2, type Texture } from "three";
+import { ShaderMaterial, type Texture, Vector2, Vector3 } from "three";
 import { BLOOM } from "./bloom";
 import type { FxName } from "./fx";
 import { COMMON, FULLSCREEN_VERT } from "./shaders";
@@ -46,6 +46,11 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
       tBloom: { value: null as Texture | null },
       uBloomStrength: { value: BLOOM.strength },
       uExposure: { value: 0 },
+      uContrast: { value: 1 },
+      uSaturation: { value: 1 },
+      uLift: { value: new Vector3(0, 0, 0) },
+      uGain: { value: new Vector3(1, 1, 1) },
+      uTint: { value: new Vector3(1, 1, 1) },
       uSeed: { value: 0 },
       uResolution: { value: new Vector2(1, 1) },
       uGrain: { value: new Vector2(GRAIN.shadows, GRAIN.highlights) },
@@ -63,6 +68,11 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
       uniform sampler2D tBloom;
       uniform float uBloomStrength;
       uniform float uExposure;
+      uniform float uContrast;
+      uniform float uSaturation;
+      uniform vec3 uLift;
+      uniform vec3 uGain;
+      uniform vec3 uTint;
       uniform float uSeed;
       uniform vec2 uResolution;
       uniform vec2 uGrain;
@@ -117,6 +127,12 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
         c *= exp2(uExposure);
         #ifdef FX_WARP
           c *= exp2(uWarp * ${CA.flash.toFixed(2)});
+        #endif
+        #ifdef FX_TONE
+          // The chapter's grade, in light: gain and tint, lift, contrast about mid-grey, then saturation.
+          c = c * uGain * uTint + uLift;
+          c = 0.18 * pow(max(c, 0.0) / 0.18, vec3(uContrast));
+          c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, uSaturation);
         #endif
         #ifdef FX_VIGNETTE
           // In light, before tone mapping, like a lens's own falloff.

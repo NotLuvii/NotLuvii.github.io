@@ -106,6 +106,11 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
       u.tScene.value = color;
       if (bloom) u.tBloom.value = bloom.texture;
       u.uExposure.value = f.grade.exposure;
+      u.uContrast.value = f.grade.contrast;
+      u.uSaturation.value = f.grade.saturation;
+      u.uLift.value.set(...f.grade.lift);
+      u.uGain.value.set(...f.grade.gain);
+      u.uTint.value.set(...f.grade.tint);
       u.uWarp.value = f.warp;
       u.uSeed.value = f.seed % 1024;
       draw(composite, null);

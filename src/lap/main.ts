@@ -1,9 +1,8 @@
-import { Color, Fog } from "three";
 import { mountCheckerWhenReady } from "../mount-checker";
 import { chapterFromScroll, scrollFromT, tFromBounds, type Bounds } from "./chapters";
 import { hashId, parseFlags, type Flags } from "./flags";
 import { fxFor, type FxName } from "./look/fx";
-import { NEUTRAL } from "./look/grade";
+import { applyGrade, gradeAt } from "./look/grade";
 import { createWarp } from "./look/warp";
 import { updateHud } from "./hud";
 import { fitPanels, keepFocusInView } from "./panels";
@@ -74,9 +73,6 @@ function boot() {
   }
   const world = buildWorld(tier);
   stage.scene.add(world.group);
-  // The far distance fades into the sky's horizon.
-  if (stage.scene.fog instanceof Fog) stage.scene.fog.color.copy(world.horizon);
-  if (stage.scene.background instanceof Color) stage.scene.background.copy(world.horizon);
   performance.mark("lap:stage");
   new ResizeObserver(() => stage.resize()).observe(canvas);
 
@@ -175,7 +171,7 @@ function boot() {
       const { render, memory } = stage.renderer.info;
       return { calls: render.calls, triangles: render.triangles, geometries: memory.geometries, textures: memory.textures };
     },
-    look: () => ({ passes: [...stage.post.passes], from: "grid", to: "grid", blend: 0, warp: warpStrength }),
+    look: () => ({ passes: [...stage.post.passes], from: graded.from, to: graded.to, blend: graded.blend, warp: warpStrength }),
     boxes: () => Object.fromEntries(world.group.children.filter((o) => o.name.startsWith("landmark:")).map((o) => [o.name, o.visible])),
     jump,
     redraw: () => (stage.stale = true),
@@ -248,6 +244,8 @@ function boot() {
   // The speed warp at each chapter line; the lap keeps drawing while it fades, then once more at 0.
   const warp = createWarp();
   let warpStrength = 0;
+  // The chapter's colour grade, blended at the chapter lines: the fog, the sky and the composite follow it.
+  let graded = gradeAt(0);
   function frame(now: number) {
     const dt = (now - last) / 1000;
     last = now;
@@ -275,7 +273,9 @@ function boot() {
     updateHud({ index: debug.chapter, pose, velocity: progress.velocity }, now);
     if (!stage.lost && (moved || stage.stale || warped || warpStrength > 0)) {
       world.cull(pose.pos);
-      stage.render(pose, sway, { grade: NEUTRAL, warp: warpStrength, focus: pose.focus, seed: debug.frames });
+      graded = gradeAt(progress.value);
+      applyGrade(stage.scene, world.sky, graded.grade);
+      stage.render(pose, sway, { grade: graded.grade, warp: warpStrength, focus: pose.focus, seed: debug.frames });
       drawnT = progress.value;
       drawnX = sway.x;
       drawnY = sway.y;

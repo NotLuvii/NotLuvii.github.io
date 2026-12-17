@@ -10,6 +10,8 @@ import { applyGrade, gradeFor } from "./look/grade";
 import { createWarp, isCut } from "./look/warp";
 import { updateHud } from "./hud";
 import { fitPanels, keepFocusInView } from "./panels";
+import { revealPanels } from "./reveal";
+import { mountCursor } from "./cursor";
 import { KEYFRAMES, PATH } from "./path";
 import { Progress, Spring2 } from "./progress";
 import { createStage, type Stage } from "./stage";
@@ -91,6 +93,10 @@ bindPins((button) => button.click());
 document.getElementById("try")?.addEventListener("sheet:open", () => void import("../mount-checker").then((m) => m.mountCheckerWhenReady()), { once: true });
 fitPanels();
 keepFocusInView();
+// Each panel's text fades up the first time it arrives (it is in the page, at full strength, all along).
+revealPanels();
+// A ring for mice, trackpads and pens.
+mountCursor();
 boot();
 
 function boot() {

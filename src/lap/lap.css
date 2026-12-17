@@ -649,6 +649,45 @@ li[data-now] .garage {
   }
 }
 
+/* ── The cursor (src/lap/cursor.ts): a ring for fine pointers; the system's own over text fields and
+   whenever a sheet is open ── */
+html[data-cursor]:not([data-dialog]),
+html[data-cursor]:not([data-dialog]) * {
+  cursor: none;
+}
+html[data-cursor]:not([data-dialog]) :is(input, textarea, select, [contenteditable]:not([contenteditable="false"])) {
+  cursor: text;
+}
+.cursor {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 40;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border: 1.5px solid var(--text);
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s var(--ease), scale 0.25s var(--ease), border-color 0.2s var(--ease);
+  will-change: transform;
+}
+.cursor[data-shown] {
+  opacity: 1;
+}
+.cursor[data-state="link"] {
+  scale: 2.5;
+  border-color: var(--signal);
+  border-width: 1px;
+}
+.cursor[data-state="text"] {
+  opacity: 0;
+}
+html[data-dialog] .cursor {
+  display: none;
+}
+
 /* ── Debug flags (src/lap/flags.ts) ── */
 .clean .hud,
 .clean .map {

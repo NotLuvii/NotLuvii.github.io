@@ -4,7 +4,7 @@ import { chapterAt, globalT } from "../src/lap/chapters";
 import { garageSlot, HOLD } from "../src/lap/garages";
 import { frameAt, READING, type ToolStop } from "../src/lap/screens";
 import { axe } from "./helpers";
-import { canvasSpread, canvasStats, lapState, running, settled } from "./lap-helpers";
+import { canvasSpread, canvasStats, lapState, revealed, running, settled } from "./lap-helpers";
 
 /** The lap, with the WebGL checks skipped so it can be tested on browsers with software GL. */
 /* force3d: the test browsers draw WebGL in software (no float colour buffers, so the gate would send
@@ -108,6 +108,7 @@ test.describe("the gate", () => {
 test.describe("the lap page", () => {
   test("passes axe at the top", async ({ page }) => {
     await page.goto(LAP, { waitUntil: "networkidle" });
+    await revealed(page);
     expect(await axe(page)).toEqual([]);
   });
 
@@ -146,6 +147,7 @@ test.describe("the lap page", () => {
     await input.press("PageDown");
     await page.waitForTimeout(300);
     expect(await page.evaluate(() => ({ y: scrollY, target: window.__lap!.target }))).toEqual(before);
+    await revealed(page);
     expect(await axe(page)).toEqual([]);
   });
 
@@ -726,6 +728,92 @@ test.describe("the running lap", () => {
   });
 });
 
+test.describe("reveals and the cursor", () => {
+  /** Every Web Animation started on the page, recorded as it starts (finished ones leave getAnimations()). */
+  const recordAnimations = (page: Page) =>
+    page.addInitScript(() => {
+      const w = window as unknown as { __anims: Animation[] };
+      w.__anims = [];
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (this: Element, ...args: Parameters<Element["animate"]>) {
+        const a = animate.apply(this, args);
+        w.__anims.push(a);
+        return a;
+      };
+    });
+  /** Sector 1's first panel: its blocks, their text and opacity, and the reveals started on them. */
+  const sector1 = (page: Page) =>
+    page.evaluate(() => {
+      const panel = document.querySelector("#scam-detection .panel")!;
+      const blocks = [...panel.children];
+      const anims = (window as unknown as { __anims: Animation[] }).__anims.filter((a) => a.id === "reveal" && panel.contains((a.effect as KeyframeEffect).target));
+      return {
+        blocks: blocks.length,
+        text: blocks.every((b) => (b.textContent ?? "").trim().length > 0 || b.querySelector("img, svg, canvas") !== null),
+        opacity: blocks.map((b) => getComputedStyle(b).opacity),
+        started: anims.length,
+        running: anims.filter((a) => a.playState === "running").length,
+        // When the last one ends, on the animations' own clock (ms from its start).
+        end: Math.max(0, ...anims.map((a) => Number(a.effect!.getComputedTiming().endTime))),
+      };
+    });
+
+  test("a chapter's text fades up as it arrives, and is in the page all along", async ({ page }) => {
+    test.slow();
+    await recordAnimations(page);
+    await page.goto(LAP);
+    await running(page);
+    // Loading the props and surfaces can hold the main thread for seconds under the software renderer, and the
+    // fades' clock with it: measure the fades, not the load.
+    await settled(page);
+    const before = await sector1(page);
+    expect(before.blocks).toBeGreaterThan(1);
+    expect(before.text).toBe(true);
+    expect(before.opacity.every((o) => o === "1")).toBe(true);
+    expect(before.started).toBe(0);
+    await toLocal(page, "scam-detection", 0.05);
+    await expect.poll(async () => (await sector1(page)).started, { timeout: 5_000 }).toBe(before.blocks);
+    // Every block's fade is over within 1.5 s of the first starting.
+    expect((await sector1(page)).end).toBeLessThanOrEqual(1500);
+    await expect.poll(async () => (await sector1(page)).running, { timeout: 10_000 }).toBe(0);
+    expect((await sector1(page)).opacity.every((o) => o === "1")).toBe(true);
+    // Back to the grid and in again: no second fade.
+    await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+    await page.waitForTimeout(300);
+    await toLocal(page, "scam-detection", 0.05);
+    await page.waitForTimeout(500);
+    expect((await sector1(page)).started).toBe(before.blocks);
+  });
+
+  test("the cursor follows the pointer, grows over a link and gives way over the checker's text box", async ({ page }) => {
+    test.skip(isPhone(page), "fine pointers only");
+    test.slow();
+    await page.goto(`${LAP}&chapter=scam-detection`);
+    await running(page);
+    const cursor = page.locator(".cursor");
+    await expect(cursor).toHaveCount(1);
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).cursor)).toBe("none");
+    const centre = () => cursor.evaluate((c) => { const r = c.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+    await page.mouse.move(900, 300);
+    await page.mouse.move(1000, 400, { steps: 4 });
+    await expect.poll(async () => { const c = await centre(); return Math.hypot(c.x - 1000, c.y - 400); }, { timeout: 2_000 }).toBeLessThan(2);
+    await page.locator(".map a").first().hover();
+    await expect(cursor).toHaveAttribute("data-state", "link");
+    await page.locator('[data-opens="try"]').click();
+    await expect(page.locator("dialog#try[open]")).toHaveCount(1);
+    await expect(cursor).toBeHidden();
+    expect(await page.locator("dialog#try textarea").evaluate((t) => getComputedStyle(t).cursor)).toBe("text");
+  });
+
+  test("no cursor of its own on a phone", async ({ page }) => {
+    test.skip(!isPhone(page), "the phone layout");
+    await page.goto(LAP);
+    await running(page);
+    await expect(page.locator(".cursor")).toHaveCount(0);
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).cursor)).not.toBe("none");
+  });
+});
+
 test.describe("long jumps", () => {
   /** Records the warp's peak in every animation frame, from page load. */
   const recordWarp = (page: Page) =>
@@ -970,6 +1058,7 @@ test.describe("the garages' pins", () => {
     await pin.click();
     await expect(page.locator(`dialog#${id}[open]`)).toHaveCount(1);
     await expect(page.locator(`dialog#${id} h2`)).toHaveText(more[2].title);
+    await revealed(page);
     expect(await axe(page)).toEqual([]);
     await page.keyboard.press("Escape");
     await expect(page.locator("dialog[open]")).toHaveCount(0);
@@ -1099,6 +1188,7 @@ test.describe("the pit lane's sheets", () => {
 
   test("axe passes with a sheet open", async ({ page }) => {
     await openFirst(page);
+    await revealed(page);
     expect(await axe(page)).toEqual([]);
   });
 });

@@ -47,6 +47,8 @@ async function settled(page) {
   );
   await page.waitForFunction(() => window.__lap.t === window.__lap.target && window.__lap.velocity === 0, null, { timeout: 30_000 });
   await page.waitForTimeout(250);
+  // No text partway through fading up as its chapter arrives (src/lap/reveal.ts).
+  await page.waitForFunction(() => !document.getAnimations().some((a) => a.id === "reveal" && a.playState === "running"), null, { timeout: 10_000 });
 }
 
 // ── Stills: each stop's first screen (a deep link) and the middle of its scroll (its reading moment) ──

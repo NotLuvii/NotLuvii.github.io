@@ -53,3 +53,9 @@ export const canvasStats = (page: Page) =>
       })
   );
 export const canvasSpread = async (page: Page) => (await canvasStats(page)).spread;
+/** Waits until no text is partway through fading up as its chapter arrives (src/lap/reveal.ts): its
+    contrast is measured at full strength. */
+export const revealed = (page: Page) =>
+  expect
+    .poll(() => page.evaluate(() => document.getAnimations().filter((a) => a.id === "reveal" && a.playState === "running").length), { timeout: 10_000 })
+    .toBe(0);

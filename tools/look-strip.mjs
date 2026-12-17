@@ -62,6 +62,8 @@ async function goTo(f) {
   await page.waitForFunction((from) => window.__lap.target !== from, from, { timeout: 5_000 }).catch(() => {});
   await page.waitForFunction(() => window.__lap.t === window.__lap.target && window.__lap.velocity === 0, null, { timeout: 30_000 });
   await page.waitForTimeout(400);
+  // No text partway through fading up as its chapter arrives (src/lap/reveal.ts).
+  await page.waitForFunction(() => !document.getAnimations().some((a) => a.id === "reveal" && a.playState === "running"), null, { timeout: 10_000 });
 }
 
 if (warp) {

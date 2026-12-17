@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { lap } from "../src/content";
 import { globalT, type StopId } from "../src/lap/chapters";
-import { canvasStats, running, settled } from "./lap-helpers";
+import { canvasStats, revealed, running, settled } from "./lap-helpers";
 
 /* The look: the post-processing chain behind the lap (spec 6.4). These run at q=med, where every pass
    is on, unless a test says otherwise. */
@@ -577,6 +577,7 @@ test.describe("the look", () => {
             [key, at ?? 0] as const,
           );
           await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 150)))));
+          await revealed(page);
           for (const b of await contrasts(page)) {
             const need = b.large ? 3 : 4.5;
             if (b.ratio < need) failures.push(`${stop.id} ${moment}: "${b.text}" ${b.ratio.toFixed(2)} < ${need} (behind: rgb(${b.behind.join(",")}), through ${b.through.toFixed(2)})`);

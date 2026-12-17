@@ -23,6 +23,8 @@ export function keepFocusInView(doc: Document = document) {
   doc.addEventListener("focusin", (e) => {
     const el = e.target as HTMLElement;
     if (!el.closest || el.closest(".hud, .map")) return;
+    // Focus going back to what opened a sheet (dialog.ts) stays where the reader left the page.
+    if (doc.documentElement.dataset.returning !== undefined) return;
     requestAnimationFrame(() => {
       if (doc.activeElement !== el) return;
       const top = doc.querySelector<HTMLElement>(".hud")?.getBoundingClientRect().bottom ?? 0;

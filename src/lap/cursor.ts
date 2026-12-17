@@ -1,6 +1,7 @@
-/* A cursor for mice, trackpads and pens: a small ring that follows the pointer, grows over what can be
-   clicked, and gives way to the system's own cursor over text fields and while a sheet is open (CSS does
-   both: see .cursor in lap.css). It draws only while it moves. */
+/* A cursor for mice, trackpads and pens: a ring that trails the pointer as an accent, grows over what can
+   be clicked, and goes over text fields and while a sheet is open (see .cursor in lap.css). The system's
+   own pointer stays: an enlarged one is kept, and one shows while loading holds the page. It draws only
+   while it moves. */
 
 /** How quickly the ring catches the pointer: a critically damped spring at this rate (per second) is within
     a pixel of a 200 px move in about 0.2 s, and never overshoots. */
@@ -14,9 +15,9 @@ function stateOver(el: Element | null): "" | "link" | "text" {
   return "";
 }
 
-/** A 10 px ring that follows a fine pointer (critically damped), grows to 2.5× over links and buttons,
-    and gives way to the system cursor over text fields and while a sheet is open. null (and the system
-    cursor) on coarse pointers, forced colours or reduced motion. */
+/** A 28 px ring that trails a fine pointer (critically damped) over the system's own, grows to 1.6× over
+    links and buttons, and goes over text fields and while a sheet is open. null on coarse pointers,
+    forced colours or reduced motion. */
 export function mountCursor(doc: Document = document): HTMLElement | null {
   const win = doc.defaultView;
   if (!win) return null;
@@ -28,7 +29,6 @@ export function mountCursor(doc: Document = document): HTMLElement | null {
   ring.setAttribute("aria-hidden", "true");
   doc.body.append(ring);
   const html = doc.documentElement;
-  html.dataset.cursor = "";
 
   // Where the ring is, how fast it moves, and where the pointer is, in CSS pixels.
   let x = 0;
@@ -53,7 +53,9 @@ export function mountCursor(doc: Document = document): HTMLElement | null {
   };
 
   const step = (now: number) => {
-    const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
+    // Not capped: the spring is solved exactly and critically damped, so a long frame (a slow device, or
+    // loading holding the page) brings the ring to the pointer instead of leaving it seconds behind.
+    const dt = Math.max(0, (now - last) / 1000);
     last = now;
     [x, vx] = spring(x, vx, tx, dt);
     [y, vy] = spring(y, vy, ty, dt);

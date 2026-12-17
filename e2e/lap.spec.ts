@@ -853,18 +853,28 @@ test.describe("reveals and the cursor", () => {
     test.slow();
     await page.goto(`${LAP}&chapter=scam-detection`);
     await running(page);
+    // Loading can hold the main thread (and the ring with it) for seconds under the software renderer.
+    await settled(page);
     const cursor = page.locator(".cursor");
     await expect(cursor).toHaveCount(1);
-    expect(await page.evaluate(() => getComputedStyle(document.documentElement).cursor)).toBe("none");
+    // The system's own pointer stays (an enlarged one too, and while loading holds the page): the ring is
+    // an accent over it.
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).cursor)).not.toBe("none");
+    expect(await page.locator(".map a").first().evaluate((a) => getComputedStyle(a).cursor)).toBe("pointer");
     const centre = () => cursor.evaluate((c) => { const r = c.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
     await page.mouse.move(900, 300);
     await page.mouse.move(1000, 400, { steps: 4 });
-    await expect.poll(async () => { const c = await centre(); return Math.hypot(c.x - 1000, c.y - 400); }, { timeout: 2_000 }).toBeLessThan(2);
+    // Within 2 px of the pointer in 2 s, or where it was then.
+    let c = await centre();
+    for (const until = Date.now() + 2_000; Math.hypot(c.x - 1000, c.y - 400) >= 2 && Date.now() < until; c = await centre()) await page.waitForTimeout(50);
+    expect(Math.hypot(c.x - 1000, c.y - 400), `the ring at ${JSON.stringify(c)}`).toBeLessThan(2);
     await page.locator(".map a").first().hover();
     await expect(cursor).toHaveAttribute("data-state", "link");
     await page.locator('[data-opens="try"]').click();
     await expect(page.locator("dialog#try[open]")).toHaveCount(1);
     await expect(cursor).toBeHidden();
+    // Once the checker's code is in (it loads as the sheet opens; until then its text box is disabled).
+    await expect(page.locator("dialog#try textarea")).toBeEnabled({ timeout: 15_000 });
     expect(await page.locator("dialog#try textarea").evaluate((t) => getComputedStyle(t).cursor)).toBe("text");
   });
 
@@ -874,6 +884,28 @@ test.describe("reveals and the cursor", () => {
     await running(page);
     await expect(page.locator(".cursor")).toHaveCount(0);
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).cursor)).not.toBe("none");
+  });
+});
+
+test.describe("sheets and the pointer", () => {
+  test("a drag from inside a sheet out onto the backdrop leaves it open; a click on the backdrop closes it", async ({ page }) => {
+    test.skip(isPhone(page), "a mouse drag");
+    test.slow();
+    await page.goto(`${LAP}&chapter=scam-detection`);
+    await running(page);
+    await page.locator('[data-opens="try"]').click();
+    const sheet = page.locator("dialog#try[open]");
+    await expect(sheet).toHaveCount(1);
+    const box = (await sheet.boundingBox())!;
+    const h2 = (await page.locator("dialog#try h2").boundingBox())!;
+    // Selecting the heading's words, and letting go past the sheet's edge.
+    await page.mouse.move(h2.x + 4, h2.y + h2.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width + 40, h2.y + h2.height / 2, { steps: 6 });
+    await page.mouse.up();
+    await expect(sheet).toHaveCount(1);
+    await page.mouse.click(box.x + box.width + 40, box.y + 20);
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
   });
 });
 
@@ -987,11 +1019,17 @@ test.describe("long jumps", () => {
 });
 
 test.describe("the thread", () => {
-  /** Every shown word's box: whether any meets a panel on screen, or another shown word. */
+  /** Every shown word's box: whether any meets a panel on screen, a line of a chapter's closing sentence
+      (the .thread-line after its panels, a gutter wider than them), or another shown word. */
   const clashes = (page: Page) =>
     page.evaluate(() => {
       const meets = (a: DOMRect, b: DOMRect) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-      const panels = [...document.querySelectorAll<HTMLElement>("#track .panel")].map((p) => p.getBoundingClientRect()).filter((r) => r.bottom > 0 && r.top < innerHeight);
+      const lines = [...document.querySelectorAll<HTMLElement>("#track .thread-line")].flatMap((p) => {
+        const range = document.createRange();
+        range.selectNodeContents(p);
+        return [...range.getClientRects()];
+      });
+      const panels = [...document.querySelectorAll<HTMLElement>("#track .panel")].map((p) => p.getBoundingClientRect()).concat(lines).filter((r) => r.bottom > 0 && r.top < innerHeight);
       const words = [...document.querySelectorAll<HTMLElement>(".carried[data-shown]")].map((w) => w.getBoundingClientRect());
       return {
         overText: words.filter((w) => panels.some((r) => meets(w, r))).length,
@@ -1004,13 +1042,19 @@ test.describe("the thread", () => {
     test.setTimeout(240_000);
     await page.goto(`${LAP}&chapter=scam-detection`);
     await running(page);
-    const moments: [string, number, string[], boolean][] = [
-      ["scam-detection", 0.95, [...thread.phrases], false],
-      ["resume-analyzer", 0.06, [...thread.skills], false],
-      ["resume-analyzer", 0.95, [...thread.skills], false],
-      ["vehicle-counter", 0.06, thread.skills.map(() => ""), true],
+    // The last of each: words shown there, or only kept clear of the text (as the chapter's closing sentence
+    // scrolls in, some may be hidden).
+    const moments: [string, number, string[], boolean, boolean][] = [
+      ["scam-detection", 0.75, [...thread.phrases], false, false],
+      ["scam-detection", 0.85, [...thread.phrases], false, false],
+      ["scam-detection", 0.95, [...thread.phrases], false, true],
+      ["resume-analyzer", 0.06, [...thread.skills], false, true],
+      ["resume-analyzer", 0.72, [...thread.skills], false, false],
+      ["resume-analyzer", 0.85, [...thread.skills], false, false],
+      ["resume-analyzer", 0.95, [...thread.skills], false, true],
+      ["vehicle-counter", 0.06, thread.skills.map(() => ""), true, true],
     ];
-    for (const [id, local, words, box] of moments) {
+    for (const [id, local, words, box, someShown] of moments) {
       await toLocal(page, id, local);
       // The camera's target is that moment (once the page has read the scroll), and the camera is there.
       const want = globalT(lap.stops.findIndex((s) => s.id === id), local);
@@ -1022,7 +1066,7 @@ test.describe("the thread", () => {
       expect((await page.evaluate(() => window.__lap!.thread())).map((c) => c.text), where).toEqual(words);
       const carried = await page.evaluate(() => window.__lap!.carried());
       const shown = carried.filter((c) => c.shown);
-      expect(shown.length, `${where}: ${JSON.stringify(carried)}`).toBeGreaterThan(0);
+      if (someShown) expect(shown.length, `${where}: ${JSON.stringify(carried)}`).toBeGreaterThan(0);
       for (const c of shown) {
         expect(words, where).toContain(c.text);
         expect(c.box, where).toBe(box);
@@ -1125,6 +1169,30 @@ test.describe("the garages' pins", () => {
     expect(await axe(page)).toEqual([]);
     await page.keyboard.press("Escape");
     await expect(page.locator("dialog[open]")).toHaveCount(0);
+    await expect(page.locator(`button.garage[data-opens="${id}"]`)).toBeFocused();
+  });
+
+  test("closing a pin's sheet leaves the camera at its garage, where the list scrolls away (1366 × 657)", async ({ page }) => {
+    test.skip(isPhone(page), "pins are for desktops and tablets");
+    test.slow();
+    // A 1366 × 768 laptop's browser window: too short for the panels to hold still (45rem).
+    await page.setViewportSize({ width: 1366, height: 657 });
+    await page.goto(`${LAP}&chapter=pit-lane`);
+    await running(page);
+    const i = Math.min(3, n - 1);
+    await atGarage(page, i);
+    const before = await page.evaluate(() => ({ y: scrollY, target: window.__lap!.target }));
+    const pin = page.locator(`[data-pin="${i}"]`);
+    await expect(pin).toHaveAttribute("data-shown", "");
+    const id = (await pin.getAttribute("data-opens"))!;
+    await pin.click();
+    await expect(page.locator(`dialog#${id}[open]`)).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => ({ y: scrollY, target: window.__lap!.target }))).toEqual(before);
+    expect(await page.evaluate(() => window.__lap!.garage)).toBe(i);
+    // Focus is back on the project's button in the list, for the keyboard and screen readers.
     await expect(page.locator(`button.garage[data-opens="${id}"]`)).toBeFocused();
   });
 

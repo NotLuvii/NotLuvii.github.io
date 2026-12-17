@@ -658,24 +658,18 @@ li[data-now] .garage {
   }
 }
 
-/* ── The cursor (src/lap/cursor.ts): a ring for fine pointers; the system's own over text fields and
-   whenever a sheet is open ── */
-html[data-cursor]:not([data-dialog]),
-html[data-cursor]:not([data-dialog]) * {
-  cursor: none;
-}
-html[data-cursor]:not([data-dialog]) :is(input, textarea, select, [contenteditable]:not([contenteditable="false"])) {
-  cursor: text;
-}
+/* ── The cursor (src/lap/cursor.ts): a ring that trails a fine pointer as an accent. The system's own
+   pointer stays: an enlarged one is kept, and one shows even while loading holds the page (the ring
+   can't move then). Gone over text fields and whenever a sheet is open ── */
 .cursor {
   position: fixed;
   left: 0;
   top: 0;
   z-index: 40;
-  width: 10px;
-  height: 10px;
-  margin: -5px 0 0 -5px;
-  border: 1.5px solid var(--text);
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  border: 1px solid rgba(239, 236, 228, 0.55);
   border-radius: 50%;
   pointer-events: none;
   opacity: 0;
@@ -686,9 +680,8 @@ html[data-cursor]:not([data-dialog]) :is(input, textarea, select, [contenteditab
   opacity: 1;
 }
 .cursor[data-state="link"] {
-  scale: 2.5;
+  scale: 1.6;
   border-color: var(--signal);
-  border-width: 1px;
 }
 .cursor[data-state="text"] {
   opacity: 0;

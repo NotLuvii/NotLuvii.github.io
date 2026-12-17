@@ -11,12 +11,20 @@ const focusable = (root: ParentNode) =>
 function wire(dialog: HTMLDialogElement) {
   if (dialog.dataset.wired) return;
   dialog.dataset.wired = "";
+  // A press on the dialog itself lands on its padding (inside its box) or on the backdrop (outside it).
+  const onBackdrop = (e: MouseEvent) => {
+    if (e.target !== dialog) return false;
+    const r = dialog.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  // Where the press began: a drag that starts inside the sheet (selecting its words or a pasted message)
+  // and ends on the backdrop still clicks the dialog, and mustn't close it.
+  let downOnBackdrop = false;
+  dialog.addEventListener("pointerdown", (e) => (downOnBackdrop = onBackdrop(e)));
   dialog.addEventListener("click", (e) => {
     if ((e.target as Element).closest("[data-close]")) return dialog.close();
-    if (e.target !== dialog) return;
-    // A click on the dialog itself: on its padding (inside its box), or on the backdrop (outside it).
-    const r = dialog.getBoundingClientRect();
-    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dialog.close();
+    if (downOnBackdrop && onBackdrop(e)) dialog.close();
+    downOnBackdrop = false;
   });
   dialog.addEventListener("keydown", (e) => {
     if (e.key !== "Tab") return;
@@ -49,7 +57,11 @@ export function openDialog(dialog: HTMLDialogElement, opener: HTMLElement | null
     "close",
     () => {
       delete html.dataset.dialog;
+      // Back to the button that opened it, without moving the page: keepFocusInView (panels.ts) leaves this
+      // one alone, or a sheet opened from a pin would scroll the page (and the camera) back to the list.
+      html.dataset.returning = "";
       opener?.focus({ preventScroll: true });
+      delete html.dataset.returning;
     },
     { once: true }
   );

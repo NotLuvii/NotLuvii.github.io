@@ -544,13 +544,15 @@ test.describe("the look", () => {
   }
 
   // Every project at both tiers; on the desktop project also a 1024×768 laptop and an iPad held upright
-  // (where the map sits beside the text, closest to it).
-  for (const [q, size] of [["med"], ["low"], ["med", [1024, 768]], ["med", [820, 1180]]] as [string, [number, number]?][]) {
-    test(`every text block keeps 4.5:1 against the frame behind it (q=${q}${size ? `, ${size.join("×")}` : ""})`, async ({ page }, info) => {
+  // (where the map sits beside the text, closest to it). Time held at the start, and at med once more a
+  // little later, with the mist, the drizzle, the clouds and the flicker moved on.
+  for (const [q, size, time] of [["med"], ["low"], ["med", [1024, 768]], ["med", [820, 1180]], ["med", undefined, 41.3]] as [string, [number, number]?, number?][]) {
+    test(`every text block keeps 4.5:1 against the frame behind it (q=${q}${size ? `, ${size.join("×")}` : ""}${time ? `, ${time} s in` : ""})`, async ({ page }, info) => {
       test.skip(!!size && info.project.name !== "desktop", "window sizes are set on the desktop project");
       test.slow();
       if (size) await page.setViewportSize({ width: size[0], height: size[1] });
-      await open(page, `&q=${q}`);
+      await open(page, `&q=${q}${time ? `&time=${time}` : ""}`);
+      if (time) expect(await page.evaluate(() => window.__lap!.time)).toBe(time);
       // Everything that loads after the first frame is in.
       if (q === "med") await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toContain("streaks");
       const keys = await page.evaluate(() => window.__lap!.keys);

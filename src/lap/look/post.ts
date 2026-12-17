@@ -37,6 +37,8 @@ export type Post = {
   dispose(): void;
   /** What actually runs, in order. */
   readonly passes: FxName[];
+  /** Where the scene draws: the look's half-float target, or the screen (null). Shaders are compiled for it. */
+  readonly target: WebGLRenderTarget | null;
 };
 
 /** The passes built so far. */
@@ -89,6 +91,7 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
   };
 
   return {
+    target: sceneTarget,
     get passes() {
       return ALL_FX.filter((n) => passes.includes(n) || lazy.some((p) => p.name === n) || (n === "dirt" && dirt !== undefined));
     },
@@ -156,6 +159,7 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
 function plain(renderer: WebGLRenderer): Post {
   return {
     passes: [],
+    target: null,
     render(scene, camera) {
       renderer.info.reset();
       renderer.setRenderTarget(null);

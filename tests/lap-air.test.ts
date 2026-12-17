@@ -74,7 +74,6 @@ describe("the world's air", () => {
     const dust = named<Points>("dust").material as PointsMaterial & { userData: { uniforms: Record<string, { value: number }> } };
     expect(dust.color.toArray()).toEqual(g.lamp);
     expect(dust.userData.uniforms.uTime.value).toBe(12.5);
-    expect(dust.userData.uniforms.uFall.value).toBe(g.air.fall);
     expect(dust.opacity).toBeGreaterThan((named<Points>("dust").material as PointsMaterial).opacity * 0);
     for (let i = 0; i < 3; i++) {
       const u = (named<Mesh>(`mist-${i}`).material as ShaderMaterial).uniforms;
@@ -84,6 +83,25 @@ describe("the world's air", () => {
     for (const name of ["light-heads", "light-pools"]) {
       const m = named<InstancedMesh>(name).material as (MeshStandardMaterial | MeshBasicMaterial) & { userData: { uniforms: Record<string, { value: number }> } };
       expect(m.userData.uniforms.uTime.value, name).toBe(12.5);
+    }
+  });
+
+  it("lets the drizzle fall on smoothly through a chapter change, however long the page has been open", () => {
+    const dust = named<Points>("dust").material as PointsMaterial & { userData: { uniforms: Record<string, { value: number }> } };
+    const fallen = () => dust.userData.uniforms.uFallen.value;
+    const dry = GRADES["resume-analyzer"];
+    const rain = GRADES["vehicle-counter"];
+    const frame = 1 / 30;
+    // Ten minutes in, the reader scrolls from a dry chapter into the rain and back, a frame at a time: each
+    // frame the drizzle falls on by at most that frame's fall, and never climbs.
+    world.mood(dry, 600);
+    let t = 600;
+    for (const g of [dry, rain, rain, dry, dry]) {
+      const before = fallen();
+      t += frame;
+      world.mood(g, t);
+      expect(fallen(), `${g === rain ? "into" : "out of"} the rain`).toBeGreaterThanOrEqual(before);
+      expect(fallen() - before).toBeLessThanOrEqual(g.air.fall * frame + 1e-9);
     }
   });
 

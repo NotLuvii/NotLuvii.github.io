@@ -4,7 +4,7 @@ import { ALL_FX, type FxName } from "./look/fx";
 import type { Tier } from "./tier";
 
 /** The debug flags in the address (spec 6.5). */
-export type Flags = { s?: number; q?: Tier; clean: boolean; perf: boolean; chapter?: StopId; force3d: boolean; fx?: FxName[] | "none"; grade?: "none"; still: boolean };
+export type Flags = { s?: number; q?: Tier; clean: boolean; perf: boolean; chapter?: StopId; force3d: boolean; fx?: FxName[] | "none"; grade?: "none"; still: boolean; time?: number };
 
 const TIER_NAMES: readonly string[] = ["low", "med", "high"];
 const STOP_IDS: readonly string[] = lap.stops.map((s) => s.id);
@@ -26,6 +26,9 @@ export function parseFlags(search: string): Flags {
   else if (fx) flags.fx = fx.split(",").filter((n): n is FxName => (ALL_FX as readonly string[]).includes(n));
   // ?grade=none: every chapter in the grid's neutral night (for comparing what the grades do).
   if (p.get("grade") === "none") flags.grade = "none";
+  // ?time=12.5: the clock starts at 12.5 s (with ?still, it stays there): stills of a later moment.
+  const time = Number(p.get("time") ?? NaN);
+  if (p.get("time") && Number.isFinite(time) && time >= 0) flags.time = time;
   return flags;
 }
 

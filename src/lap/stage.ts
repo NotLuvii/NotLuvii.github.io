@@ -119,7 +119,18 @@ export function createStage(canvas: HTMLCanvasElement, tier: Tier, fx: readonly 
     renderer.dispose();
   }
 
-  const compile = (o: Object3D): Promise<void> => (lost ? Promise.resolve() : renderer.compileAsync(o, camera, scene).then(() => undefined));
+  // Compiled for where the scene draws (the look's half-float target, or the screen): the output's colour
+  // space is part of each shader, and one compiled for the other would be compiled again on first use.
+  const compile = (o: Object3D): Promise<void> => {
+    if (lost) return Promise.resolve();
+    const was = renderer.getRenderTarget();
+    renderer.setRenderTarget(post.target);
+    try {
+      return renderer.compileAsync(o, camera, scene).then(() => undefined);
+    } finally {
+      renderer.setRenderTarget(was);
+    }
+  };
 
   return {
     scene,

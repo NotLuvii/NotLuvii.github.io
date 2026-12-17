@@ -1,5 +1,5 @@
 import { mountCheckerWhenReady } from "../mount-checker";
-import { breath, frameCost, frameGate } from "./ambient";
+import { breath, frameCost, frameGate, restReady } from "./ambient";
 import { chapterFromScroll, scrollFromT, tFromBounds, type Bounds } from "./chapters";
 import { hashId, parseFlags, type Flags } from "./flags";
 import { fxFor, type FxName } from "./look/fx";
@@ -40,6 +40,11 @@ type LapDebug = {
   surfaces: "loading" | "loaded" | "partial";
   /** The maps on the road's material: its colour, normals, roughness, and the night sky it reflects. */
   surfaceMaps(): string[];
+  /** The night sky the road reflects: its texture's id, new each time it is made (after a lost GPU context). */
+  sky(): string | null;
+  /** Shaders compiled while drawing the first frame with the surfaces (−1 until it is drawn): none, when they
+      were compiled before they swapped in. */
+  surfaceCompiles: number;
   /** Each landmark's grey box, by name, and whether it shows. */
   boxes(): Record<string, boolean>;
   /** The last frame's draw calls and triangles (every pass counted), and the geometries and textures on the GPU. */
@@ -182,6 +187,11 @@ function boot() {
       const road = world.group.getObjectByName("road") as { material?: Record<string, unknown> } | undefined;
       return ["map", "normalMap", "roughnessMap", "envMap"].filter((k) => road?.material?.[k]);
     },
+    sky: () => {
+      const road = world.group.getObjectByName("road") as { material?: { envMap?: { uuid: string } | null } } | undefined;
+      return road?.material?.envMap?.uuid ?? null;
+    },
+    surfaceCompiles: -1,
     info: () => {
       const { render, memory } = stage.renderer.info;
       return { calls: render.calls, triangles: render.triangles, geometries: memory.geometries, textures: memory.textures };
@@ -236,15 +246,19 @@ function boot() {
   /** The scanned surfaces, in a chunk of their own once the photos are in. */
   const loadSurfacesLater = () =>
     import("./world/surfaces")
-      .then(({ loadSurfaces }) => loadSurfaces(stage.renderer, world, base))
+      .then(({ loadSurfaces }) => loadSurfaces(stage.renderer, world, base, stage.compile))
       .catch((e: unknown) => {
         console.warn("The surfaces didn't load, so the track stays as it was.", e);
         return "partial" as const;
       })
       .then((s) => {
         debug.surfaces = s;
+        surfacePrograms = new Set(programs().map((p) => p.id));
         stage.stale = true;
       });
+  // The shaders there were when the surfaces swapped in, to count those the next frame compiles.
+  let surfacePrograms: Set<number> | undefined;
+  const programs = () => (stage.renderer.info.programs ?? []) as { id: number }[];
 
   /** Luvneet's photos, in a chunk of their own once the props are in: the paddock's walls are among the slots. */
   const loadPhotosLater = () =>
@@ -266,15 +280,15 @@ function boot() {
   // while something moves, every frame the screen gives (the low tier: 30 at most). Nothing with ?still,
   // and nothing at all in a hidden tab.
   const gate = frameGate(tier);
-  let time = 0;
+  let time = flags.time ?? 0;
   // A drawn frame's cost is known at the next frame: its CPU time, or how late the next frame came past the
   // screen's refresh, learnt from the frames that drew nothing.
   let drew = false;
   let cpuMs = 0;
   let refreshMs = 1000 / 60;
-  // Resting frames wait for the loading to settle (the props, the photos, then the surfaces), so a weak
-  // device spends its first seconds on what it is fetching.
+  // Resting frames wait for the loading to settle (the props, the photos, then the surfaces), or a while.
   const loaded = () => debug.photos >= 0 && debug.surfaces !== "loading";
+  let firstAt = NaN;
   // What the last drawn frame showed: a frame that changes none of these is an ambient one.
   let drawnT = NaN;
   let drawnX = NaN;
@@ -319,7 +333,7 @@ function boot() {
       poseT = progress.value;
     }
     updateHud({ index: debug.chapter, pose, velocity: progress.velocity }, now);
-    const want = moved || stage.stale || warped || warpStrength > 0 ? "motion" : flags.still || !loaded() ? undefined : "ambient";
+    const want = moved || stage.stale || warped || warpStrength > 0 ? "motion" : flags.still || !restReady(loaded(), now - firstAt) ? undefined : "ambient";
     if (!stage.lost && !document.hidden && want && gate(now, want)) {
       world.cull(pose.pos);
       graded = gradeFor(progress.value, flags.grade);
@@ -334,8 +348,14 @@ function boot() {
       drawnX = sway.x;
       drawnY = sway.y;
       debug.frames++;
+      if (surfacePrograms) {
+        const before = surfacePrograms;
+        debug.surfaceCompiles = programs().filter((p) => !before.has(p.id)).length;
+        surfacePrograms = undefined;
+      }
       if (first) {
         first = false;
+        firstAt = now;
         html.dataset.lap = "running";
         performance.mark("lap:first-frame");
         if (flags.perf) reportBoot(flags);

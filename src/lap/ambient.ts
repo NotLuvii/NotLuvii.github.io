@@ -9,9 +9,10 @@ export const AMBIENT_FPS = 30;
 /** A frame this close to the interval counts: screens tick a little early or late. */
 const SLACK_MS = 1;
 
-/** At rest, drawing takes at most this share of the main thread: on a device that takes 80 ms a frame,
-    resting frames come every 320 ms, and the page stays responsive. */
-export const REST_SHARE = 0.25;
+/** At rest, drawing takes at most this share of the time: a device that holds 30 frames a second while
+    moving (a frame every two 60 Hz refreshes) keeps them at rest; one that takes 80 ms a frame draws every
+    160 ms, and the page stays responsive. */
+export const REST_SHARE = 0.5;
 /** The most one frame's cost counts for, in ms: a one-off stall (a texture upload, a busy tab) slows the
     resting frames to one a second at worst, and never stops them. */
 const MAX_COST = 250;
@@ -58,4 +59,14 @@ export function breath(time: number): { x: number; y: number } {
     x: 0.05 * Math.sin(TAU * 0.11 * time + 1.3) + 0.03 * Math.sin(TAU * 0.23 * time + 0.4) + 0.015 * Math.sin(TAU * 0.57 * time + 2.1),
     y: 0.04 * Math.sin(TAU * 0.13 * time) + 0.025 * Math.sin(TAU * 0.29 * time + 1.7) + 0.012 * Math.sin(TAU * 0.61 * time + 0.9),
   };
+}
+
+/** How long the life at rest waits for the loading, in ms after the first frame: on a slow connection
+    (or a request that never answers) the lap comes alive anyway, rather than sit still. */
+const REST_WAIT_MS = 8000;
+
+/** Whether the life at rest may start: once the loading has settled (the props, the photos, the surfaces),
+    so a weak device spends its first seconds on what it is fetching; or REST_WAIT_MS after the first frame. */
+export function restReady(settled: boolean, sinceFirstFrameMs: number): boolean {
+  return settled || sinceFirstFrameMs >= REST_WAIT_MS;
 }

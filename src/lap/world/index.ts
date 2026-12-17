@@ -100,6 +100,8 @@ export function buildWorld(tier: Tier): World {
     }
   }
 
+  let fallen = NaN;
+  let fallenAt = 0;
   return {
     group,
     sky,
@@ -133,7 +135,11 @@ export function buildWorld(tier: Tier): World {
       dust.color.setRGB(...g.lamp);
       dust.opacity = Math.min(1, DUST_OPACITY * g.air.dust);
       dust.userData.uniforms.uTime.value = time;
-      dust.userData.uniforms.uFall.value = g.air.fall;
+      // How far the drizzle has fallen: each frame adds that frame's fall, so a chapter change alters the pace,
+      // never the place (the first mood starts it as if the chapter had always been this one).
+      fallen = Number.isNaN(fallen) ? g.air.fall * time : fallen + g.air.fall * Math.max(0, time - fallenAt);
+      fallenAt = time;
+      dust.userData.uniforms.uFallen.value = fallen;
       moodMist(mist, { mist: g.air.mist, fog: g.fog.color, far: g.fog.far, lamp: g.lamp, time });
       surfaces.uniforms.uLampColor.value.setRGB(...g.lamp);
       surfaces.uniforms.uWet.value = g.air.wet;

@@ -3,14 +3,17 @@ import {
   DataTexture,
   EquirectangularReflectionMapping,
   FloatType,
+  Group,
+  InstancedMesh,
   type Material,
-  type Mesh,
+  Mesh,
   MeshStandardMaterial,
   NearestFilter,
   PMREMGenerator,
   RedFormat,
   RepeatWrapping,
   SRGBColorSpace,
+  type Object3D,
   type Texture,
   Vector3,
   type WebGLRenderer,
@@ -162,25 +165,41 @@ function asphalt(maps: Maps, tint: number, rubber: boolean, uniforms: AsphaltUni
   return material;
 }
 
-/** Puts maps on a plain material in place (shared by every instance that uses it). */
-function dress(material: Material | undefined, maps: Maps, color: string, repeat = 1) {
-  if (!(material instanceof MeshStandardMaterial)) return;
+/** A copy of a plain material with the maps on (to replace it on every mesh that uses it), or nothing if
+    its colour didn't arrive. */
+function dressed(material: Material | undefined, maps: Maps, color: string, repeat = 1): MeshStandardMaterial | undefined {
+  if (!(material instanceof MeshStandardMaterial) || !maps.color) return undefined;
+  const m = material.clone();
   for (const t of [maps.color, maps.normal, maps.rough]) t?.repeat.set(repeat, repeat);
-  if (maps.color) material.map = maps.color;
-  if (maps.normal) material.normalMap = maps.normal;
+  m.map = maps.color;
+  m.color.set(color);
+  if (maps.normal) m.normalMap = maps.normal;
   if (maps.rough) {
-    material.roughnessMap = maps.rough;
-    material.roughness = 1;
+    m.roughnessMap = maps.rough;
+    m.roughness = 1;
   }
-  if (maps.color) material.color.set(color);
-  material.needsUpdate = true;
+  return m;
 }
 
 const byName = (world: World, name: string) => world.group.getObjectByName(name) as Mesh | undefined;
 
-/** Loads the surfaces and puts them on the world, then the night sky in the asphalt. Never rejects:
-    "partial" when anything didn't load (what did is in place). `base` is the site's base URL. */
-export async function loadSurfaces(renderer: WebGLRenderer, world: World, base: string): Promise<"loaded" | "partial"> {
+/** A stand-in for `mesh` wearing `material`, for compiling the shader it will draw with (instanced if it is). */
+function standIn(mesh: Mesh, material: Material): Mesh {
+  if (!(mesh instanceof InstancedMesh)) return new Mesh(mesh.geometry, material);
+  const m = new InstancedMesh(mesh.geometry, material, 1);
+  m.instanceColor = mesh.instanceColor;
+  return m;
+}
+
+/** Loads the surfaces and the night sky, compiles every new material, then puts them all on the world at
+    once, so no frame stops to compile a shader. Never rejects: "partial" when anything didn't load (what
+    did is in place). `base` is the site's base URL; `compile` compiles an object's shaders ahead. */
+export async function loadSurfaces(
+  renderer: WebGLRenderer,
+  world: World,
+  base: string,
+  compile: (o: Object3D) => Promise<void>,
+): Promise<"loaded" | "partial"> {
   // One decoding worker: the surfaces arrive while the reader is already scrolling, and four workers
   // decoding at once take the CPU from the frames (a phone's most of all).
   const ktx2 = new KTX2Loader().setWorkerLimit(1).detectSupport(renderer);
@@ -209,7 +228,17 @@ export async function loadSurfaces(renderer: WebGLRenderer, world: World, base: 
     return { color, normal, rough };
   };
   try {
-    const [track, pit, concrete, ground] = await Promise.all([set("asphalt_track"), set("asphalt_pit_lane"), set("brushed_concrete"), set("forest_ground_04")]);
+    const [track, pit, concrete, ground, sky] = await Promise.all([
+      set("asphalt_track"),
+      set("asphalt_pit_lane"),
+      set("brushed_concrete"),
+      set("forest_ground_04"),
+      nightSky(renderer, base).catch((e: unknown) => {
+        failed++;
+        console.warn("The night sky didn't load, so the asphalt reflects nothing.", e);
+        return undefined;
+      }),
+    ]);
 
     const steps = 2048;
     const uniforms: AsphaltUniforms = {
@@ -219,54 +248,73 @@ export async function loadSurfaces(renderer: WebGLRenderer, world: World, base: 
       uViewLamps: { value: Array.from({ length: GLINT_LAMPS }, () => new Vector3()) },
     };
     // The asphalt replaces the plain material only when its colour arrived: without it, the road keeps
-    // its own.
+    // its own. The concrete and the ground replace theirs on every mesh that shares them.
     const road = byName(world, "road");
-    const plainRoad = road?.material;
-    if (road && track.color) {
-      road.material = asphalt(track, 1, true, uniforms);
-      lampsInView(road, uniforms);
-    }
     const pitLane = byName(world, "pit-lane");
-    const plainPit = pitLane?.material;
-    if (pitLane && pit.color) {
-      pitLane.material = asphalt(pit, 0.85, false, uniforms);
-      lampsInView(pitLane, uniforms);
-    }
-    dress(byName(world, "barriers")?.material as Material, concrete, "#d8d9da");
-    dress(byName(world, "pit-wall")?.material as Material, concrete, "#d8d9da");
-    const plain = byName(world, "ground");
-    dress(plain?.material as Material, ground, "#353a35", 3000 / GROUND_TILE);
+    const own = new Map<Mesh, MeshStandardMaterial>();
+    if (road && track.color) own.set(road, asphalt(track, 1, true, uniforms));
+    if (pitLane && pit.color) own.set(pitLane, asphalt(pit, 0.85, false, uniforms));
+    sky?.([...own.values()]);
+    const shared = new Map<Material, MeshStandardMaterial>();
+    const share = (mesh: Mesh | undefined, next: MeshStandardMaterial | undefined) => {
+      if (mesh && next) shared.set(mesh.material as Material, next);
+    };
+    share(byName(world, "barriers"), dressed(byName(world, "barriers")?.material as Material, concrete, "#d8d9da"));
+    share(byName(world, "ground"), dressed(byName(world, "ground")?.material as Material, ground, "#353a35", 3000 / GROUND_TILE));
 
-    const asphalts = [road, pitLane].map((m) => m?.material).filter((m): m is MeshStandardMaterial => m instanceof MeshStandardMaterial && !!m.map && m !== plainRoad && m !== plainPit);
-    await environment(renderer, asphalts, base).catch((e: unknown) => {
-      failed++;
-      console.warn("The night sky didn't load, so the asphalt reflects nothing.", e);
+    // Every shader compiled first, on stand-ins (a lost GPU context compiles nothing; the restore does).
+    const users = new Map<Material, Mesh>();
+    world.group.traverse((o) => {
+      const m = o as Mesh;
+      if (m.isMesh && shared.has(m.material as Material) && !users.has(m.material as Material)) users.set(m.material as Material, m);
     });
+    const stands = new Group();
+    for (const [mesh, next] of own) stands.add(standIn(mesh, next));
+    for (const [was, next] of shared) {
+      const user = users.get(was);
+      if (user) stands.add(standIn(user, next));
+    }
+    await compile(stands).catch((e: unknown) => console.warn("The surfaces' shaders didn't compile ahead; they compile as they draw.", e));
+
+    // Then all at once.
+    for (const [mesh, next] of own) {
+      (mesh.material as Material).dispose();
+      mesh.material = next;
+      lampsInView(mesh, uniforms);
+    }
+    world.group.traverse((o) => {
+      const m = o as Mesh;
+      const next = m.isMesh ? shared.get(m.material as Material) : undefined;
+      if (next) m.material = next;
+    });
+    for (const was of shared.keys()) was.dispose();
   } finally {
     ktx2.dispose();
   }
   return failed ? "partial" : "loaded";
 }
 
-/** The night sky, through PMREM, as what the asphalt reflects (only the asphalt: lighting every surface
-    with it cost a fifth of a frame for light no one could see); made again when a lost GPU context comes
-    back (the prefiltered map lives only on the GPU). */
-async function environment(renderer: WebGLRenderer, materials: MeshStandardMaterial[], base: string): Promise<void> {
+/** The night sky, loaded; the function it returns puts it, through PMREM, in the materials given (only the
+    asphalt: lighting every surface with it cost a fifth of a frame for light no one could see), and makes it
+    again when a lost GPU context comes back (the prefiltered map lives only on the GPU). */
+async function nightSky(renderer: WebGLRenderer, base: string): Promise<(materials: MeshStandardMaterial[]) => void> {
   const sky = await new HDRLoader().loadAsync(`${base}textures/moonless_golf.hdr`);
   sky.mapping = EquirectangularReflectionMapping;
-  let target: WebGLRenderTarget | undefined;
-  const make = () => {
-    const pmrem = new PMREMGenerator(renderer);
-    const next = pmrem.fromEquirectangular(sky);
-    pmrem.dispose();
-    target?.dispose();
-    target = next;
-    for (const m of materials) {
-      m.envMap = next.texture;
-      m.envMapIntensity = ENVIRONMENT;
-      m.needsUpdate = true;
-    }
+  return (materials) => {
+    let target: WebGLRenderTarget | undefined;
+    const make = () => {
+      const pmrem = new PMREMGenerator(renderer);
+      const next = pmrem.fromEquirectangular(sky);
+      pmrem.dispose();
+      target?.dispose();
+      target = next;
+      for (const m of materials) {
+        m.envMap = next.texture;
+        m.envMapIntensity = ENVIRONMENT;
+        m.needsUpdate = true;
+      }
+    };
+    make();
+    renderer.domElement.addEventListener("webglcontextrestored", make);
   };
-  make();
-  renderer.domElement.addEventListener("webglcontextrestored", make);
 }

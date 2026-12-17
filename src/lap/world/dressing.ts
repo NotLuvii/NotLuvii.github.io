@@ -357,22 +357,22 @@ const LAMP_REACH = 0.3;
 /** The dust's band above the ground, in metres: the layout puts motes in it, and they fall through it. */
 const DUST_BAND = [0.5, 9.5] as const;
 
-/** Makes the dust drift: each mote wanders about its place and falls at `uFall` m/s (at its own pace),
+/** Makes the dust drift: each mote wanders about its place and falls `uFallen` metres (at its own pace),
     wrapping back to the top of its band. Its uniforms are on `userData.uniforms`; the mood sets them. */
 function drifting(material: PointsMaterial): void {
-  const uniforms = { uTime: { value: 0 }, uFall: { value: 0 } };
+  const uniforms = { uTime: { value: 0 }, uFallen: { value: 0 } };
   material.userData.uniforms = uniforms;
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nuniform float uTime;\nuniform float uFall;\nattribute float aSeed;")
+      .replace("#include <common>", "#include <common>\nuniform float uTime;\nuniform float uFallen;\nattribute float aSeed;")
       .replace(
         "#include <begin_vertex>",
         `#include <begin_vertex>
   float s = aSeed;
   transformed.x += 0.35 * sin(uTime * (0.3 + 0.4 * s) + s * 20.0);
   transformed.z += 0.35 * cos(uTime * (0.25 + 0.35 * s) + s * 13.0);
-  float h = transformed.y - ${DUST_BAND[0].toFixed(1)} - uFall * uTime * (0.7 + 0.6 * s) + 0.25 * sin(uTime * 0.5 + s * 9.0);
+  float h = transformed.y - ${DUST_BAND[0].toFixed(1)} - uFallen * (0.7 + 0.6 * s) + 0.25 * sin(uTime * 0.5 + s * 9.0);
   transformed.y = ${DUST_BAND[0].toFixed(1)} + mod(h, ${(DUST_BAND[1] - DUST_BAND[0]).toFixed(1)});`,
       );
   };

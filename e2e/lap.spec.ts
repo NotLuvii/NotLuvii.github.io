@@ -435,6 +435,8 @@ test.describe("the running lap", () => {
     await page.evaluate(() => window.__lap!.redraw());
     await page.waitForTimeout(300);
     const before = await canvasStats(page);
+    const skyBefore = await page.evaluate(() => window.__lap!.sky());
+    expect(skyBefore).not.toBeNull();
     await page.evaluate(() => {
       const ext = (document.getElementById("gl") as HTMLCanvasElement).getContext("webgl2")!.getExtension("WEBGL_lose_context")!;
       (window as unknown as { __lose: WEBGL_lose_context }).__lose = ext;
@@ -444,14 +446,55 @@ test.describe("the running lap", () => {
     await expect(page.getByRole("heading", { level: 2, name: "It tells you why." })).toBeVisible();
     await page.evaluate(() => (window as unknown as { __lose: WEBGL_lose_context }).__lose.restoreContext());
     await expect.poll(() => canvasSpread(page), { timeout: 5_000 }).toBeGreaterThan(20);
+    const skyAfter = await page.evaluate(() => window.__lap!.sky());
     // The same view as before the loss, give or take a little.
     const after = await canvasStats(page);
     expect(Math.abs(after.mean - before.mean), JSON.stringify({ before, after })).toBeLessThan(before.mean * 0.1 + 2);
-    // The surfaces keep their maps, and the night sky they reflect is made again.
+    // The surfaces keep their maps, and the night sky they reflect is made again (it lived only on the GPU).
     expect(await page.evaluate(() => window.__lap!.surfaceMaps())).toEqual(["map", "normalMap", "roughnessMap", "envMap"]);
+    expect(skyAfter).not.toBeNull();
+    expect(skyAfter).not.toBe(skyBefore);
     expect(errors).toEqual([]);
   });
   }
+
+  test("the surfaces arrive with their shaders compiled: the first frame with them compiles none", async ({ page }) => {
+    test.slow();
+    await page.goto(`/?force3d&still&q=med#scam-detection`);
+    await running(page);
+    await settled(page);
+    expect(await page.evaluate(() => window.__lap!.surfaces)).toBe("loaded");
+    await expect.poll(() => page.evaluate(() => window.__lap!.surfaceCompiles), { timeout: 10_000 }).toBeGreaterThanOrEqual(0);
+    expect(await page.evaluate(() => window.__lap!.surfaceCompiles)).toBe(0);
+  });
+
+  test("?time starts the clock there, and ?still holds it", async ({ page }) => {
+    await page.goto(`${LAP}&time=12.5`);
+    await running(page);
+    expect(await page.evaluate(() => window.__lap!.time)).toBe(12.5);
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => window.__lap!.time)).toBe(12.5);
+  });
+
+  test("with the textures never answering, the lap still comes alive at rest within about 8 seconds", async ({ page }) => {
+    test.slow();
+    // The requests hang: no answer, no error.
+    await page.route("**/textures/**", () => undefined);
+    await page.goto(LIVE);
+    await running(page);
+    await expect.poll(() => page.evaluate(() => window.__lap!.photos), { timeout: 30_000 }).toBeGreaterThanOrEqual(0);
+    expect(await page.evaluate(() => window.__lap!.surfaces)).toBe("loading");
+    // The photos' own redraw done, nothing moves; past the wait, frames come at rest all the same.
+    await page.waitForTimeout(1000);
+    const framesIn = (ms: number) =>
+      page.evaluate(async (ms) => {
+        const a = window.__lap!.frames;
+        await new Promise((r) => setTimeout(r, ms));
+        return window.__lap!.frames - a;
+      }, ms);
+    await expect.poll(() => framesIn(2000), { timeout: 25_000, intervals: [0] }).toBeGreaterThanOrEqual(1);
+    expect(await page.evaluate(() => window.__lap!.surfaces)).toBe("loading");
+  });
 
   test("?clean hides the HUD and the map, and keeps the text", async ({ page }) => {
     await page.goto(`${LAP}&clean`);

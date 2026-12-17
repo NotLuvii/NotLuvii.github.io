@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AMBIENT_FPS, breath, frameCost, frameGate } from "../src/lap/ambient";
+import { AMBIENT_FPS, breath, frameCost, frameGate, restReady } from "../src/lap/ambient";
 import { parseFlags } from "../src/lap/flags";
 
 /** How many of `seconds` of 120 Hz frames the gate lets through, asking for `want` every time. */
@@ -37,7 +37,29 @@ describe("the frame gate", () => {
 });
 
 describe("the frame gate on a slow device", () => {
-  it("at rest, spends at most a quarter of the time drawing: 80 ms frames come at most every 320 ms", () => {
+  it("keeps 30 frames a second at rest on a device that holds 30 while moving (each frame two 60 Hz refreshes)", () => {
+    const gate = frameGate("low");
+    const refresh = 1000 / 60;
+    let n = 0;
+    for (let i = 0; i < 600; i++) {
+      const now = 1000 + i * refresh;
+      if (gate(now, "ambient")) {
+        // The GPU's share shows as the next frame arriving one refresh late.
+        gate.cost(frameCost(4, 2 * refresh, refresh));
+        if (i >= 300) n++;
+      }
+    }
+    expect(n / 5).toBeGreaterThanOrEqual(AMBIENT_FPS - 1);
+  });
+
+  it("starts the life at rest once the loading settles, or 8 seconds after the first frame if it hasn't", () => {
+    expect(restReady(true, 0)).toBe(true);
+    expect(restReady(false, 2_000)).toBe(false);
+    expect(restReady(false, 7_999)).toBe(false);
+    expect(restReady(false, 8_000)).toBe(true);
+  });
+
+  it("at rest, spends at most half the time drawing: 80 ms frames come at most every 160 ms", () => {
     const gate = frameGate("med");
     const times: number[] = [];
     for (let i = 0; i < 2000; i++) {
@@ -47,7 +69,7 @@ describe("the frame gate on a slow device", () => {
         gate.cost(80);
       }
     }
-    for (let i = 2; i < times.length; i++) expect(times[i] - times[i - 1]).toBeGreaterThanOrEqual(310);
+    for (let i = 2; i < times.length; i++) expect(times[i] - times[i - 1]).toBeGreaterThanOrEqual(150);
   });
 
   it("never holds back a moving frame for its cost", () => {
@@ -127,5 +149,11 @@ describe("?still", () => {
   it("parses", () => {
     expect(parseFlags("?still").still).toBe(true);
     expect(parseFlags("").still).toBe(false);
+  });
+
+  it("starts the clock at ?time=<seconds> (held there with ?still), for stills of a later moment", () => {
+    expect(parseFlags("?still&time=12.5").time).toBe(12.5);
+    expect(parseFlags("?still").time).toBeUndefined();
+    for (const bad of ["-1", "x", "", "Infinity"]) expect(parseFlags(`?still&time=${bad}`).time, bad).toBeUndefined();
   });
 });

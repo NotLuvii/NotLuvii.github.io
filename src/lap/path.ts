@@ -18,6 +18,8 @@ type Shot = {
   lookHeight?: number;
   fov: number;
   roll?: number;
+  /** Focus on this landmark (its middle), where the camera looks past it at a reading moment. */
+  focusOn?: Landmark;
 };
 
 const stops: StopId[] = lap.stops.map((s) => s.id);
@@ -33,6 +35,10 @@ export function kf(stop: StopId, local: number, o: Shot): Keyframe {
     u: o.u,
   };
   if (o.roll !== undefined) k.roll = o.roll;
+  if (o.focusOn) {
+    const c = circuit.at(o.focusOn.u, o.focusOn.side, o.focusOn.height + o.focusOn.size[1] / 2);
+    k.focus = Math.hypot(c[0] - k.pos[0], c[1] - k.pos[1], c[2] - k.pos[2]);
+  }
   return k;
 }
 
@@ -58,8 +64,8 @@ const pitSide = PIT_LANE.side + 12; // beside the pit wall, far enough back to s
 export const KEYFRAMES: Keyframe[] = [
   // The grid: high behind the start line, looking up the straight through the gantry; settling down.
   kf("grid", 0, { u: -m(40), side: -4, height: 9, lookU: gantry.u + m(60), lookSide: 0, lookHeight: 3, fov: 46 }),
-  kf("grid", 0.45, { u: -m(24), side: -2, height: 5, lookU: gantry.u + m(55), lookSide: 0, lookHeight: 2.5, fov: 48 }),
-  kf("grid", 0.8, { u: -m(8), height: 2.2, lookU: m(50), lookHeight: 1.8, fov: 50 }),
+  kf("grid", 0.45, { u: -m(24), side: -2, height: 5, lookU: gantry.u + m(55), lookSide: 0, lookHeight: 2.5, fov: 48, focusOn: gantry }),
+  kf("grid", 0.8, { u: -m(8), height: 2.2, lookU: m(50), lookHeight: 1.8, fov: 50, focusOn: gantry }),
 
   // Sector 1: flat out up the main straight, then up and out to the screen in turn 1's braking zone.
   kf("scam-detection", 0, drive(m(6), 45, 52)),
@@ -115,7 +121,7 @@ export const KEYFRAMES: Keyframe[] = [
 
   // The finish: back down onto the straight, the finish gantry ahead.
   kf("contact", 0, { u: T8 + m(25), height: 10, lookU: finish.u, lookSide: 0, lookHeight: 4, fov: 48 }),
-  kf("contact", 0.5, { u: finish.u - m(45), height: 3, lookU: finish.u + m(40), lookSide: 0, lookHeight: 4, fov: 46 }),
+  kf("contact", 0.5, { u: finish.u - m(45), height: 3, lookU: finish.u + m(40), lookSide: 0, lookHeight: 4, fov: 46, focusOn: finish }),
   kf("contact", 1, { u: finish.u - m(25), height: 2.2, lookU: finish.u + m(60), lookSide: 0, lookHeight: 4, fov: 46 }),
 ];
 

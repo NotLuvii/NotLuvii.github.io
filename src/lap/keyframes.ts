@@ -1,8 +1,9 @@
 export type Vec3 = readonly [number, number, number];
 /** A camera keyframe: at lap progress `at`, the camera stands at `pos`, looks at `look`, with a vertical
-    field of view `fov` and a `roll` about its view axis, both in degrees. */
-export type Keyframe = { at: number; pos: Vec3; look: Vec3; fov: number; roll?: number; u?: number };
-export type Pose = { pos: Vec3; look: Vec3; fov: number; roll: number };
+    field of view `fov` and a `roll` about its view axis, both in degrees, and focuses `focus` metres away
+    (the depth of field's sharp distance; by default the look point's). */
+export type Keyframe = { at: number; pos: Vec3; look: Vec3; fov: number; roll?: number; focus?: number; u?: number };
+export type Pose = { pos: Vec3; look: Vec3; fov: number; roll: number; focus: number };
 
 type V = [number, number, number];
 const sub = (a: Vec3, b: Vec3): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -46,10 +47,12 @@ export function createPath(frames: Keyframe[]): (t: number) => Pose {
     i < 0 ? 2 * get(frames[0]) - get(frames[1]) : i >= n ? 2 * get(frames[n - 1]) - get(frames[n - 2]) : get(frames[i]);
   const fov = (k: Keyframe) => k.fov;
   const roll = (k: Keyframe) => k.roll ?? 0;
+  const focus = (k: Keyframe) => k.focus ?? len(sub(k.look, k.pos));
+  const hold = (k: Keyframe): Pose => ({ pos: k.pos, look: k.look, fov: k.fov, roll: roll(k), focus: focus(k) });
 
   return (t: number): Pose => {
-    if (!(t > frames[0].at)) return { pos: frames[0].pos, look: frames[0].look, fov: frames[0].fov, roll: roll(frames[0]) };
-    if (t >= frames[n - 1].at) return { pos: frames[n - 1].pos, look: frames[n - 1].look, fov: frames[n - 1].fov, roll: roll(frames[n - 1]) };
+    if (!(t > frames[0].at)) return hold(frames[0]);
+    if (t >= frames[n - 1].at) return hold(frames[n - 1]);
     let i = 0;
     while (frames[i + 1].at <= t) i++;
     const s = (t - frames[i].at) / (frames[i + 1].at - frames[i].at);
@@ -58,6 +61,7 @@ export function createPath(frames: Keyframe[]): (t: number) => Pose {
       look: centripetal(look(i - 1), look(i), look(i + 1), look(i + 2), s),
       fov: scalar(num(i - 1, fov), num(i, fov), num(i + 1, fov), num(i + 2, fov), s),
       roll: scalar(num(i - 1, roll), num(i, roll), num(i + 1, roll), num(i + 2, roll), s),
+      focus: scalar(num(i - 1, focus), num(i, focus), num(i + 1, focus), num(i + 2, focus), s),
     };
   };
 }

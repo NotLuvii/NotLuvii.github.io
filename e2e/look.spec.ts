@@ -219,4 +219,59 @@ test.describe("the look", () => {
     expect(vignetted.corners).toBeLessThan(plain.corners * 0.9);
     expect(Math.abs(vignetted.centre - plain.centre)).toBeLessThanOrEqual(plain.centre * 0.03);
   });
+
+  test("depth of field arrives after the first frame on med, never on low", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(String(e)));
+    await open(page, "&q=med");
+    await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toContain("dof");
+    expect((await look(page)).passes).toEqual(["tone", "bloom", "grain", "vignette", "dof"]);
+    expect((await canvasStats(page)).spread).toBeGreaterThan(20);
+    await open(page, "&q=low");
+    await page.waitForTimeout(1000);
+    expect((await look(page)).passes).not.toContain("dof");
+    expect(errors).toEqual([]);
+  });
+
+  test("depth of field softens the opening shot", async ({ page }) => {
+    test.slow();
+    /** Detail: the share of neighbouring pixel pairs (across and down) more than 6 levels apart. */
+    const detail = () =>
+      page.evaluate(
+        () =>
+          new Promise<number>((resolve) => {
+            window.__lap!.jump(0);
+            window.__lap!.redraw();
+            requestAnimationFrame(() => {
+              const gl = document.getElementById("gl") as HTMLCanvasElement;
+              const c = document.createElement("canvas");
+              c.width = gl.width;
+              c.height = gl.height;
+              const ctx = c.getContext("2d", { willReadFrequently: true })!;
+              ctx.drawImage(gl, 0, 0);
+              const { data: d, width: W, height: H } = ctx.getImageData(0, 0, c.width, c.height);
+              const lum = (x: number, y: number) => {
+                const i = (y * W + x) * 4;
+                return d[i] + d[i + 1] + d[i + 2];
+              };
+              let n = 0;
+              let all = 0;
+              for (let y = 0; y < H - 1; y++)
+                for (let x = 0; x < W - 1; x++) {
+                  const v = lum(x, y);
+                  if (Math.abs(v - lum(x + 1, y)) > 18) n++;
+                  if (Math.abs(v - lum(x, y + 1)) > 18) n++;
+                  all += 2;
+                }
+              resolve(n / all);
+            });
+          }),
+      );
+    await open(page, "&q=med&fx=tone,bloom");
+    const sharp = await detail();
+    await open(page, "&q=med&fx=tone,bloom,dof");
+    await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toContain("dof");
+    const soft = await detail();
+    expect(soft, JSON.stringify({ sharp, soft })).toBeLessThan(sharp * 0.8);
+  });
 });

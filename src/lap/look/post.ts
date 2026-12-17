@@ -14,7 +14,7 @@ import {
 import { TIERS, type Tier } from "../tier";
 import { BLOOM, createBloom } from "./bloom";
 import { createComposite } from "./composite";
-import type { FxName } from "./fx";
+import { ALL_FX, type FxName } from "./fx";
 import type { Grade } from "./grade";
 import { fullScreenTriangle } from "./shaders";
 
@@ -53,6 +53,7 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
     console.warn("The lap's effects need half-float render targets, which this GPU doesn't offer, so it draws without them.");
     fx = [];
   }
+  const wanted = fx;
   const passes = fx.filter((n) => BUILT.includes(n));
   if (!passes.length) return plain(renderer);
 
@@ -81,14 +82,19 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
   };
 
   return {
-    passes,
+    get passes() {
+      return ALL_FX.filter((n) => passes.includes(n) || lazy.some((p) => p.name === n));
+    },
     render(scene, camera, f) {
       renderer.info.reset();
       renderer.setRenderTarget(sceneTarget);
       renderer.render(scene, camera);
-      if (bloom) bloom.render(sceneTarget.texture, size, draw);
+      let color: Texture = sceneTarget.texture;
+      const dof = lazy.find((p) => p.name === "dof");
+      if (dof) color = dof.render({ renderer, camera, color, depth: sceneTarget.depthTexture as DepthTexture, frame: f });
+      if (bloom) bloom.render(color, size, draw);
       const u = composite.uniforms;
-      u.tScene.value = sceneTarget.texture;
+      u.tScene.value = color;
       if (bloom) u.tBloom.value = bloom.texture;
       u.uExposure.value = f.grade.exposure;
       u.uSeed.value = f.seed % 1024;
@@ -102,6 +108,9 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
       for (const p of lazy) p.resize(width, height);
     },
     add(pass) {
+      // Only a pass this tier (and ?fx) asked for.
+      if (!wanted.includes(pass.name) || lazy.some((p) => p.name === pass.name)) return pass.dispose();
+      pass.resize(size.x, size.y);
       lazy.push(pass);
     },
     dispose() {

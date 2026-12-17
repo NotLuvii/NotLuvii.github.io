@@ -26,6 +26,10 @@ describe("the initial-JS budget", () => {
     expect(problems(Buffer.from("const a = 1;"))).toEqual([]);
   });
 
+  it("rejects an initial script that carries the depth of field, which loads after the first frame", () => {
+    expect(problems(Buffer.from('const f=`precision highp float;\n#define PASS_DOF\nuniform float uFocus;`;'))).toEqual([expect.stringMatching(/depth of field/)]);
+  });
+
   it("measures gzip at level 9, as a static host serves it", () => {
     const buf = Buffer.from("const a = 1;\n".repeat(500));
     expect(gzipSize(buf)).toBe(gzipSync(buf, { level: 9 }).length);

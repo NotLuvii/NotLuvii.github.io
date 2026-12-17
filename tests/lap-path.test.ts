@@ -109,4 +109,24 @@ describe("the camera path", () => {
     expect(offTrack(PATH(globalT(index("paddock"), 0.5)).pos)).toBeGreaterThan(TRACK_WIDTH / 2 + 8);
     expect(offTrack(PATH(1).pos)).toBeLessThan(TRACK_WIDTH / 2);
   });
+
+  it("keeps the focus between 2 m and 400 m all round the lap", () => {
+    for (let i = 0; i <= 4000; i++) {
+      const { focus } = PATH(i / 4000);
+      expect(focus, `t = ${i / 4000}`).toBeGreaterThanOrEqual(2);
+      expect(focus, `t = ${i / 4000}`).toBeLessThanOrEqual(400);
+    }
+  });
+
+  for (const stop of stops)
+    it(`focuses on ${stop}'s landmark at its reading moment, so it's sharp while the text is read`, () => {
+      const pose = PATH(globalT(index(stop), 0.5));
+      // The chapter's landmark the camera is looking at (the pit lane has one per garage).
+      const view = sub(pose.look, pose.pos);
+      const [l] = LANDMARKS.filter((l) => l.stop === stop)
+        .map((l) => ({ l, centre: circuit.at(l.u, l.side, l.height + l.size[1] / 2) }))
+        .sort((a, b) => degrees(view, sub(a.centre, pose.pos)) - degrees(view, sub(b.centre, pose.pos)));
+      const distance = len(sub(l.centre, pose.pos));
+      expect(Math.abs(pose.focus - distance), `focus ${pose.focus.toFixed(1)} m, landmark ${distance.toFixed(1)} m`).toBeLessThanOrEqual(distance * 0.15);
+    });
 });

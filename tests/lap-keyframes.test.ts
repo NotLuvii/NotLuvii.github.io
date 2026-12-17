@@ -52,4 +52,18 @@ describe("the keyframe path", () => {
     expect(() => createPath([frames[1], frames[0]])).toThrow();
     expect(() => createPath([frames[0], { ...frames[1], at: 0 }])).toThrow();
   });
+
+  it("focuses at the look point where no keyframe sets a focus", () => {
+    for (const k of frames) expect(path(k.at).focus).toBeCloseTo(Math.hypot(k.look[0] - k.pos[0], k.look[1] - k.pos[1], k.look[2] - k.pos[2]), 6);
+  });
+
+  it("interpolates a set focus like the field of view, and holds it at the ends", () => {
+    const focus = [9, 12, 12, 40, 30];
+    const focused = createPath(frames.map((k, i) => ({ ...k, focus: focus[i] })));
+    // The same numbers as fields of view: the curves must match.
+    const asFov = createPath(frames.map((k, i) => ({ ...k, fov: focus[i] })));
+    for (let i = 0; i <= 100; i++) expect(focused(i / 100).focus).toBeCloseTo(asFov(i / 100).fov, 9);
+    expect(focused(0.3).focus).toBe(12);
+    expect(focused(1.5).focus).toBe(30);
+  });
 });

@@ -62,9 +62,10 @@ function boot() {
   if (flags.clean) html.classList.add("clean");
 
   const canvas = document.getElementById("gl") as HTMLCanvasElement;
+  const fx = fxFor(tier, flags.fx);
   let stage: Stage;
   try {
-    stage = createStage(canvas, tier, fxFor(tier, flags.fx));
+    stage = createStage(canvas, tier, fx);
   } catch {
     // The gate found WebGL2, but the renderer couldn't start: the basic portfolio has everything.
     location.replace(`basic.html${location.hash}`);
@@ -194,7 +195,19 @@ function boot() {
       .finally(() => {
         stage.stale = true;
         void loadPhotosLater();
+        void loadDofLater();
       });
+
+  /** The depth of field, in a chunk of its own once the props are in (spec 9): never on the low tier. */
+  const loadDofLater = () =>
+    fx.includes("dof")
+      ? import("./look/dof")
+          .then(({ createDof }) => {
+            stage.post.add(createDof(stage.renderer, tier === "high" ? 1 : 0.5));
+            stage.stale = true;
+          })
+          .catch((e: unknown) => console.warn("The depth of field didn't load, so the lap draws without it.", e))
+      : undefined;
 
   /** His photos, in a chunk of their own once the props are in: the paddock's walls are among the slots. */
   const loadPhotosLater = () =>
@@ -244,7 +257,7 @@ function boot() {
     updateHud({ index: debug.chapter, pose, velocity: progress.velocity }, now);
     if (!stage.lost && (moved || stage.stale)) {
       world.cull(pose.pos);
-      stage.render(pose, sway, { grade: NEUTRAL, warp: 0, focus: 0, seed: debug.frames });
+      stage.render(pose, sway, { grade: NEUTRAL, warp: 0, focus: pose.focus, seed: debug.frames });
       drawnT = progress.value;
       drawnX = sway.x;
       drawnY = sway.y;

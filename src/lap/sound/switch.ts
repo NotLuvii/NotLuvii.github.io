@@ -172,6 +172,18 @@ export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promis
     for (const t of GESTURES) doc.addEventListener(t, first, true);
     requestAnimationFrame(() => void fetchModule().catch(() => {}));
   }
+  // The interface's sounds, while sound plays: a tick for the header's controls, the map's links, the
+  // buttons and the garage pins; a chirp as a sheet opens and as it closes.
+  const playing = () => (want && ctx?.state === "running" ? sound : null);
+  doc.addEventListener(
+    "click",
+    (e) => {
+      if ((e.target as Element | null)?.closest?.(".hud a, .hud button, .map a, .pill, .pin")) playing()?.ui("click");
+    },
+    true,
+  );
+  doc.addEventListener("sheet:open", () => playing()?.ui("open"), true);
+  doc.addEventListener("close", (e) => (e.target instanceof HTMLDialogElement ? playing()?.ui("close") : undefined), true);
   card?.addEventListener("click", (e) => {
     const c = (e.target as Element).closest<HTMLElement>("[data-enter]")?.dataset.enter;
     if (c === "on" || c === "off") choose(c);
@@ -207,6 +219,7 @@ export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promis
       debug.chord = sound.chord;
       debug.voices = sound.voices;
     }
+    if (sound) debug.cues = { ...sound.counts };
   }
 
   return {

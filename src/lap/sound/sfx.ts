@@ -1,0 +1,246 @@
+import { AudioProcessor } from "@audiorective/core";
+import { WARP } from "../look/warp";
+import { rng } from "../world/random";
+import type { Cue } from "./cues";
+import { midiHz } from "./mix";
+
+/* The lap's moments and the interface's clicks, synthesized as they happen: one-shot nodes built per
+   call and let go when they end. No samples, so nothing to license or download. */
+
+/** A second of seeded white noise, shared by every noisy sound in a context. */
+function noise(ctx: BaseAudioContext): AudioBuffer {
+  const next = rng(23);
+  const b = new AudioBuffer({ numberOfChannels: 1, length: ctx.sampleRate, sampleRate: ctx.sampleRate });
+  b.getChannelData(0).forEach((_, i, a) => (a[i] = next() * 2 - 1));
+  return b;
+}
+
+/** The shortest time between two of the same moment, seconds: a sector line no oftener than the warp
+    fires; a garage door often enough for each of a steady pass through the pit lane (about 0.4 s apart),
+    not so often that scrolling to and fro at a door rattles it; the rest at most once a second. */
+const GAP: Record<Cue, number> = { lights: 1, sector: WARP.cooldown, verdict: 1, garage: 0.2, finish: 1 };
+
+/** One sound being built: its sources (it is let go when the last ends) and its envelope. */
+type Voice = { at: number; env: GainNode; sources: AudioScheduledSourceNode[] };
+
+/** The lap's moments: the start lights, each sector line, the scam verdict, the garage doors, the finish.
+    Each plays through the master, with a little of it sent to the room. */
+export class Sfx extends AudioProcessor {
+  private readonly _out: GainNode;
+  private readonly _send: GainNode;
+  private readonly _noise: AudioBuffer;
+  private readonly _last: Partial<Record<Cue, number>> = {};
+  private _voices = 0;
+
+  constructor(ctx: BaseAudioContext) {
+    const out = new GainNode(ctx, { gain: 0.32 });
+    const send = new GainNode(ctx, { gain: 0.32 });
+    super(ctx, () => ({}));
+    this._out = out;
+    this._send = send;
+    this._noise = noise(ctx);
+  }
+
+  get output(): AudioNode {
+    return this._out;
+  }
+  /** What the moments send to the room. */
+  get send(): AudioNode {
+    return this._send;
+  }
+  /** Moments still sounding. */
+  get voices(): number {
+    return this._voices;
+  }
+
+  /** Sounds `cue` at `strength` (0–1), unless the same moment sounded less than its gap ago. Returns
+      whether it played. */
+  play(cue: Cue, strength = 1): boolean {
+    const now = this.context.currentTime;
+    const last = this._last[cue];
+    if (last !== undefined && now - last < GAP[cue]) return false;
+    this._last[cue] = now;
+    const v = this._voice(now, cue === "finish" ? 0.5 : 0.2);
+    this[cue](v, Math.max(0, Math.min(1, strength)));
+    this._launch(v);
+    return true;
+  }
+
+  private _voice(at: number, send: number): Voice {
+    const env = new GainNode(this.context, { gain: 0 });
+    const toRoom = new GainNode(this.context, { gain: send });
+    env.connect(this._out);
+    env.connect(toRoom).connect(this._send);
+    return { at: at + 0.01, env, sources: [] };
+  }
+
+  private _launch(v: Voice): void {
+    this._voices++;
+    let left = v.sources.length;
+    for (const s of v.sources) {
+      s.onended = () => {
+        s.disconnect();
+        if (--left === 0) {
+          v.env.disconnect();
+          this._voices--;
+        }
+      };
+    }
+  }
+
+  private _osc(v: Voice, type: OscillatorType, hz: number, start: number, stop: number, into: AudioNode = v.env): OscillatorNode {
+    const o = new OscillatorNode(this.context, { type, frequency: hz });
+    o.connect(into);
+    o.start(start);
+    o.stop(stop);
+    v.sources.push(o);
+    return o;
+  }
+
+  private _noiseSource(v: Voice, start: number, stop: number, into: AudioNode): AudioBufferSourceNode {
+    const s = new AudioBufferSourceNode(this.context, { buffer: this._noise, loop: true });
+    s.connect(into);
+    s.start(start);
+    s.stop(stop);
+    v.sources.push(s);
+    return s;
+  }
+
+  /** Five short blips half a second apart, then a low swell: lights out. */
+  private lights(v: Voice): void {
+    const t = v.at;
+    const g = v.env.gain;
+    g.setValueAtTime(0, t);
+    for (let i = 0; i < 5; i++) {
+      const at = t + i * 0.5;
+      g.setValueAtTime(0, at);
+      g.linearRampToValueAtTime(0.35, at + 0.005);
+      g.setValueAtTime(0.35, at + 0.075);
+      g.linearRampToValueAtTime(0, at + 0.08);
+      this._osc(v, "sine", 880, at, at + 0.09);
+    }
+    const swell = t + 2.5;
+    const low = new GainNode(this.context, { gain: 0 });
+    low.connect(v.env);
+    g.setValueAtTime(1, swell);
+    low.gain.setValueAtTime(0, swell);
+    low.gain.linearRampToValueAtTime(0.6, swell + 0.6);
+    low.gain.linearRampToValueAtTime(0, swell + 1.2);
+    this._osc(v, "sine", 55, swell, swell + 1.25, low);
+  }
+
+  /** A whoosh across the stereo field as the lap crosses a sector line, as strong as the crossing is fast. */
+  private sector(v: Voice, strength: number): void {
+    const t = v.at;
+    const pan = new StereoPannerNode(this.context, { pan: -0.6 });
+    pan.connect(v.env);
+    pan.pan.setValueAtTime(-0.6, t);
+    pan.pan.linearRampToValueAtTime(0.6, t + 0.5);
+    const band = new BiquadFilterNode(this.context, { type: "bandpass", frequency: 2500, Q: 1.2 });
+    band.connect(pan);
+    band.frequency.setValueAtTime(2500, t);
+    band.frequency.exponentialRampToValueAtTime(400, t + 0.5);
+    this._noiseSource(v, t, t + 0.6, band);
+    const drop = this._osc(v, "sine", 180, t, t + 0.6, pan);
+    drop.frequency.setValueAtTime(180, t);
+    drop.frequency.exponentialRampToValueAtTime(90, t + 0.5);
+    const g = v.env.gain;
+    g.setValueAtTime(0, t);
+    g.linearRampToValueAtTime(0.6 * strength, t + 0.03);
+    g.exponentialRampToValueAtTime(0.0001, t + 0.55);
+  }
+
+  /** Two bright notes as the scam detector's verdict lands on its screen. */
+  private verdict(v: Voice): void {
+    const t = v.at;
+    const g = v.env.gain;
+    g.setValueAtTime(0, t);
+    g.linearRampToValueAtTime(0.5, t + 0.01);
+    g.exponentialRampToValueAtTime(0.0001, t + 0.6);
+    this._osc(v, "triangle", 660, t, t + 0.62);
+    this._osc(v, "triangle", 990, t, t + 0.62);
+  }
+
+  /** A roller door rattling up, arriving at a garage. */
+  private garage(v: Voice): void {
+    const t = v.at;
+    const am = new GainNode(this.context, { gain: 0.5 });
+    am.connect(v.env);
+    const depth = new GainNode(this.context, { gain: 0.5 });
+    depth.connect(am.gain);
+    this._osc(v, "sine", 22, t, t + 0.72, depth);
+    const band = new BiquadFilterNode(this.context, { type: "bandpass", frequency: 900, Q: 2 });
+    band.connect(am);
+    this._noiseSource(v, t, t + 0.72, band);
+    const g = v.env.gain;
+    g.setValueAtTime(0, t);
+    g.linearRampToValueAtTime(0.35, t + 0.05);
+    g.setValueAtTime(0.35, t + 0.45);
+    g.linearRampToValueAtTime(0, t + 0.7);
+  }
+
+  /** A rising major arpeggio at the finish line, left to ring in the room. */
+  private finish(v: Voice): void {
+    const t = v.at;
+    v.env.gain.setValueAtTime(1, t);
+    [69, 73, 76].forEach((n, i) => {
+      const at = t + i * 0.12;
+      const note = new GainNode(this.context, { gain: 0 });
+      note.connect(v.env);
+      note.gain.setValueAtTime(0, at);
+      note.gain.linearRampToValueAtTime(0.4, at + 0.01);
+      note.gain.exponentialRampToValueAtTime(0.0001, at + 1.2);
+      this._osc(v, "triangle", midiHz(n), at, at + 1.22, note);
+    });
+  }
+}
+
+/** The interface's sounds: a tick for a button or link, a rising chirp as a sheet opens, a falling one as
+    it closes. Very quiet. */
+export class Ui extends AudioProcessor {
+  private readonly _out: GainNode;
+  private readonly _noise: AudioBuffer;
+
+  constructor(ctx: BaseAudioContext) {
+    const out = new GainNode(ctx, { gain: 0.03 });
+    super(ctx, () => ({}));
+    this._out = out;
+    this._noise = noise(ctx);
+  }
+
+  get output(): AudioNode {
+    return this._out;
+  }
+
+  click(): void {
+    const t = this.context.currentTime + 0.005;
+    const hp = new BiquadFilterNode(this.context, { type: "highpass", frequency: 3000 });
+    const s = new AudioBufferSourceNode(this.context, { buffer: this._noise });
+    s.connect(hp).connect(this._out);
+    s.onended = () => hp.disconnect();
+    s.start(t, Math.random() * 0.9, 0.003);
+  }
+
+  open(): void {
+    this._chirp(520, 780);
+  }
+
+  close(): void {
+    this._chirp(780, 520);
+  }
+
+  private _chirp(from: number, to: number): void {
+    const t = this.context.currentTime + 0.005;
+    const env = new GainNode(this.context, { gain: 0 });
+    const o = new OscillatorNode(this.context, { type: "sine", frequency: from });
+    o.connect(env).connect(this._out);
+    o.frequency.setValueAtTime(from, t);
+    o.frequency.exponentialRampToValueAtTime(to, t + 0.08);
+    env.gain.setValueAtTime(0, t);
+    env.gain.linearRampToValueAtTime(1, t + 0.005);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + 0.1);
+    o.onended = () => env.disconnect();
+    o.start(t);
+    o.stop(t + 0.11);
+  }
+}

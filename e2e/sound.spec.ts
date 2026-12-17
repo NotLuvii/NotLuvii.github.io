@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { checkerCopy } from "../src/content";
 import { axe } from "./helpers";
 import { atRest, revealed, running, toMiddle } from "./lap-helpers";
 
@@ -317,3 +318,91 @@ test.describe("the music follows the lap", () => {
     await expect.poll(async () => Math.abs((await sound(page)).cutoff / 800 - 1), { timeout: 3_000 }).toBeLessThan(0.05);
   });
 });
+
+/** Drives the lap from where it is to the finish, `step` of a screen at a time every 120 ms, then waits
+    until it has come to rest there. */
+const driveToFinish = async (page: Page, step: number) => {
+  for (;;) {
+    const done = await page.evaluate((step) => {
+      scrollBy(0, innerHeight * step);
+      return scrollY >= document.documentElement.scrollHeight - innerHeight - 1;
+    }, step);
+    if (done) break;
+    await page.waitForTimeout(120);
+  }
+  await expect.poll(() => page.evaluate(() => window.__lap!.target), { timeout: 5_000 }).toBe(1);
+  await atRest(page);
+};
+/** The moments and interface sounds heard so far, by name, read once the switch's readings catch up. */
+const cues = async (page: Page) => {
+  await page.waitForTimeout(250);
+  return (await sound(page)).cues;
+};
+
+test.describe("the lap's moments", () => {
+  test("a steady lap forward sounds each moment once", async ({ page }) => {
+    test.setTimeout(150_000);
+    await page.goto(LAP);
+    await running(page);
+    await startSound(page);
+    await driveToFinish(page, 1 / 8);
+    const garages = await page.locator("li[data-garage]").count();
+    expect(await cues(page)).toEqual({ lights: 1, sector: 6, verdict: 1, garage: garages, finish: 1 });
+    expect((await sound(page)).peakMax).toBeLessThan(1);
+  });
+
+  test("a link straight to a chapter doesn't replay the lap", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("lap-sound", "on"));
+    await page.goto(`${LAP}#paddock`);
+    await running(page);
+    await atRest(page);
+    const v = page.viewportSize()!;
+    await page.mouse.click(v.width / 2, v.height / 2);
+    await expect.poll(async () => (await sound(page)).state, { timeout: 15_000 }).toBe("running");
+    await page.waitForTimeout(1000);
+    const heard = await cues(page);
+    expect(Object.entries(heard).filter(([, n]) => n > 0)).toEqual([]);
+  });
+
+  test("a map link across the lap is one whoosh and the arrival", async ({ page }) => {
+    await page.goto(LAP);
+    await running(page);
+    await startSound(page);
+    const before = await cues(page);
+    const from = await page.evaluate(() => window.__lap!.target);
+    await page.locator('.map a[data-stop-link="6"]').click();
+    await expect.poll(() => page.evaluate(() => window.__lap!.target), { timeout: 5_000 }).not.toBe(from);
+    await atRest(page);
+    expect(await page.evaluate(() => window.__lap!.chapter)).toBe(6);
+    const after = await cues(page);
+    expect((after.sector ?? 0) - (before.sector ?? 0)).toBe(1);
+    expect((after.finish ?? 0) - (before.finish ?? 0)).toBe(1);
+    expect([after.verdict ?? 0, after.garage ?? 0]).toEqual([0, 0]);
+  });
+
+  test("the one-shot voices are let go", async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.goto(LAP);
+    await running(page);
+    await startSound(page);
+    await driveToFinish(page, 1 / 2);
+    expect(Object.values(await cues(page)).reduce((a, n) => a + n, 0)).toBeGreaterThan(5);
+    await expect.poll(async () => (await sound(page)).voices, { timeout: 4_000 }).toBe(0);
+  });
+
+  test("sheets and buttons click, quietly", async ({ page }) => {
+    await page.goto(`${LAP}&chapter=scam-detection`);
+    await running(page);
+    await page.locator("[data-sound]").click();
+    await expect.poll(async () => (await sound(page)).state, { timeout: 15_000 }).toBe("running");
+    await page.getByRole("button", { name: checkerCopy.title }).click();
+    await expect(page.locator("dialog#try[open]")).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("dialog#try[open]")).toHaveCount(0);
+    const heard = await cues(page);
+    expect(heard["ui-click"] ?? 0).toBeGreaterThanOrEqual(1);
+    expect(heard["ui-open"] ?? 0).toBeGreaterThanOrEqual(1);
+    expect(heard["ui-close"] ?? 0).toBeGreaterThanOrEqual(1);
+  });
+});
+

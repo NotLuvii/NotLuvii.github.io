@@ -1,4 +1,6 @@
-import { WARP } from "../look/warp";
+import { chapterAt } from "../chapters";
+import { isCut, WARP } from "../look/warp";
+import { cuesBetween } from "./cues";
 import { cutoffAt, moodAt, type Mood } from "./mix";
 import type { Sound } from "./sound";
 
@@ -15,11 +17,15 @@ export type Director = {
 /** How far the pulse's level may drift before the music is told again. */
 const PULSE_STEP = 0.02;
 
-export function createDirector(sound: Sound, _projects: number): Director {
+export function createDirector(sound: Sound, projects: number): Director {
   let sent: Mood | null = null;
+  let last = 0;
   return {
-    begin(_t) {
+    begin(t) {
+      last = t;
       sent = null;
+      // Sound turned on at the grid: the start lights.
+      if (chapterAt(t).index === 0) sound.play("lights");
     },
     update({ t, velocity }) {
       const m = moodAt(t);
@@ -28,7 +34,12 @@ export function createDirector(sound: Sound, _projects: number): Director {
         sent = m;
       }
       sound.cutoff(cutoffAt(t, velocity));
-      sound.hat(Math.min(1, Math.abs(velocity) / WARP.fullSpeed));
+      const speed = Math.min(1, Math.abs(velocity) / WARP.fullSpeed);
+      sound.hat(speed);
+      // A sector line crossed is as loud as the crossing was fast; a cut, at full strength.
+      const cut = isCut(last, t);
+      for (const cue of cuesBetween(last, t, projects)) sound.play(cue, cue === "sector" && !cut ? speed : 1);
+      last = t;
     },
   };
 }

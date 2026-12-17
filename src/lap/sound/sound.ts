@@ -4,6 +4,7 @@ import type { Cue } from "./cues";
 import { Master, Room } from "./master";
 import { MOODS, type Mood } from "./mix";
 import { Music } from "./music";
+import { Sfx, Ui } from "./sfx";
 
 export { createDirector, type Director } from "./director";
 
@@ -30,6 +31,9 @@ export type Sound = {
   meter(): { level: number; peak: number };
   /** One-shot sounds still playing. */
   readonly voices: number;
+  /** Every moment and interface sound played this visit, by name (interface sounds as ui-click, ui-open,
+      ui-close). A moment held back by its gap isn't counted. */
+  readonly counts: Readonly<Record<string, number>>;
   /** The pad's chord (MIDI notes). */
   readonly chord: number[];
   /** The music's filter cutoff as it plays now (Hz). */
@@ -43,20 +47,27 @@ export function createSound(ctx: AudioContext, tier: Tier): Sound {
       const master = new Master(c);
       const room = new Room(c, tier === "low" ? 1.2 : 2.4);
       const music = new Music(c, MOODS.grid);
+      const sfx = new Sfx(c);
+      const ui = new Ui(c);
       defineGraph(
         () => [
           [music, master],
           [music.send, room],
+          [sfx, master],
+          [sfx.send, room],
+          [ui, master],
           [room, master],
           [master, c.destination],
         ],
         { compensate: false },
       );
-      return { master, room, music };
+      return { master, room, music, sfx, ui };
     },
     { context: ctx },
   );
-  const { master, music } = engine;
+  const { master, music, sfx, ui } = engine;
+  const counts: Record<string, number> = {};
+  const count = (name: string) => (counts[name] = (counts[name] ?? 0) + 1);
   return {
     start() {
       music.start();
@@ -69,10 +80,18 @@ export function createSound(ctx: AudioContext, tier: Tier): Sound {
     mood: (m) => music.mood(m),
     cutoff: (hz) => music.setCutoff(hz),
     hat: (level) => (music.pulse.params.hat.value = level),
-    play() {},
-    ui() {},
+    play(cue, strength) {
+      if (sfx.play(cue, strength)) count(cue);
+    },
+    ui(kind) {
+      ui[kind]();
+      count(`ui-${kind}`);
+    },
     meter: () => master.meter(),
-    voices: 0,
+    get voices() {
+      return sfx.voices;
+    },
+    counts,
     get chord() {
       return music.pad.notes;
     },

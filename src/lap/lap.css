@@ -23,6 +23,11 @@
 html {
   scroll-padding-top: calc(var(--hud-h) + 1rem);
   scroll-padding-bottom: calc(var(--map-h) + 1rem);
+  /* The scrollbar's room is kept while a sheet holds the page still, so nothing shifts. */
+  scrollbar-gutter: stable;
+}
+html[data-dialog] {
+  overflow: hidden;
 }
 :focus-visible {
   outline: 2px solid var(--focus);
@@ -219,19 +224,11 @@ html {
     top: var(--panel-top, 0px);
   }
 }
-.stop-pit-lane .panel,
-.stop-paddock .panel {
-  max-width: 52rem;
-}
 /* Where the map sits beside the text (not the phone bar), a panel stops short of it: on tablets and
    small laptops the text would otherwise run under the map's outline and labels. */
 @media (min-width: 48rem) and (min-height: 30rem) {
   .panel {
     max-width: min(36rem, calc(100% + var(--gutter) - var(--map-w)));
-  }
-  .stop-pit-lane .panel,
-  .stop-paddock .panel {
-    max-width: min(52rem, calc(100% + var(--gutter) - var(--map-w)));
   }
 }
 .stop-grid .display {
@@ -359,15 +356,97 @@ html {
   display: grid;
   gap: 1.5rem;
 }
-@media (min-width: 60rem) {
-  .projects {
-    grid-template-columns: 1fr 1fr;
-    column-gap: 2rem;
-  }
-}
 .stints {
   display: grid;
   gap: 1.5rem;
+}
+
+/* ── The pit lane: a garage per project, each a button that opens its sheet ── */
+.garages {
+  display: grid;
+  gap: 0.25rem;
+  margin-left: -0.75rem;
+}
+.garage {
+  display: grid;
+  gap: 0.125rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.2s var(--ease), box-shadow 0.3s var(--ease);
+}
+.garage-title {
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 0.2em;
+  transition: text-decoration-color 0.2s var(--ease);
+}
+.garage-meta {
+  font-size: 0.875rem;
+  color: var(--text-3);
+}
+@media (hover: hover) {
+  .garage:hover {
+    background: rgba(239, 236, 228, 0.06);
+  }
+  .garage:hover .garage-title {
+    text-decoration-color: var(--signal);
+  }
+}
+/* The project whose garage the camera is at. */
+li[data-now] .garage {
+  box-shadow: inset 2px 0 var(--signal);
+}
+
+/* ── Sheets: a project's words and links, over the lap ── */
+.sheet {
+  width: min(36rem, calc(100% - 2rem));
+  max-height: calc(100svh - 2rem);
+  margin: auto;
+  padding: 2rem;
+  border: 1px solid rgba(239, 236, 228, 0.14);
+  border-radius: 0.75rem;
+  background: #0c0c0b;
+  color: var(--text);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.sheet[open] {
+  display: grid;
+  gap: 1rem;
+  animation: sheet-in 0.45s var(--ease) both;
+}
+.sheet::backdrop {
+  background: rgba(5, 5, 5, 0.72);
+}
+.sheet h2:focus {
+  outline: none;
+}
+.sheet .meta {
+  color: var(--text-3);
+  font-size: 0.875rem;
+}
+.sheet .actions {
+  margin-top: 0.5rem;
+}
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet[open] {
+    animation: none;
+  }
 }
 .when {
   color: var(--text-3);

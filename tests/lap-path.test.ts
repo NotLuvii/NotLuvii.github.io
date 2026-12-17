@@ -4,7 +4,9 @@ import { chapterAt, globalT, type StopId } from "../src/lap/chapters";
 import { circuit, TRACK_WIDTH } from "../src/lap/circuit";
 import type { Vec3 } from "../src/lap/keyframes";
 import { LANDMARKS } from "../src/lap/landmarks";
+import { garageSlot, HOLD } from "../src/lap/garages";
 import { KEYFRAMES, kf, PATH } from "../src/lap/path";
+import { more } from "../src/content";
 
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -18,6 +20,21 @@ const index = (id: StopId) => stops.indexOf(id);
 /** Horizontal distance from p to the track's centreline. */
 const centreline = Array.from({ length: 2000 }, (_, i) => circuit.at(i / 2000, 0, 0));
 const offTrack = (p: Vec3) => Math.min(...centreline.map((c) => Math.hypot(p[0] - c[0], p[2] - c[2])));
+
+describe("the pit lane", () => {
+  it("the camera stops square on each garage at its slot", () => {
+    const n = more.length;
+    const near = (t: number) => KEYFRAMES.filter((k) => Math.abs(k.at - t) < 1e-9);
+    for (let i = 0; i < n; i++) {
+      const [arrive] = near(globalT(index("pit-lane"), garageSlot(i, n)));
+      const [leave] = near(globalT(index("pit-lane"), garageSlot(i, n) + HOLD));
+      expect(arrive, `garage ${i} arrives`).toBeDefined();
+      expect(leave, `garage ${i} leaves`).toBeDefined();
+      // Square on: both keyframes look across at the same garage.
+      expect(Math.hypot(arrive.look[0] - leave.look[0], arrive.look[2] - leave.look[2])).toBeLessThan(7);
+    }
+  });
+});
 
 describe("kf", () => {
   it("places a keyframe at its stop's progress, on the racing line unless told otherwise", () => {

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { about, chapters, education, greeting, lap, more, roles, site, thread } from "../src/content";
+import { about, chapters, education, greeting, labels, lap, more, roles, site, thread } from "../src/content";
 import { SPANS } from "../src/lap/chapters";
 import { renderLapBody, renderLapHead } from "../src/lap/render";
 import { esc, setTotals } from "../src/render";
@@ -54,6 +54,43 @@ describe("the lap page as written at build time", () => {
     expect(totals).toContain("<dt>Cars</dt><dd>32</dd>");
     expect(totals).toContain("<dt>Buses</dt><dd>3</dd>");
     expect(totals).toContain("<dt>Trucks</dt><dd>1</dd>");
+  });
+
+  it("the paddock holds Experience, then About, each in a panel of its own; the pit lane, the projects alone", () => {
+    const section = (id: string) => body.match(new RegExp(`<section class="stop[^"]*" id="${id}"[\\s\\S]*?</section>`))![0];
+    const panels = (id: string) => section(id).split('<div class="panel">').slice(1);
+    const [work, person] = panels("paddock");
+    expect(panels("paddock")).toHaveLength(2);
+    expect(work).toContain('id="experience"');
+    for (const r of roles) expect(work).toContain(esc(r.title));
+    expect(work).toContain(esc(education.degree));
+    expect(person).toContain('id="about"');
+    expect(person).toContain(esc(labels.howIWork));
+    for (const g of about.skills) expect(person).toContain(esc(g.group));
+    expect(panels("pit-lane")).toHaveLength(1);
+    for (const r of roles) expect(section("pit-lane")).not.toContain(esc(r.title));
+  });
+
+  it("one button per project, each opening a sheet with its words", () => {
+    const buttons = [...body.matchAll(/<li data-garage="(\d+)">\s*<button type="button" class="garage" data-opens="([^"]+)" aria-haspopup="dialog">([\s\S]*?)<\/button>/g)];
+    expect(buttons.map((b) => Number(b[1]))).toEqual(more.map((_, i) => i));
+    const ids = buttons.map((b) => b[2]);
+    expect(new Set(ids).size).toBe(more.length);
+    const sheets = new Map([...body.matchAll(/<dialog class="sheet" id="([^"]+)" aria-labelledby="([^"]+)">([\s\S]*?)<\/dialog>/g)].map((m) => [m[1], m]));
+    let outside = body;
+    more.forEach((p, i) => {
+      expect(buttons[i][3]).toContain(esc(p.title));
+      const sheet = sheets.get(ids[i]);
+      expect(sheet, p.title).toBeDefined();
+      const html = sheet![3];
+      expect(html).toContain(`id="${sheet![2]}"`);
+      expect(html).toMatch(new RegExp(`<h2 id="${sheet![2]}"[^>]*tabindex="-1"[^>]*>${esc(p.title).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}</h2>`));
+      for (const w of [p.summary, p.kind, p.year, p.note].filter((w): w is string => !!w)) expect(html, `${p.title}: ${w}`).toContain(esc(w));
+      for (const l of p.links ?? []) expect(html).toContain(`href="${esc(l.href)}"`);
+      expect(html).toContain(`data-close>${esc(lap.close)}</button>`);
+      outside = outside.replace(sheet![0], "");
+    });
+    for (const p of more) expect(outside, p.title).not.toContain(esc(p.summary));
   });
 
   it("labels each tool's known limitation as its track limits", () => {

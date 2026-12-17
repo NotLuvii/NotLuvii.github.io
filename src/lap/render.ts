@@ -9,18 +9,22 @@ import { SPANS, type StopId } from "./chapters";
 const stopLabel = (id: StopId) => lap.stops.find((s) => s.id === id)!.label;
 const stopIndex = (id: StopId) => lap.stops.findIndex((s) => s.id === id);
 
-/** A stop's section: a panel that holds still while the camera moves, then anything that follows it. */
-function stop(id: StopId, panel: string, after = "", labelledBy = `${id}-title`) {
+/** A stop's section: its panels, each holding still through an equal share of the stop while the camera
+    moves (each in a .stick of its own), then anything that follows them. */
+function stop(id: StopId, panels: string[], after = "", labelledBy = `${id}-title`) {
   return `
-  <section class="stop stop-${id}" id="${id}" data-stop="${stopIndex(id)}" style="--span:${SPANS[id]}" aria-labelledby="${labelledBy}">
+  <section class="stop stop-${id}" id="${id}" data-stop="${stopIndex(id)}" style="--span:${SPANS[id]}" aria-labelledby="${labelledBy}">${panels
+    .map(
+      (panel) => `
     <div class="stick"><div class="panel">${panel}
-    </div></div>${after}
+    </div></div>`
+    )
+    .join("")}${after}
   </section>`;
 }
 
 function grid() {
-  return stop(
-    "grid",
+  return stop("grid", [
     `
       <p class="eyebrow">${esc(site.name)} · ${esc(site.role)} · ${esc(site.city)}, ${esc(site.regionShort)}</p>
       <h1 id="grid-title" class="display" aria-label="${esc(greeting.label)}">${esc(greeting.lead)} ${esc(greeting.phrases[0])}</h1>
@@ -28,8 +32,8 @@ function grid() {
       <p class="actions">
         <a class="pill primary" href="#scam-detection">${esc(labels.seeWork)}</a>
         <a class="pill" href="${esc(site.resume)}" download>${esc(labels.resume)} <span class="pill-note">${esc(labels.pdf)}</span></a>
-      </p>`
-  );
+      </p>`,
+  ]);
 }
 
 function sector(c: Chapter, threadLine?: string) {
@@ -38,7 +42,8 @@ function sector(c: Chapter, threadLine?: string) {
     <p class="thread-line">${esc(threadLine)}</p>` : ""}`;
   return stop(
     id,
-    `
+    [
+      `
       <p class="eyebrow"><span class="sector">${esc(stopLabel(id))}</span> · ${esc(c.name)} · ${esc(c.year)}</p>
       <h2 id="${id}-title" class="title">${esc(c.headline)}</h2>
       <p class="lede">${esc(c.lede)}</p>
@@ -48,22 +53,54 @@ function sector(c: Chapter, threadLine?: string) {
       <p class="limit"><span class="limit-label">${esc(lap.limits)}</span> ${esc(c.limitation)}</p>
       <p class="recorded">${esc(c.recorded)}${c.credit ? ` ${esc(c.credit)}` : ""}</p>
       <p class="links">${c.links.map((l) => link(l.label, l.href)).join("")}</p>`,
+    ],
     after
   );
 }
 
+/** A project's sheet id, from its title: "F1 Driver Performance Indicator" → project-f1-driver-performance-indicator. */
+const sheetId = (title: string) => `project-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}`;
+
+/** The pit lane: a garage per project, in content order, each a button that opens the project's sheet. */
 function pitLane() {
-  const projects = more
+  const garages = more
     .map(
-      (p) => `
-        <li>
-          <h3>${esc(p.title)}</h3>
-          <p class="meta">${esc([p.kind, p.year].filter(Boolean).join(", "))}${p.note ? ` · ${esc(p.note)}` : ""}</p>
-          <p>${esc(p.summary)}</p>${p.links ? `
-          <p class="links">${p.links.map((l) => link(l.label, l.href)).join("")}</p>` : ""}
+      (p, i) => `
+        <li data-garage="${i}">
+          <button type="button" class="garage" data-opens="${sheetId(p.title)}" aria-haspopup="dialog"><span class="garage-title">${esc(p.title)}</span><span class="garage-meta">${esc([p.kind, p.year].filter(Boolean).join(", "))}</span></button>
         </li>`
     )
     .join("");
+  const sheets = more
+    .map((p) => {
+      const id = sheetId(p.title);
+      return `
+    <dialog class="sheet" id="${id}" aria-labelledby="${id}-title">
+      <h2 id="${id}-title" class="title" tabindex="-1">${esc(p.title)}</h2>
+      <p class="meta">${esc([p.kind, p.year].filter(Boolean).join(", "))}${p.note ? ` · ${esc(p.note)}` : ""}</p>
+      <p>${esc(p.summary)}</p>${p.links ? `
+      <p class="links">${p.links.map((l) => link(l.label, l.href)).join("")}</p>` : ""}
+      <p class="actions"><button type="button" class="pill sheet-close" data-close>${esc(lap.close)}</button></p>
+    </dialog>`;
+    })
+    .join("");
+  return stop(
+    "pit-lane",
+    [
+      `
+      <p class="eyebrow"><span class="sector">${esc(stopLabel("pit-lane"))}</span></p>
+      <div id="more" class="block">
+        <h2 id="pit-lane-title" class="title">${esc(labels.alsoBuilt)}</h2>
+        <ol class="garages">${garages}
+        </ol>
+      </div>`,
+    ],
+    sheets
+  );
+}
+
+/** The paddock: where Luvneet has worked and studied, then who they are and how they work. */
+function paddock() {
   const stints = roles
     .map(
       (r) => `
@@ -76,16 +113,12 @@ function pitLane() {
     )
     .join("");
   return stop(
-    "pit-lane",
-    `
-      <p class="eyebrow"><span class="sector">${esc(stopLabel("pit-lane"))}</span></p>
-      <div id="more" class="block">
-        <h2 id="pit-lane-title" class="title">${esc(labels.alsoBuilt)}</h2>
-        <ul class="projects">${projects}
-        </ul>
-      </div>
+    "paddock",
+    [
+      `
+      <p class="eyebrow"><span class="sector">${esc(stopLabel("paddock"))}</span></p>
       <div id="experience" class="block">
-        <h2 class="title">${esc(labels.experience)}</h2>
+        <h2 id="experience-title" class="title">${esc(labels.experience)}</h2>
         <ol class="stints">${stints}
           <li>
             <p class="when">${esc(education.date)}</p>
@@ -94,15 +127,8 @@ function pitLane() {
             <p class="coursework">${esc(labels.coursework)} ${esc(education.coursework)}</p>
           </li>
         </ol>
-      </div>`
-  );
-}
-
-function paddock() {
-  return stop(
-    "paddock",
-    `
-      <p class="eyebrow"><span class="sector">${esc(stopLabel("paddock"))}</span></p>
+      </div>`,
+      `
       <div id="about" class="block">
         <h2 id="paddock-title" class="title">${esc(labels.about)}</h2>
         <p class="lede">${esc(about.interests)}</p>
@@ -111,21 +137,23 @@ function paddock() {
         <h3>${esc(labels.skills)}</h3>
         <dl class="skills">${about.skills.map((g) => `<div><dt>${esc(g.group)}</dt><dd>${g.items.map(esc).join(", ")}</dd></div>`).join("")}</dl>
         <p class="also-used">${esc(labels.alsoUsed)} ${about.alsoUsed.map(esc).join(", ")}.</p>
-      </div>`
+      </div>`,
+    ],
+    "",
+    "experience-title paddock-title"
   );
 }
 
 function finish() {
-  return stop(
-    "contact",
+  return stop("contact", [
     `
       <p class="eyebrow"><span class="sector">${esc(stopLabel("contact"))}</span></p>
       <h2 id="contact-title" class="visually-hidden">${esc(labels.contact)}</h2>
       <p class="title contact-line">${esc(site.availability)}</p>
       <p class="contact-email"><a href="mailto:${esc(site.email)}">${esc(site.email)}</a></p>
       <p class="links">${link(labels.linkedin, site.linkedin)}${link(labels.github, site.github)}<a class="text-link" href="${esc(site.resume)}" download>${esc(labels.resumePdf)}</a></p>
-      <p class="actions"><a class="pill" href="#grid">${esc(lap.again)}</a></p>`
-  );
+      <p class="actions"><a class="pill" href="#grid">${esc(lap.again)}</a></p>`,
+  ]);
 }
 
 export function renderLapBody() {

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { lap, site } from "../src/content";
+import { lap, more, site } from "../src/content";
+import { garageSlot, HOLD } from "../src/lap/garages";
 import { axe } from "./helpers";
 import { canvasSpread, canvasStats, lapState, running, settled } from "./lap-helpers";
 
@@ -576,6 +577,96 @@ test.describe("the running lap", () => {
   });
 });
 
+test.describe("the pit lane's sheets", () => {
+  const n = more.length;
+  /** Opens the pit lane at its middle and the first project's sheet from its button. */
+  async function openFirst(page: Page) {
+    await page.goto(`${LAP}&chapter=pit-lane`);
+    await running(page);
+    const button = page.locator("button.garage").first();
+    await button.click();
+    const sheet = page.locator("dialog.sheet[open]");
+    await expect(sheet).toHaveCount(1);
+    return { button, sheet };
+  }
+  const inSheet = (page: Page) => page.evaluate(() => !!document.activeElement?.closest("dialog.sheet[open]"));
+
+  test("a project's button opens its sheet, and Escape brings focus back", async ({ page }) => {
+    const { button, sheet } = await openFirst(page);
+    await expect(sheet).toHaveAttribute("id", (await button.getAttribute("data-opens"))!);
+    await expect(sheet.locator("h2")).toBeFocused();
+    await expect(sheet.locator("h2")).toHaveText(more[0].title);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("dialog.sheet[open]")).toHaveCount(0);
+    await expect(button).toBeFocused();
+  });
+
+  test("Tab stays inside an open sheet", async ({ page }) => {
+    await openFirst(page);
+    for (let i = 0; i < 20; i++) {
+      await page.keyboard.press(i % 7 === 6 ? "Shift+Tab" : "Tab");
+      expect(await inSheet(page), `after ${i + 1} presses`).toBe(true);
+    }
+  });
+
+  test("the close button and the backdrop close a sheet", async ({ page }) => {
+    const { button, sheet } = await openFirst(page);
+    await sheet.locator("[data-close]").click();
+    await expect(page.locator("dialog.sheet[open]")).toHaveCount(0);
+    await expect(button).toBeFocused();
+    await button.click();
+    await expect(page.locator("dialog.sheet[open]")).toHaveCount(1);
+    // A click on the backdrop: beside the sheet, inside the window.
+    const box = (await page.locator("dialog.sheet[open]").boundingBox())!;
+    const vw = page.viewportSize()!;
+    await page.mouse.click(box.x > 20 ? box.x / 2 : vw.width / 2, box.y > 20 ? box.y / 2 : vw.height - 6);
+    await expect(page.locator("dialog.sheet[open]")).toHaveCount(0);
+    await expect(button).toBeFocused();
+  });
+
+  test("with a sheet open, the page and the camera hold", async ({ page }) => {
+    const { sheet } = await openFirst(page);
+    const before = await page.evaluate(() => ({ y: scrollY, target: window.__lap!.target }));
+    await page.mouse.move(10, 300);
+    await page.mouse.wheel(0, 2000);
+    await page.keyboard.press("Space");
+    await page.keyboard.press("PageDown");
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => ({ y: scrollY, target: window.__lap!.target }))).toEqual(before);
+    // A new window size re-lays the page: the reader keeps their place in the lap, as always.
+    await page.setViewportSize({ width: 1200, height: 800 });
+    await page.waitForTimeout(300);
+    await expect(sheet).toHaveAttribute("open", "");
+    const resized = await page.evaluate(() => ({ y: scrollY, target: window.__lap!.target }));
+    expect(resized.target).toBeCloseTo(before.target, 3);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(100);
+    expect(await page.evaluate(() => scrollY)).toBe(resized.y);
+  });
+
+  test("the garage the camera is at is marked in the list", async ({ page }) => {
+    await page.goto(LAP);
+    await running(page);
+    const local = garageSlot(3, n) + HOLD / 2;
+    await page.evaluate((local) => {
+      const tops = [...document.querySelectorAll<HTMLElement>("#track > section.stop")].map((s) => ({ id: s.id, top: s.getBoundingClientRect().top + scrollY }));
+      const i = tops.findIndex((s) => s.id === "pit-lane");
+      scrollTo({ top: tops[i].top + local * (tops[i + 1].top - tops[i].top), behavior: "instant" });
+    }, local);
+    await expect(page.locator('li[data-garage="3"][data-now]')).toHaveCount(1);
+    await expect(page.locator("li[data-now]")).toHaveCount(1);
+    expect(await page.evaluate(() => window.__lap!.garage)).toBe(3);
+    await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+    await expect(page.locator("li[data-now]")).toHaveCount(0);
+    expect(await page.evaluate(() => window.__lap!.garage)).toBe(-1);
+  });
+
+  test("axe passes with a sheet open", async ({ page }) => {
+    await openFirst(page);
+    expect(await axe(page)).toEqual([]);
+  });
+});
+
 test.describe("the HUD", () => {
   const marker = (page: Page) =>
     page.locator("[data-map] .map-marker").evaluate((c) => [Number(c.getAttribute("cx")), Number(c.getAttribute("cy"))]);
@@ -607,7 +698,7 @@ test.describe("the HUD", () => {
     await expect(page.locator('[data-stop-link="2"] .map-n')).toBeVisible();
   });
 
-  test("on a large screen, every chapter's text stays on screen all through its chapter", async ({ page }) => {
+  test("on a large screen, each panel's text stays on screen all through its share of the chapter", async ({ page }) => {
     test.skip(isPhone(page), "phones scroll the text with the page");
     await page.goto(LAP);
     await running(page);
@@ -615,16 +706,31 @@ test.describe("the HUD", () => {
     test.slow();
     await settled(page);
     for (const { id } of lap.stops) {
-      for (const f of [0.1, 0.5, 0.9]) {
-        const visible = await page.locator(`#${id}`).evaluate((s: HTMLElement, f) => {
-          const top = s.getBoundingClientRect().top + scrollY;
-          scrollTo({ top: top + f * (s.offsetHeight - innerHeight), behavior: "instant" });
-          const r = s.querySelector(".panel")!.getBoundingClientRect();
-          return Math.min(r.bottom, innerHeight) - Math.max(r.top, 0);
-        }, f);
-        expect(visible, `${id} at ${f}`).toBeGreaterThan(200);
+      const n = await page.locator(`#${id} .panel`).count();
+      for (let i = 0; i < n; i++) {
+        for (const f of [0.1, 0.5, 0.9]) {
+          const visible = await page.locator(`#${id}`).evaluate(
+            (s: HTMLElement, [i, n, f]) => {
+              const top = s.getBoundingClientRect().top + scrollY;
+              scrollTo({ top: top + ((i + f) / n) * (s.offsetHeight - innerHeight), behavior: "instant" });
+              const r = s.querySelectorAll(".panel")[i].getBoundingClientRect();
+              return Math.min(r.bottom, innerHeight) - Math.max(r.top, 0);
+            },
+            [i, n, f],
+          );
+          expect(visible, `${id} panel ${i + 1} of ${n} at ${f}`).toBeGreaterThan(200);
+        }
       }
     }
+  });
+
+  test("no panel is wider than 36rem", async ({ page }) => {
+    test.skip(isPhone(page), "phones run the text the width of the screen");
+    await page.goto(LAP);
+    await running(page);
+    const widths = await page.locator(".panel").evaluateAll((els) => els.map((e) => [e.closest(".stop")!.id, Math.round(e.getBoundingClientRect().width)] as const));
+    expect(widths.length).toBeGreaterThanOrEqual(lap.stops.length);
+    for (const [id, w] of widths) expect(w, id).toBeLessThanOrEqual(576);
   });
 
   test("on a large screen, text pinned under the HUD never shows through it", async ({ page }) => {

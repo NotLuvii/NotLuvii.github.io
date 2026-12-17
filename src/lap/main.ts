@@ -1,6 +1,8 @@
 import { mountCheckerWhenReady } from "../mount-checker";
 import { breath, frameCost, frameGate, restReady } from "./ambient";
-import { chapterFromScroll, scrollFromT, tFromBounds, type Bounds } from "./chapters";
+import { chapterAt, chapterFromScroll, scrollFromT, tFromBounds, type Bounds } from "./chapters";
+import { bindDialogs } from "./dialog";
+import { garageAt } from "./garages";
 import { hashId, parseFlags, type Flags } from "./flags";
 import { fxFor, type FxName } from "./look/fx";
 import { applyGrade, gradeFor } from "./look/grade";
@@ -52,6 +54,8 @@ type LapDebug = {
   /** The look: the passes running, the grade's chapters and how far it has blended from one to the
       next, and the warp's strength. */
   look(): { passes: FxName[]; from: string; to: string; blend: number; warp: number };
+  /** The pit-lane garage the camera is at (its project's index), −1 elsewhere. */
+  garage: number;
   jump(key: string | number): void;
   redraw(): void;
 };
@@ -64,6 +68,7 @@ declare global {
 
 performance.mark("lap:start");
 mountCheckerWhenReady();
+bindDialogs();
 fitPanels();
 keepFocusInView();
 boot();
@@ -198,6 +203,7 @@ function boot() {
     },
     look: () => ({ passes: [...stage.post.passes], from: graded.from, to: graded.to, blend: graded.blend, warp: warpStrength }),
     boxes: () => Object.fromEntries(world.group.children.filter((o) => o.name.startsWith("landmark:")).map((o) => [o.name, o.visible])),
+    garage: -1,
     jump,
     redraw: () => (stage.stale = true),
   };
@@ -299,6 +305,17 @@ function boot() {
   // The speed warp at each chapter line; the lap keeps drawing while it fades, then once more at 0.
   const warp = createWarp();
   let warpStrength = 0;
+  // The pit lane's list marks the project whose garage the camera is at.
+  const garageItems = [...document.querySelectorAll<HTMLElement>("li[data-garage]")];
+  const pitLane = stops.findIndex((s) => s.id === "pit-lane");
+  const markGarage = (t: number) => {
+    const { index, local } = chapterAt(t);
+    const g = index === pitLane ? garageAt(local, garageItems.length) : -1;
+    if (g === debug.garage) return;
+    garageItems[debug.garage]?.removeAttribute("data-now");
+    garageItems[g]?.setAttribute("data-now", "");
+    debug.garage = g;
+  };
   // The chapter's colour grade, blended at the chapter lines: the fog, the sky and the composite follow it.
   let graded = gradeFor(0, flags.grade);
   function frame(now: number) {
@@ -318,6 +335,7 @@ function boot() {
     debug.target = progress.target;
     debug.velocity = progress.velocity;
     debug.chapter = chapterFromScroll(scrollY, bounds);
+    markGarage(progress.value);
     const moved = progress.value !== drawnT || Math.abs(sway.x - drawnX) > MOVED || Math.abs(sway.y - drawnY) > MOVED;
     const warped = warpStrength > 0;
     warpStrength = fx.includes("warp") ? warp.step(progress.value, progress.velocity, dt, jumped || first) : 0;

@@ -587,6 +587,22 @@ test.describe("the look", () => {
     });
   }
 
+  test("the scrim's dark part covers at most 45% of a wide screen", async ({ page }, info) => {
+    test.skip(info.project.name !== "desktop", "a wide screen is the desktop project's");
+    await open(page, "&q=low");
+    // The dark part: the ::before box, less the fade into the scene past the text's edge.
+    const dark = await page.locator(".panel").evaluateAll((els) => {
+      const probe = document.createElement("div");
+      probe.style.width = "var(--scrim-fade)";
+      document.body.append(probe);
+      const fade = probe.getBoundingClientRect().width;
+      probe.remove();
+      return els.map((e) => [e.closest(".stop")!.id, Math.round(parseFloat(getComputedStyle(e, "::before").width) - fade)] as const);
+    });
+    expect(dark.length).toBeGreaterThanOrEqual(lap.stops.length);
+    for (const [id, w] of dark) expect(w, id).toBeLessThanOrEqual(0.45 * 1440);
+  });
+
   test("a new pixel ratio (browser zoom, another screen) redraws at full sharpness", async ({ page, context }, info) => {
     test.skip(info.project.name !== "desktop", "the screen's pixel ratio is emulated on the desktop project");
     await open(page, "&q=med");

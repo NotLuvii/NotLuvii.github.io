@@ -1,3 +1,4 @@
+import { garageSlot, HOLD } from "./garages";
 import { lap } from "../content";
 import { globalT, type StopId } from "./chapters";
 import { circuit, CORNERS, PIT_LANE } from "./circuit";
@@ -104,9 +105,9 @@ export const KEYFRAMES: Keyframe[] = [
   kf("pit-lane", 0.11, { u: PIT_LANE.from - m(20), side: -12, height: 3, lookU: PIT_LANE.from + m(40), lookSide: PIT_LANE.side, lookHeight: 3, fov: 50 }),
   kf("pit-lane", 0.19, { u: garages[0].u - m(40), side: pitSide, height: 4.5, lookU: garages[0].u - m(22), lookSide: garages[0].side, lookHeight: 3, fov: 50 }),
   ...garages.flatMap((g, i) => {
-    const slot = 0.3 + (i * 0.62) / garages.length;
+    const slot = garageSlot(i, garages.length);
     const face = (du: number) => ({ u: g.u + m(du), side: pitSide, height: 4.5, lookU: g.u + m(du), lookSide: g.side, lookHeight: 3, fov: 50 });
-    return [kf("pit-lane", slot, face(-3)), kf("pit-lane", slot + 0.045, face(3))];
+    return [kf("pit-lane", slot, face(-3)), kf("pit-lane", slot + HOLD, face(3))];
   }),
   kf("pit-lane", 0.95, { u: garages[garages.length - 1].u + m(22), side: pitSide - 4, height: 5, ...at(paddock), fov: 48 }),
 

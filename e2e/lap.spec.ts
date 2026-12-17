@@ -367,6 +367,27 @@ test.describe("the running lap", () => {
     expect(named("traffic")).toEqual([]);
   });
 
+  test("the timing tower lights its rows as Sector 2 passes", async ({ page, request }) => {
+    test.slow();
+    const { result } = (await (await request.get("/sequences/resume/manifest.json")).json()) as { result: { matched: string[]; missing: string[] } };
+    await page.goto(`${LAP}#resume-analyzer`);
+    await running(page);
+    await settled(page);
+    await screensIn(page);
+    await expect.poll(() => page.evaluate(() => window.__lap!.tower() !== null), { timeout: 20_000 }).toBe(true);
+    const { rows } = (await page.evaluate(() => window.__lap!.tower()))!;
+    expect(rows).toEqual([...result.matched.map((skill) => ({ skill, shared: true })), ...result.missing.map((skill) => ({ skill, shared: false }))]);
+    const lit = () => page.evaluate(() => window.__lap!.tower()!.lit);
+    const w = READING["resume-analyzer"];
+    // Before the window: dark. At its end: every row. Back to its start: dark again.
+    await toLocal(page, "resume-analyzer", w[0] - 0.08);
+    await expect.poll(lit, { timeout: 40_000 }).toBe(0);
+    await toLocal(page, "resume-analyzer", w[1] + 0.02);
+    await expect.poll(lit, { timeout: 40_000 }).toBe(10);
+    await toLocal(page, "resume-analyzer", w[0] - 0.08);
+    await expect.poll(lit, { timeout: 40_000 }).toBe(0);
+  });
+
   test("a frame that can't load leaves the screen on the nearest it has", async ({ page }) => {
     test.slow();
     const errors: string[] = [];

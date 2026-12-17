@@ -4,6 +4,7 @@ import { countsAt, frameUrl, loadOrder, nearest, viewAt, type Form, type Manifes
 import { chapterAt } from "../chapters";
 import { canvasSize, coverRect, frameAt, READING, type ToolStop } from "../screens";
 import type { Tier } from "../tier";
+import { paintTower, rowsLit, towerRows, type Row, type Tower } from "./tower";
 
 /* The recordings on the lap's screens, in a chunk of their own after the surfaces: the scam detector on
    Sector 1's screen, the resume analyzer on the screen beside Sector 2's timing tower, the vehicle counter
@@ -60,6 +61,9 @@ function faceOf(world: Group, stop: ToolStop): Mesh | undefined {
 
 export function createScreens(world: Group, tier: Tier, base: string) {
   const stops = lap.stops.map((s) => s.id as string);
+  // The timing tower beside Sector 2's screen, painted once the resume's recording says what it found.
+  const towerStop = stops.indexOf("resume-analyzer");
+  let tower: { rows: Row[]; paint: Tower; lit: number } | undefined;
   const family = getComputedStyle(document.body).fontFamily;
   const screens: Screen[] = [];
   for (const t of TOOLS) {
@@ -96,6 +100,14 @@ export function createScreens(world: Group, tier: Tier, base: string) {
       })
       .then((m) => {
         s.form = m.desktop;
+        const found = m.result;
+        if (s.stop === "resume-analyzer" && found?.matched && found.missing) {
+          const prop = world.getObjectByName("tower-row-0")?.parent;
+          if (prop) {
+            const rows = towerRows({ matched: found.matched, missing: found.missing });
+            tower = { rows, paint: paintTower(prop, rows, tier), lit: -1 };
+          }
+        }
       })
       .catch((e: unknown) => console.warn(`The ${s.name} recording didn't load, so its screen stays dark.`, e));
     return s.manifest;
@@ -198,7 +210,16 @@ export function createScreens(world: Group, tier: Tier, base: string) {
         draw(s, f);
         changed = true;
       }
+      if (tower) {
+        const n = tower.rows.length;
+        tower.lit = index < towerStop ? 0 : index > towerStop ? n : rowsLit(local, READING["resume-analyzer"], n);
+        if (tower.paint.light(tower.lit)) changed = true;
+      }
       return changed;
+    },
+    /** The tower's rows and how many are lit (null until the resume's recording says what it found). */
+    tower(): { rows: Row[]; lit: number } | null {
+      return tower ? { rows: tower.rows, lit: tower.lit } : null;
     },
     /** Redraws every screen's picture at the next update (after the GPU context comes back). */
     refresh() {
@@ -220,6 +241,7 @@ export function createScreens(world: Group, tier: Tier, base: string) {
         release(s);
         s.texture.dispose();
       }
+      tower?.paint.dispose();
     },
   };
 }

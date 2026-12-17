@@ -33,8 +33,9 @@ export function viewAt(form: Form, frame: number, settle = 8): View | null {
 export type Manifest = {
   desktop: Form;
   phone?: Form;
-  /** What the app showed in the recording: the scam tool's quoted phrases, the skills the resume matched. */
-  result?: { marks?: string[]; matched?: string[] };
+  /** What the app showed in the recording: the scam tool's quoted phrases, the skills the resume matched
+      and those it's missing. */
+  result?: { marks?: string[]; matched?: string[]; missing?: string[] };
 };
 
 /** The counter's running totals at a frame: the first frame's before the footage starts, the last frame's after it ends. */

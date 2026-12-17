@@ -60,6 +60,8 @@ type LapDebug = {
   /** The recordings on the screens (null until their chunk loads, after the surfaces): each one's frame
       drawn, frames in, frames in all, draws so far, and for the bridge the totals it shows. */
   screens(): Record<ToolStop, ScreenState> | null;
+  /** The timing tower's rows, top down, and how many are lit (null until they're painted). */
+  tower(): { rows: { skill: string; shared: boolean }[]; lit: number } | null;
   jump(key: string | number): void;
   redraw(): void;
 };
@@ -210,6 +212,7 @@ function boot() {
     boxes: () => Object.fromEntries(world.group.children.filter((o) => o.name.startsWith("landmark:")).map((o) => [o.name, o.visible])),
     garage: -1,
     screens: () => screens?.state() ?? null,
+    tower: () => screens?.tower() ?? null,
     jump,
     redraw: () => (stage.stale = true),
   };

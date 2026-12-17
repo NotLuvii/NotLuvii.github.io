@@ -7,8 +7,9 @@ import type { Tier } from "./tier";
 
 export type ToolStop = "scam-detection" | "resume-analyzer" | "vehicle-counter";
 
-/** Where each tool's landmark fills the reading shot, in its chapter's local progress. */
-export const READING: Record<ToolStop, [number, number]> = { "scam-detection": [0.38, 0.78], "resume-analyzer": [0.36, 0.8], "vehicle-counter": [0.38, 0.8] };
+/** Where each tool's landmark fills the reading shot, in its chapter's local progress: from the shot's
+    first keyframe until just before the camera turns away, so the last frame holds a moment in view. */
+export const READING: Record<ToolStop, [number, number]> = { "scam-detection": [0.38, 0.66], "resume-analyzer": [0.36, 0.62], "vehicle-counter": [0.38, 0.64] };
 
 /** The recording's frame at local progress `local`: the first before the window, the last after it. */
 export function frameAt(local: number, window: [number, number], frames: number): number {

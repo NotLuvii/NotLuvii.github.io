@@ -14,7 +14,8 @@
     "check": "tsc --noEmit && vitest run",
     "budget": "node tools/budget.mjs",
     "art": "node tools/art.mjs",
-    "photos": "node tools/photos.mjs"
+    "photos": "node tools/photos.mjs",
+    "textures": "node tools/textures.mjs"
   },
   "devDependencies": {
     "@gltf-transform/core": "^4.5.1",

@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { findBlender } from "../tools/art.mjs";
+import { HDRI, TEXTURES } from "../tools/textures.mjs";
 
 /** The README's Credits section: from its heading to the next second-level heading. */
 function credits(): string {
@@ -31,6 +32,7 @@ describe("asset credits", () => {
     "public/sequences/traffic",
     "public/models",
     "public/photos",
+    "public/textures",
   ];
 
   it("names every asset folder in the README's Credits", () => {
@@ -56,9 +58,16 @@ describe("asset credits", () => {
     expect(text).toMatch(/meshoptimizer's decoder[^.]*\(MIT\)[^.]*props/);
   });
 
-  it("credits every model and photo file by its folder", () => {
+  it("credits the photo-scanned textures and the night sky to Poly Haven, CC0, by name", () => {
     const text = credits();
-    for (const dir of ["public/models", "public/photos"])
+    expect(text).toContain("Poly Haven");
+    expect(text).toContain("CC0");
+    for (const { id } of [...TEXTURES, HDRI]) expect(text, id).toContain(id);
+  });
+
+  it("credits every model, photo and texture file by its folder", () => {
+    const text = credits();
+    for (const dir of ["public/models", "public/photos", "public/textures"])
       for (const f of filesIn(dir)) expect(text, f).toContain(`\`${dir}/\``);
   });
 });
@@ -74,6 +83,17 @@ describe("asset sizes", () => {
     const photos = sizes(filesIn("public/photos").filter((f) => /\.(ktx2|webp)$/.test(f)));
     for (const { f, bytes } of photos) expect(bytes, f).toBeLessThanOrEqual(220 * KB);
     expect(photos.reduce((a, p) => a + p.bytes, 0)).toBeLessThanOrEqual(1.6 * KB * KB);
+  });
+});
+
+describe("the textures", () => {
+  it("are exactly each texture's colour, normal and roughness maps, and the night sky", () => {
+    const expected = [...TEXTURES.flatMap(({ id }) => ["color", "normal", "rough"].map((m) => `public/textures/${id}-${m}.ktx2`)), `public/textures/${HDRI.id}.hdr`];
+    expect(filesIn("public/textures").sort()).toEqual(expected.sort());
+  });
+
+  it("stay under 3 MB in all", () => {
+    expect(sizes(filesIn("public/textures")).reduce((a, t) => a + t.bytes, 0)).toBeLessThanOrEqual(3 * KB * KB);
   });
 });
 

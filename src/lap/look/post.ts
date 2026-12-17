@@ -19,8 +19,9 @@ import type { Grade } from "./grade";
 import { fullScreenTriangle } from "./shaders";
 
 /** What a frame of the look needs beyond the camera: the chapter's grade, the warp's strength (0–1), the
-    focus distance in metres, and a seed that changes with each drawn frame (grain, dither). */
-export type LookFrame = { grade: Grade; warp: number; focus: number; seed: number };
+    focus distance in metres, a seed that changes with each drawn frame (grain, dither), and the ambient
+    clock in seconds (the lens's drift; it stands still with ?still). */
+export type LookFrame = { grade: Grade; warp: number; focus: number; seed: number; time: number };
 export type PassContext = { renderer: WebGLRenderer; camera: PerspectiveCamera; color: Texture; depth: DepthTexture; frame: LookFrame };
 /** A pass that arrives later. "dof" returns the blurred colour, which replaces `color` for the rest of
     the chain; "streaks" returns its streak texture, which the composite adds. */
@@ -112,7 +113,10 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
       u.uGain.value.set(...f.grade.gain);
       u.uTint.value.set(...f.grade.tint);
       u.uWarp.value = f.warp;
+      u.uFlash.value.set(...f.grade.lamp);
+      u.uBloomStrength.value = BLOOM.strength * f.grade.bloom;
       u.uSeed.value = f.seed % 1024;
+      u.uTime.value = f.time;
       draw(composite, null);
     },
     resize(width, height) {

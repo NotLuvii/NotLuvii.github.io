@@ -90,7 +90,7 @@ export function createStage(canvas: HTMLCanvasElement, tier: Tier, fx: readonly 
   }
   watchRatio();
 
-  function render(pose: Pose, sway = { x: 0, y: 0 }, look: LookFrame = { grade: NEUTRAL, warp: 0, focus: 0, seed: 0 }) {
+  function render(pose: Pose, sway = { x: 0, y: 0 }, look: LookFrame = { grade: NEUTRAL, warp: 0, focus: 0, seed: 0, time: 0 }) {
     if (lost) return;
     camera.position.set(pose.pos[0], pose.pos[1], pose.pos[2]);
     camera.lookAt(pose.look[0], pose.look[1], pose.look[2]);

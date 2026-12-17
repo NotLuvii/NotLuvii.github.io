@@ -34,7 +34,7 @@ const url = (hash = "") => `${baseURL.replace(/\/$/, "")}/?force3d${query}${hash
     speed readout then reads 0 within 100 ms). */
 async function settled(page) {
   await page.waitForSelector("html[data-lap=running]", { timeout: 30_000 });
-  await page.waitForFunction(() => window.__lap.photos >= 0, null, { timeout: 30_000 });
+  await page.waitForFunction(() => window.__lap.photos >= 0 && window.__lap.surfaces !== "loading", null, { timeout: 60_000 });
   // The passes have stopped arriving: the same list for a whole second.
   await page.waitForFunction(
     () => {

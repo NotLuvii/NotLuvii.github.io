@@ -1,5 +1,5 @@
 /**
- * `npm run photos`: Luvneet's own car photos, from his published photo site, for the lap's hoardings and
+ * `npm run photos`: Luvneet's own car photos, from the LN Photos site, as published, for the lap's hoardings and
  * the paddock's walls.
  *
  * Reads the site's asset map (NotLuvii/ln-photos, ASSET_MAP.md) and keeps its image ids in

@@ -5,7 +5,8 @@ import { canvasStats, running, settled } from "./lap-helpers";
 
 /* The look: the post-processing chain behind the lap (spec 6.4). These run at q=med, where every pass
    is on, unless a test says otherwise. */
-const MED = "/?force3d&q=med";
+/** At q=med, with time held still (?still) so frames compare exactly; the tests of life at rest open live. */
+const MED = "/?force3d&q=med&still";
 const look = (page: Page) => page.evaluate(() => window.__lap!.look());
 
 /** The signal colour's hue, in degrees: #d4ff3a. */
@@ -80,8 +81,8 @@ const frame = (page: Page, k: number, windows: [number, number, number][] = [], 
   );
 
 /** Opens the lap with these passes, everything loaded. */
-async function open(page: Page, query: string) {
-  await page.goto(`/?force3d${query}`);
+async function open(page: Page, query: string, { live = false } = {}) {
+  await page.goto(`/?force3d${live ? "" : "&still"}${query}`);
   await running(page);
   await settled(page);
 }
@@ -166,14 +167,17 @@ test.describe("the look", () => {
     }
   });
 
-  test("grain is fine, and still at rest", async ({ page }) => {
+  test("grain is fine, and alive at rest", async ({ page }) => {
+    await open(page, "&q=med", { live: true });
+    await frame(page, 1);
+    // At rest the lap still draws, at a film's pace, so the grain lives: once its loading has settled.
+    await settled(page);
+    const before = await page.evaluate(() => window.__lap!.frames);
+    await expect.poll(() => page.evaluate(() => window.__lap!.frames), { timeout: 5_000 }).toBeGreaterThan(before);
+    // Two frames drawn at the same pose, with time held still so only the grain can differ: it differs,
+    // finely (grain, not snow).
     await open(page, "&q=med");
     await frame(page, 1);
-    // At rest nothing is drawn, so the grain can't crawl.
-    const before = await page.evaluate(() => window.__lap!.frames);
-    await page.waitForTimeout(1000);
-    expect(await page.evaluate(() => window.__lap!.frames)).toBe(before);
-    // Two frames drawn at the same pose: the grain differs, finely (grain, not snow).
     const share = await page.evaluate(
       () =>
         new Promise<number>((resolve) => {
@@ -202,6 +206,48 @@ test.describe("the look", () => {
     );
     expect(share).toBeGreaterThan(0.02);
     expect(share).toBeLessThan(0.4);
+  });
+
+  /** Two frames the lap drew at rest, `gap` ms apart, as the share of pixels that differ. */
+  const restingChange = (page: Page, gap: number) =>
+    page.evaluate(
+      (gap) =>
+        new Promise<number>((resolve) => {
+          const read = () => {
+            const gl = document.getElementById("gl") as HTMLCanvasElement;
+            const c = document.createElement("canvas");
+            c.width = gl.width;
+            c.height = gl.height;
+            const ctx = c.getContext("2d", { willReadFrequently: true })!;
+            ctx.drawImage(gl, 0, 0);
+            return ctx.getImageData(0, 0, c.width, c.height).data;
+          };
+          // Read just after a frame the lap drew (its own rAF callback runs before this one).
+          const next = (then: (d: Uint8ClampedArray) => void) => {
+            window.__lap!.redraw();
+            requestAnimationFrame(() => then(read()));
+          };
+          next((a) =>
+            setTimeout(
+              () =>
+                next((b) => {
+                  let n = 0;
+                  for (let i = 0; i < a.length; i += 4) if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2]) n++;
+                  resolve(n / (a.length / 4));
+                }),
+              gap,
+            ),
+          );
+        }),
+      gap,
+    );
+
+  test("at rest the world itself moves, and ?still stops it", async ({ page }) => {
+    // No passes: no grain or dither, so only the world (dust, mist, sky, lamps, breathing) can differ.
+    await open(page, "&q=low&fx=none", { live: true });
+    expect(await restingChange(page, 500)).toBeGreaterThan(0.001);
+    await open(page, "&q=low&fx=none");
+    expect(await restingChange(page, 500)).toBe(0);
   });
 
   test("the vignette darkens the corners", async ({ page }) => {
@@ -319,15 +365,14 @@ test.describe("the look", () => {
     await expect.poll(() => maxWarp(page), { timeout: 10_000 }).toBeGreaterThan(0);
     await expect.poll(async () => (await look(page)).warp, { timeout: 5_000 }).toBe(0);
     await expect.poll(() => page.evaluate(() => window.__lap!.t === window.__lap!.target && window.__lap!.velocity === 0), { timeout: 30_000 }).toBe(true);
-    // At rest, with the warp gone, nothing is drawn.
-    const frames = await page.evaluate(() => window.__lap!.frames);
+    // At rest, the warp stays gone.
     await page.waitForTimeout(1000);
-    expect(await page.evaluate(() => window.__lap!.frames)).toBe(frames);
+    expect((await look(page)).warp).toBe(0);
   });
 
   test("a deep link never warps", async ({ page }) => {
     await recordWarp(page);
-    await page.goto("/?force3d&q=med#vehicle-counter");
+    await page.goto("/?force3d&still&q=med#vehicle-counter");
     await running(page);
     await settled(page);
     await page.waitForTimeout(1000);
@@ -382,8 +427,11 @@ test.describe("the look", () => {
     };
     const cool = await middle("scam-detection");
     const sodium = await middle("vehicle-counter");
-    expect(cool.look).toMatchObject({ from: "scam-detection", to: "scam-detection", blend: 0 });
-    expect(sodium.look).toMatchObject({ from: "vehicle-counter", to: "vehicle-counter", blend: 0 });
+    // At a chapter's middle its own grade holds all but a sliver: the blend to its neighbours starts there.
+    const own = (l: { from: string; to: string; blend: number }, id: StopId) =>
+      (l.from === id && l.blend < 0.02) || (l.to === id && l.blend > 0.98);
+    expect(own(cool.look, "scam-detection"), JSON.stringify(cool.look)).toBe(true);
+    expect(own(sodium.look, "vehicle-counter"), JSON.stringify(sodium.look)).toBe(true);
     const warmth = (f: FrameRead) => f.rgb[0] / f.rgb[2];
     expect(warmth(sodium), JSON.stringify({ cool: cool.rgb, sodium: sodium.rgb })).toBeGreaterThan(warmth(cool) * 1.1);
   });

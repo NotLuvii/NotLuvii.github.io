@@ -12,7 +12,6 @@ import {
   Object3D,
   PlaneGeometry,
   Points,
-  PointsMaterial,
   RepeatWrapping,
   ShaderMaterial,
   SphereGeometry,
@@ -20,6 +19,7 @@ import {
   Vector3,
 } from "three";
 import { circuit, CORNERS, PIT_LANE, TRACK_WIDTH } from "../circuit";
+import { NOISE_GLSL } from "./air";
 import { rng } from "./random";
 
 /* The circuit's surface (asphalt, pit lane, edge lines, kerbs, ground) and the night sky above it. All of
@@ -50,19 +50,22 @@ export const pitCentre = (u: number) =>
   PIT_LANE.side * smoothstep(PIT_LANE.from - PIT_RAMP, PIT_LANE.from, u) * (1 - smoothstep(PIT_LANE.to, PIT_LANE.to + PIT_RAMP, u));
 
 /** Metres of asphalt per texture repeat, both ways. */
-const TILE = 4;
+export const TILE = 4;
 
 /** A flat strip along the lap from u0 to u1 between two offsets from the centreline, at a height, facing
-    up, with UVs in texture tiles (along the lap, and across it). */
+    up, with UVs in texture tiles (along the lap, and across it), and `aLap`: each vertex's lap position
+    and its metres across from the centreline (the road's shader finds the racing line with it). */
 export function ribbon(u0: number, u1: number, steps: number, left: (u: number) => number, right: (u: number) => number, y: number) {
   const pos: number[] = [];
   const uv: number[] = [];
+  const lap: number[] = [];
   const idx: number[] = [];
   for (let i = 0; i <= steps; i++) {
     const u = u0 + ((u1 - u0) * i) / steps;
     const along = (u * circuit.length) / TILE;
     pos.push(...circuit.at(u, left(u), y), ...circuit.at(u, right(u), y));
     uv.push(along, left(u) / TILE, along, right(u) / TILE);
+    lap.push(u, left(u), u, right(u));
     if (i < steps) {
       const a = 2 * i;
       idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); // counter-clockwise seen from above: facing up
@@ -71,6 +74,7 @@ export function ribbon(u0: number, u1: number, steps: number, left: (u: number) 
   const g = new BufferGeometry();
   g.setAttribute("position", new Float32BufferAttribute(pos, 3));
   g.setAttribute("uv", new Float32BufferAttribute(uv, 2));
+  g.setAttribute("aLap", new Float32BufferAttribute(lap, 2));
   g.setIndex(idx);
   g.computeVertexNormals();
   return g;
@@ -192,13 +196,24 @@ export function buildSurface(): Group {
 
 const SKY_RADIUS = 900;
 
-/** The night sky: a gradient dome from the horizon up, with 900 stars above 15°. It is moved to the camera
-    every time the camera moves, so it is always the same distance away. */
+/** Cloud cover at a direction on the sky: fbm on a plane above the camera, drifting with the clock,
+    covering `cover` (0–1) of the sky, thinning into the horizon. */
+const CLOUD_GLSL = /* glsl */ `
+  ${NOISE_GLSL}
+  float cloudCover(vec3 d, float t, float cover) {
+    float up = max(d.y, 0.0);
+    vec2 p = d.xz / (up + 0.12) * 0.9 + vec2(t * 0.012, t * 0.005);
+    return smoothstep(1.0 - cover - 0.12, 1.0 - cover + 0.22, airFbm(p, 4)) * smoothstep(0.0, 0.12, up);
+  }`;
+
+/** The night sky: a gradient dome from the horizon up, with clouds drifting across it and 900 twinkling
+    stars above 15° that the clouds hide. It is moved to the camera every time the camera moves, so it is
+    always the same distance away. The mood sets its colours, its cloud cover and its clock. */
 export function buildSky(): Mesh {
   const sky = new Mesh(
     new SphereGeometry(SKY_RADIUS, 32, 16),
     new ShaderMaterial({
-      uniforms: { uZenith: { value: ZENITH.clone() }, uHorizon: { value: HORIZON.clone() } },
+      uniforms: { uZenith: { value: ZENITH.clone() }, uHorizon: { value: HORIZON.clone() }, uTime: { value: 0 }, uClouds: { value: 0.3 } },
       vertexShader: /* glsl */ `
         varying vec3 vDir;
         void main() {
@@ -208,9 +223,16 @@ export function buildSky(): Mesh {
       fragmentShader: /* glsl */ `
         uniform vec3 uZenith;
         uniform vec3 uHorizon;
+        uniform float uTime;
+        uniform float uClouds;
         varying vec3 vDir;
+        ${CLOUD_GLSL}
         void main() {
-          gl_FragColor = vec4(mix(uHorizon, uZenith, smoothstep(0.0, 0.45, vDir.y)), 1.0);
+          vec3 d = normalize(vDir);
+          vec3 col = mix(uHorizon, uZenith, smoothstep(0.0, 0.45, d.y));
+          // Clouds lit from below by the circuit's lights: a little brighter than the sky's horizon.
+          col = mix(col, uHorizon * 1.7 + vec3(0.002), cloudCover(d, uTime, uClouds) * 0.9);
+          gl_FragColor = vec4(col, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
@@ -225,7 +247,7 @@ export function buildSky(): Mesh {
 
   const random = rng(11);
   const pos: number[] = [];
-  const col: number[] = [];
+  const bright: number[] = [];
   const minY = Math.sin((15 * Math.PI) / 180);
   const v = new Vector3();
   while (pos.length < 900 * 3) {
@@ -235,13 +257,40 @@ export function buildSky(): Mesh {
     if (v.y < minY) continue;
     v.multiplyScalar(SKY_RADIUS * 0.97);
     pos.push(v.x, v.y, v.z);
-    const b = 0.35 + 0.65 * random() ** 3;
-    col.push(b * 0.9, b * 0.93, b);
+    bright.push(0.35 + 0.65 * random() ** 3);
   }
   const g = new BufferGeometry();
   g.setAttribute("position", new Float32BufferAttribute(pos, 3));
-  g.setAttribute("color", new Float32BufferAttribute(col, 3));
-  const stars = new Points(g, new PointsMaterial({ size: 1.2, sizeAttenuation: false, vertexColors: true, fog: false, depthWrite: false }));
+  g.setAttribute("aBright", new Float32BufferAttribute(bright, 1));
+  const stars = new Points(
+    g,
+    new ShaderMaterial({
+      name: "air:stars",
+      uniforms: { uTime: { value: 0 }, uClouds: { value: 0.3 } },
+      vertexShader: /* glsl */ `
+        uniform float uTime;
+        uniform float uClouds;
+        attribute float aBright;
+        varying float vBright;
+        ${CLOUD_GLSL}
+        void main() {
+          // Each star twinkles at its own rate; the clouds hide it.
+          float twinkle = 0.72 + 0.28 * sin(uTime * (1.3 + 2.7 * fract(aBright * 91.7)) + aBright * 40.0);
+          vBright = aBright * twinkle * (1.0 - cloudCover(normalize(position), uTime, uClouds));
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          gl_PointSize = 1.5;
+        }`,
+      fragmentShader: /* glsl */ `
+        varying float vBright;
+        void main() {
+          gl_FragColor = vec4(vec3(0.9, 0.93, 1.0) * vBright, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+      fog: false,
+      depthWrite: false,
+    }),
+  );
   stars.name = "stars";
   stars.renderOrder = -1;
   stars.frustumCulled = false;

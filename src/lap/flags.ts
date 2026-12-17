@@ -4,7 +4,7 @@ import { ALL_FX, type FxName } from "./look/fx";
 import type { Tier } from "./tier";
 
 /** The debug flags in the address (spec 6.5). */
-export type Flags = { s?: number; q?: Tier; clean: boolean; perf: boolean; chapter?: StopId; force3d: boolean; fx?: FxName[] | "none"; grade?: "none" };
+export type Flags = { s?: number; q?: Tier; clean: boolean; perf: boolean; chapter?: StopId; force3d: boolean; fx?: FxName[] | "none"; grade?: "none"; still: boolean };
 
 const TIER_NAMES: readonly string[] = ["low", "med", "high"];
 const STOP_IDS: readonly string[] = lap.stops.map((s) => s.id);
@@ -12,7 +12,8 @@ const STOP_IDS: readonly string[] = lap.stops.map((s) => s.id);
 /** Read the flags from a query string; values it doesn't know are left out. */
 export function parseFlags(search: string): Flags {
   const p = new URLSearchParams(search);
-  const flags: Flags = { clean: p.has("clean"), perf: p.has("perf"), force3d: p.has("force3d") };
+  // ?still: time stands still (no grain, dust, mist or breathing between frames), for stills and comparisons.
+  const flags: Flags = { clean: p.has("clean"), perf: p.has("perf"), force3d: p.has("force3d"), still: p.has("still") };
   const q = p.get("q");
   if (q && TIER_NAMES.includes(q)) flags.q = q as Tier;
   const s = p.get("s");

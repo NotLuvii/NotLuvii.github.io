@@ -6,7 +6,7 @@ const none = parseFlags("");
 
 describe("URL flags", () => {
   it("reads every flag", () => {
-    expect(parseFlags("?q=low&clean&s=12&chapter=paddock&force3d")).toEqual({ q: "low", clean: true, perf: false, s: 12, chapter: "paddock", force3d: true });
+    expect(parseFlags("?q=low&clean&s=12&chapter=paddock&force3d")).toEqual({ q: "low", clean: true, perf: false, s: 12, chapter: "paddock", force3d: true, still: false });
     expect(parseFlags("?perf").perf).toBe(true);
   });
 
@@ -30,7 +30,7 @@ describe("URL flags", () => {
   });
 
   it("has every switch off with no flags", () => {
-    expect(none).toEqual({ clean: false, perf: false, force3d: false });
+    expect(none).toEqual({ clean: false, perf: false, force3d: false, still: false });
   });
 });
 

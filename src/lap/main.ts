@@ -1,4 +1,5 @@
 import { mountCheckerWhenReady } from "../mount-checker";
+import { breath, frameCost, frameGate } from "./ambient";
 import { chapterFromScroll, scrollFromT, tFromBounds, type Bounds } from "./chapters";
 import { hashId, parseFlags, type Flags } from "./flags";
 import { fxFor, type FxName } from "./look/fx";
@@ -23,14 +24,22 @@ type LapDebug = {
   chapter: number;
   /** Each keyframe's lap progress, for ?s and tests. */
   keys: number[];
-  /** Frames drawn so far: the lap draws only when something moves. */
+  /** Frames drawn so far: every frame while something moves, 30 a second at rest (none with ?still, or in a
+      hidden tab). */
   frames: number;
+  /** The ambient clock, in seconds: what moves at rest moves with it. It stands still with ?still. */
+  time: number;
   /** The speed trace: its pen's bin, the bins drawn, and the bin the pen is heading for. */
   trace(): { head: number; drawn: number; pen: number };
   /** The modelled props: loading after the first frame, then all loaded or some missing (their boxes stay). */
   props: "loading" | "loaded" | "partial";
   /** The photos placed on the boards, once they have all settled (−1 until then). */
   photos: number;
+  /** The scanned surfaces and the night sky's light: loading after the photos, then all loaded or some
+      missing (their surfaces stay as they were). */
+  surfaces: "loading" | "loaded" | "partial";
+  /** The maps on the road's material: its colour, normals, roughness, and the night sky it reflects. */
+  surfaceMaps(): string[];
   /** Each landmark's grey box, by name, and whether it shows. */
   boxes(): Record<string, boolean>;
   /** The last frame's draw calls and triangles (every pass counted), and the geometries and textures on the GPU. */
@@ -164,9 +173,15 @@ function boot() {
     chapter: 0,
     keys: KEYFRAMES.map((f) => f.at),
     frames: 0,
+    time: 0,
     trace: () => world.trace(),
     props: "loading",
     photos: -1,
+    surfaces: "loading",
+    surfaceMaps: () => {
+      const road = world.group.getObjectByName("road") as { material?: Record<string, unknown> } | undefined;
+      return ["map", "normalMap", "roughnessMap", "envMap"].filter((k) => road?.material?.[k]);
+    },
     info: () => {
       const { render, memory } = stage.renderer.info;
       return { calls: render.calls, triangles: render.triangles, geometries: memory.geometries, textures: memory.textures };
@@ -218,7 +233,20 @@ function boot() {
           .catch((e: unknown) => console.warn("The streaks didn't load, so the lap draws without them.", e))
       : undefined;
 
-  /** His photos, in a chunk of their own once the props are in: the paddock's walls are among the slots. */
+  /** The scanned surfaces, in a chunk of their own once the photos are in. */
+  const loadSurfacesLater = () =>
+    import("./world/surfaces")
+      .then(({ loadSurfaces }) => loadSurfaces(stage.renderer, world, base))
+      .catch((e: unknown) => {
+        console.warn("The surfaces didn't load, so the track stays as it was.", e);
+        return "partial" as const;
+      })
+      .then((s) => {
+        debug.surfaces = s;
+        stage.stale = true;
+      });
+
+  /** Luvneet's photos, in a chunk of their own once the props are in: the paddock's walls are among the slots. */
   const loadPhotosLater = () =>
     import("./world/photos")
       .then(({ loadPhotos }) => loadPhotos(stage.renderer, [...world.slots.hoardings, ...world.slots.walls], base))
@@ -229,12 +257,25 @@ function boot() {
       .then((n) => {
         debug.photos = n;
         stage.stale = true;
+        void loadSurfacesLater();
       });
 
   let last = performance.now();
   let first = true;
-  // What the last drawn frame showed: the lap draws again only when one of these moves, so a reader
-  // who stops on a chapter costs the battery nothing.
+  // At rest the lap still draws, at most 30 frames a second (the grain, the dust, the mist, the breathing);
+  // while something moves, every frame the screen gives (the low tier: 30 at most). Nothing with ?still,
+  // and nothing at all in a hidden tab.
+  const gate = frameGate(tier);
+  let time = 0;
+  // A drawn frame's cost is known at the next frame: its CPU time, or how late the next frame came past the
+  // screen's refresh, learnt from the frames that drew nothing.
+  let drew = false;
+  let cpuMs = 0;
+  let refreshMs = 1000 / 60;
+  // Resting frames wait for the loading to settle (the props, the photos, then the surfaces), so a weak
+  // device spends its first seconds on what it is fetching.
+  const loaded = () => debug.photos >= 0 && debug.surfaces !== "loading";
+  // What the last drawn frame showed: a frame that changes none of these is an ambient one.
   let drawnT = NaN;
   let drawnX = NaN;
   let drawnY = NaN;
@@ -249,6 +290,13 @@ function boot() {
   function frame(now: number) {
     const dt = (now - last) / 1000;
     last = now;
+    // A tab coming back after minutes away resumes where it left off, not minutes later.
+    if (!flags.still) time += Math.min(Math.max(dt, 0), 0.25);
+    debug.time = time;
+    const ms = dt * 1000;
+    if (drew) gate.cost(frameCost(cpuMs, ms, refreshMs));
+    else if (ms > 0 && ms < 100) refreshMs += 0.1 * (ms - refreshMs);
+    drew = false;
     progress.target = tFromBounds(scrollY, bounds);
     progress.step(dt);
     sway.step(px, py, dt);
@@ -271,11 +319,17 @@ function boot() {
       poseT = progress.value;
     }
     updateHud({ index: debug.chapter, pose, velocity: progress.velocity }, now);
-    if (!stage.lost && (moved || stage.stale || warped || warpStrength > 0)) {
+    const want = moved || stage.stale || warped || warpStrength > 0 ? "motion" : flags.still || !loaded() ? undefined : "ambient";
+    if (!stage.lost && !document.hidden && want && gate(now, want)) {
       world.cull(pose.pos);
       graded = gradeFor(progress.value, flags.grade);
       applyGrade(stage.scene, world.sky, graded.grade);
-      stage.render(pose, sway, { grade: graded.grade, warp: warpStrength, focus: pose.focus, seed: debug.frames });
+      world.mood(graded.grade, time);
+      const b = flags.still ? { x: 0, y: 0 } : breath(time);
+      const began = performance.now();
+      stage.render(pose, { x: sway.x + b.x, y: sway.y + b.y }, { grade: graded.grade, warp: warpStrength, focus: pose.focus, seed: debug.frames, time });
+      cpuMs = performance.now() - began;
+      drew = true;
       drawnT = progress.value;
       drawnX = sway.x;
       drawnY = sway.y;

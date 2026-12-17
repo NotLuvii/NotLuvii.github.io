@@ -24,6 +24,8 @@ import { circuit, CORNERS, PIT_LANE, TRACK_WIDTH } from "../circuit";
 import type { Vec3 } from "../keyframes";
 import { LANDMARKS } from "../landmarks";
 import { PATH } from "../path";
+import { flickering } from "./air";
+import { HEAD_HEIGHT } from "./reflections";
 import { rng } from "./random";
 import { FOG, pitCentre, PIT_RAMP, yaw } from "./surface";
 
@@ -249,7 +251,7 @@ export function layout(density: number, seed = 1): Layout {
     const p = pools[Math.floor(random() * pools.length)].pos;
     const a = random() * Math.PI * 2;
     const r = 8 * Math.sqrt(random());
-    dust.push([p[0] + Math.cos(a) * r, 0.5 + 9 * random(), p[2] + Math.sin(a) * r]);
+    dust.push([p[0] + Math.cos(a) * r, DUST_BAND[0] + (DUST_BAND[1] - DUST_BAND[0]) * random(), p[2] + Math.sin(a) * r]);
   }
 
   return { barriers, towers, pools, hoardings, stands, pitWall, trees, dust };
@@ -338,9 +340,44 @@ export type Dressing = {
   group: Group;
   /** The twelve hoardings that take a photo each. */
   photoBoards: Mesh[];
+  /** The floodlights' heads and the pools of light under them: their colour follows the chapter's lamps,
+      and the failing ones flicker together (by instance: tower i lights pool i). */
+  lamps: { heads: MeshStandardMaterial; pools: MeshBasicMaterial };
+  /** The dust in the floodlights: it drifts, and falls as drizzle where the mood says so. */
+  dust: PointsMaterial;
+  /** Where each floodlight's head is, in the world. */
+  heads: Vec3[];
   /** Show the neighbourhoods within the fog's reach of the camera, and hide the rest. */
   update(camera: Vec3): void;
 };
+
+/** How far a floodlight's head leans out from its pole, towards the track (local +z), in metres. */
+const LAMP_REACH = 0.3;
+
+/** The dust's band above the ground, in metres: the layout puts motes in it, and they fall through it. */
+const DUST_BAND = [0.5, 9.5] as const;
+
+/** Makes the dust drift: each mote wanders about its place and falls at `uFall` m/s (at its own pace),
+    wrapping back to the top of its band. Its uniforms are on `userData.uniforms`; the mood sets them. */
+function drifting(material: PointsMaterial): void {
+  const uniforms = { uTime: { value: 0 }, uFall: { value: 0 } };
+  material.userData.uniforms = uniforms;
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nuniform float uTime;\nuniform float uFall;\nattribute float aSeed;")
+      .replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+  float s = aSeed;
+  transformed.x += 0.35 * sin(uTime * (0.3 + 0.4 * s) + s * 20.0);
+  transformed.z += 0.35 * cos(uTime * (0.25 + 0.35 * s) + s * 13.0);
+  float h = transformed.y - ${DUST_BAND[0].toFixed(1)} - uFall * uTime * (0.7 + 0.6 * s) + 0.25 * sin(uTime * 0.5 + s * 9.0);
+  transformed.y = ${DUST_BAND[0].toFixed(1)} + mod(h, ${(DUST_BAND[1] - DUST_BAND[0]).toFixed(1)});`,
+      );
+  };
+  material.customProgramCacheKey = () => "dust";
+}
 
 /** One instanced mesh per kind (the floodlights are two: towers and their lamps), except what runs the
     length of the lap (barriers, the pit wall and the trees), which is one per neighbourhood; dust as
@@ -361,14 +398,11 @@ export function buildDressing(l: Layout): Dressing {
 
   const pole = new CylinderGeometry(0.18, 0.28, 16, 6).translate(0, 8, 0);
   group.add(instanced("light-poles", pole, new MeshStandardMaterial({ color: new Color("#55585d"), roughness: 0.6, metalness: 0.5 }), "towers", l.towers));
-  const lamp = new BoxGeometry(2.4, 1.2, 0.4).rotateX(0.45).translate(0, 16.4, 0.3);
+  const lamp = new BoxGeometry(2.4, 1.2, 0.4).rotateX(0.45).translate(0, HEAD_HEIGHT, LAMP_REACH);
   const lampLight = new MeshStandardMaterial({ color: new Color(0, 0, 0), emissive: new Color("#ffe2b0"), emissiveIntensity: 1.6 });
   group.add(instanced("light-heads", lamp, lampLight, "towers", l.towers));
-  const pools = instanced(
-    "light-pools",
-    new PlaneGeometry(18, 18).rotateX(-Math.PI / 2),
-    new MeshBasicMaterial({
-      color: new Color("#ffd9a0"),
+  const poolLight = new MeshBasicMaterial({
+      color: new Color("#ffe2b0"),
       map: poolTexture(),
       transparent: true,
       opacity: 0.3,
@@ -377,10 +411,10 @@ export function buildDressing(l: Layout): Dressing {
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
-    }),
-    "pools",
-    l.pools,
-  );
+    });
+  const pools = instanced("light-pools", new PlaneGeometry(18, 18).rotateX(-Math.PI / 2), poolLight, "pools", l.pools);
+  flickering(lampLight, "emissive");
+  flickering(poolLight, "color");
   group.add(pools);
 
   const plain = hoardingTexture();
@@ -435,16 +469,22 @@ export function buildDressing(l: Layout): Dressing {
 
   const dust = new BufferGeometry();
   dust.setAttribute("position", new Float32BufferAttribute(l.dust.flat(), 3));
-  const motes = new Points(
-    dust,
-    new PointsMaterial({ color: new Color("#ffe2b0"), size: 0.07, sizeAttenuation: true, transparent: true, opacity: 0.55, blending: AdditiveBlending, depthWrite: false }),
-  );
+  const seeds = rng(5);
+  dust.setAttribute("aSeed", new Float32BufferAttribute(l.dust.map(() => seeds()), 1));
+  const dustLight = new PointsMaterial({ color: new Color("#ffe2b0"), size: 0.07, sizeAttenuation: true, transparent: true, opacity: 0.55, blending: AdditiveBlending, depthWrite: false });
+  drifting(dustLight);
+  const motes = new Points(dust, dustLight);
   motes.name = "dust";
+  // The motes wander up to a metre from where the layout put them.
+  motes.frustumCulled = false;
   group.add(motes);
 
   return {
     group,
     photoBoards,
+    lamps: { heads: lampLight, pools: poolLight },
+    dust: dustLight,
+    heads: l.towers.map((s): Vec3 => [s.pos[0] + LAMP_REACH * Math.sin(s.yaw), s.pos[1] + HEAD_HEIGHT, s.pos[2] + LAMP_REACH * Math.cos(s.yaw)]),
     update(camera) {
       for (const c of chunks) {
         const s = c.boundingSphere!;

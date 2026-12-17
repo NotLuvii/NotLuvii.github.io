@@ -1,7 +1,7 @@
 import { ShaderMaterial, type Texture, Vector2, Vector3 } from "three";
 import { BLOOM } from "./bloom";
 import type { FxName } from "./fx";
-import { COMMON, FULLSCREEN_VERT } from "./shaders";
+import { COMMON } from "./shaders";
 
 /** Film grain, in display space: its amplitude in the shadows and in the highlights. Fine enough that two
     frames at the same pose differ by more than 3 levels in under 40% of pixels. It changes only on frames
@@ -22,8 +22,24 @@ export function vignetteAt(u: number, v: number): number {
 
 /** The chromatic aberration: red and blue split by `px` at the corners of a 1080-pixel-tall frame (in
     proportion on others), nothing at the middle; the warp opens it up to `warpGain` times wider, with
-    an 8-tap radial blur and an exposure flash of up to `flash` EV. */
-export const CA = { px: 1.2, warpGain: 9, flash: 0.6, zoom: 0.07 };
+    an 8-tap radial blur, an exposure flash of up to `flash` EV, and a wash of up to `tint` of the
+    chapter's lamp colour. */
+export const CA = { px: 1.2, warpGain: 9, flash: 0.6, zoom: 0.07, tint: 0.12 };
+
+/** The lens's slow drift, in UV: the image breathes by about 1.7 px at 1440 wide, never still, never
+    noticed (the reference's "slow wobble of the UVs"). Part of the lens, so it goes with the CA. */
+export const LENS_DRIFT = 0.0012;
+
+const COMPOSITE_VERT = /* glsl */ `
+  uniform float uTime;
+  varying vec2 vUv;
+  void main() {
+    vUv = position.xy * 0.5 + 0.5;
+    #ifdef FX_CA
+      vUv += ${LENS_DRIFT.toFixed(4)} * vec2(sin(uTime * 0.37 + vUv.y * 2.1), cos(uTime * 0.29 + vUv.x * 1.7));
+    #endif
+    gl_Position = vec4(position.xy, 0.0, 1.0);
+  }`;
 
 /** The streaks' strength and cool-white tint, and how much the lens dirt brightens the bloom and streaks
     where it lies. */
@@ -52,6 +68,7 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
       uGain: { value: new Vector3(1, 1, 1) },
       uTint: { value: new Vector3(1, 1, 1) },
       uSeed: { value: 0 },
+      uTime: { value: 0 },
       uResolution: { value: new Vector2(1, 1) },
       uGrain: { value: new Vector2(GRAIN.shadows, GRAIN.highlights) },
       uCA: { value: 0 },
@@ -60,9 +77,10 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
       tDirt: { value: null as Texture | null },
       uDirt: { value: 0 },
       uWarp: { value: 0 },
+      uFlash: { value: new Vector3(1, 1, 1) },
       uVignette: { value: new Vector2(VIGNETTE.strength, VIGNETTE.inner) },
     },
-    vertexShader: FULLSCREEN_VERT,
+    vertexShader: COMPOSITE_VERT,
     fragmentShader: /* glsl */ `
       uniform sampler2D tScene;
       uniform sampler2D tBloom;
@@ -82,6 +100,7 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
       uniform sampler2D tDirt;
       uniform float uDirt;
       uniform float uWarp;
+      uniform vec3 uFlash;
       uniform vec2 uVignette;
       varying vec2 vUv;
       ${COMMON}
@@ -127,6 +146,8 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
         c *= exp2(uExposure);
         #ifdef FX_WARP
           c *= exp2(uWarp * ${CA.flash.toFixed(2)});
+          // At its height the flash washes toward the floodlights' colour, either side of the line.
+          c += uFlash * (uWarp * uWarp * ${CA.tint.toFixed(2)});
         #endif
         #ifdef FX_TONE
           // The chapter's grade, in light: gain and tint, lift, contrast about mid-grey, then saturation.

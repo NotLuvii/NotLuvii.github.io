@@ -7,7 +7,10 @@ import { FOG } from "../src/lap/world/surface";
 
 const ids = lap.stops.map((s) => s.id) as StopId[];
 /** Every number in a grade, in a fixed order. */
-const numbers = (g: Grade) => [g.exposure, g.contrast, g.saturation, ...g.lift, ...g.gain, ...g.tint, ...g.fog.color, g.fog.near, g.fog.far, ...g.sky.zenith, ...g.sky.horizon];
+const numbers = (g: Grade) => [
+  g.exposure, g.contrast, g.saturation, ...g.lift, ...g.gain, ...g.tint, ...g.fog.color, g.fog.near, g.fog.far, ...g.sky.zenith, ...g.sky.horizon,
+  g.bloom, ...g.lamp, g.air.mist, g.air.dust, g.air.fall, g.air.clouds, g.air.wet,
+];
 
 describe("the grade per chapter", () => {
   it("is each chapter's own grade at its reading moment", () => {
@@ -34,6 +37,55 @@ describe("the grade per chapter", () => {
     }
     worst.forEach((w, j) => expect(w.step, `number ${j} at t=${w.t}`).toBeLessThanOrEqual(0.02));
     for (let i = 1; i < ids.length; i++) expect(gradeAt(chapterStart(i))).toMatchObject({ from: ids[i - 1], to: ids[i], blend: 0.5 });
+  });
+
+  it("blends from each chapter's middle to the next one's, so the mood is always on its way somewhere", () => {
+    for (let i = 0; i < ids.length - 1; i++) {
+      const late = gradeAt(globalT(i, 0.75));
+      expect(late, ids[i]).toMatchObject({ from: ids[i], to: ids[i + 1] });
+      expect(late.blend, ids[i]).toBeGreaterThan(0.05);
+      expect(late.blend, ids[i]).toBeLessThan(0.5);
+      const early = gradeAt(globalT(i + 1, 0.25));
+      expect(early, ids[i + 1]).toMatchObject({ from: ids[i], to: ids[i + 1] });
+      expect(early.blend, ids[i + 1]).toBeGreaterThan(0.5);
+      expect(early.blend, ids[i + 1]).toBeLessThan(0.95);
+    }
+  });
+
+  it("gives every chapter its air, lamps and bloom, in range", () => {
+    for (const id of ids) {
+      const g = GRADES[id];
+      expect(g.bloom, id).toBeGreaterThanOrEqual(0.5);
+      expect(g.bloom, id).toBeLessThanOrEqual(1.5);
+      for (const v of g.lamp) {
+        expect(v, id).toBeGreaterThanOrEqual(0);
+        expect(v, id).toBeLessThanOrEqual(1);
+      }
+      for (const k of ["mist", "dust", "clouds", "wet"] as const) {
+        expect(g.air[k], `${id} ${k}`).toBeGreaterThanOrEqual(0);
+        expect(g.air[k], `${id} ${k}`).toBeLessThanOrEqual(1);
+      }
+      expect(g.air.fall, id).toBeGreaterThanOrEqual(0);
+      expect(g.air.fall, id).toBeLessThanOrEqual(6);
+    }
+  });
+
+  it("makes neighbouring chapters different places: their fog distances differ", () => {
+    for (let i = 1; i < ids.length; i++) {
+      const [a, b] = [GRADES[ids[i - 1]].fog, GRADES[ids[i]].fog];
+      expect(a.near !== b.near || a.far !== b.far, `${ids[i - 1]} → ${ids[i]}`).toBe(true);
+    }
+  });
+
+  it("rains only on the vehicle counter, its wettest and mistiest chapter", () => {
+    const vc = GRADES["vehicle-counter"].air;
+    for (const id of ids.filter((id) => id !== "vehicle-counter")) {
+      const a = GRADES[id].air;
+      expect(a.fall, id).toBeLessThanOrEqual(0.2);
+      expect(a.wet, id).toBeLessThan(vc.wet);
+      expect(a.mist, id).toBeLessThan(vc.mist);
+    }
+    expect(vc.fall).toBeGreaterThan(2);
   });
 
   it("keeps the fog inside the distance the trackside culling assumes", () => {

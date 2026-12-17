@@ -1,18 +1,21 @@
-import { Box3, BoxGeometry, Color, DirectionalLight, Group, HemisphereLight, Mesh, MeshStandardMaterial, type Object3D, Sphere } from "three";
+import { Box3, BoxGeometry, Color, DirectionalLight, Group, HemisphereLight, Mesh, MeshStandardMaterial, type Object3D, type Points, type ShaderMaterial, Sphere } from "three";
 import type { Vec3 } from "../keyframes";
+import type { Grade } from "../look/grade";
 import { kmh } from "../hud";
 import { circuit } from "../circuit";
 import { LANDMARKS } from "../landmarks";
 import { PATH } from "../path";
 import { TIERS, type Tier } from "../tier";
+import { buildMist, followMist, moodMist } from "./air";
 import { buildDressing, layout } from "./dressing";
 import { buildLine, setPulse } from "./line";
+import { nearestHeads, surfaceUniforms, type SurfaceUniforms } from "./reflections";
 import { buildSky, buildSurface, FOG, yaw } from "./surface";
 import { buildTrace } from "./trace";
 
 /* The lap's world: the circuit's surface, the night sky, the racing line, the speed trace and a box per
-   landmark (each replaced by its prop when the props load). Everything in it moves with the scroll, never
-   with time. */
+   landmark (each replaced by its prop when the props load). The camera's place moves with the scroll; the
+   chapter's mood sets its lamps and its air, and the air moves with the ambient clock. */
 
 export type World = {
   group: Group;
@@ -26,10 +29,18 @@ export type World = {
       props), and show the rest: past the fog's far edge, drawing costs and shows nothing. */
   cull(camera: Vec3): void;
   trace(): { head: number; drawn: number; pen: number };
+  /** Set the world to a chapter's mood (its lamps, its air) at a time on the ambient clock, in seconds. */
+  mood(g: Grade, time: number): void;
+  /** What the wet track reflects: the floodlights nearest the camera (kept up to date as it moves), their
+      colour and the track's wetness, for the surfaces chunk; and every floodlight head. */
+  surfaces: { uniforms: SurfaceUniforms; readonly heads: readonly Vec3[] };
   /** Surfaces that take a photo each, all mapped as glTF maps them (v = 0 at the picture's top): the
       twelve hoarding boards, and the paddock's three walls, left to right, once its prop has loaded. */
   slots: { hoardings: Mesh[]; readonly walls: Mesh[] };
 };
+
+/** The dust's opacity per unit of the mood's dust: the grid's 0.5 gives Phase 3's 0.55. */
+const DUST_OPACITY = 1.1;
 
 export function buildWorld(tier: Tier): World {
   const group = new Group();
@@ -41,6 +52,17 @@ export function buildWorld(tier: Tier): World {
 
   const sky = buildSky();
   group.add(sky);
+  const stars = sky.getObjectByName("stars") as Points;
+
+  const mist = buildMist();
+  group.add(mist);
+
+  const surfaces = { uniforms: surfaceUniforms(), heads: dressing.heads };
+  const follow = (pos: Vec3) => {
+    sky.position.set(...pos);
+    followMist(mist, pos);
+    nearestHeads(dressing.heads, pos, surfaces.uniforms.uLamps.value);
+  };
 
   const line = buildLine();
   group.add(line);
@@ -83,20 +105,40 @@ export function buildWorld(tier: Tier): World {
     sky,
     update(t, velocity) {
       const { pos } = PATH(t);
-      sky.position.set(...pos);
+      follow(pos);
       setPulse(line, t);
       trace.update(t, kmh(velocity));
       cull(pos);
     },
     reset(t) {
       const { pos } = PATH(t);
-      sky.position.set(...pos);
+      follow(pos);
       setPulse(line, t);
       trace.reset(t);
       cull(pos);
     },
     cull,
     trace: () => trace.state(),
+    mood(g, time) {
+      const { heads, pools } = dressing.lamps;
+      heads.emissive.setRGB(...g.lamp);
+      pools.color.setRGB(...g.lamp);
+      heads.userData.uniforms.uTime.value = time;
+      pools.userData.uniforms.uTime.value = time;
+      for (const u of [(sky.material as ShaderMaterial).uniforms, (stars.material as ShaderMaterial).uniforms]) {
+        u.uTime.value = time;
+        u.uClouds.value = g.air.clouds;
+      }
+      const dust = dressing.dust;
+      dust.color.setRGB(...g.lamp);
+      dust.opacity = Math.min(1, DUST_OPACITY * g.air.dust);
+      dust.userData.uniforms.uTime.value = time;
+      dust.userData.uniforms.uFall.value = g.air.fall;
+      moodMist(mist, { mist: g.air.mist, fog: g.fog.color, far: g.fog.far, lamp: g.lamp, time });
+      surfaces.uniforms.uLampColor.value.setRGB(...g.lamp);
+      surfaces.uniforms.uWet.value = g.air.wet;
+    },
+    surfaces,
     slots: {
       hoardings: dressing.photoBoards,
       get walls() {

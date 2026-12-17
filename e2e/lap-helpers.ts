@@ -9,9 +9,9 @@ export const lapState = (page: Page) => page.evaluate(() => {
   return { t: l.t, target: l.target, velocity: l.velocity, chapter: l.chapter, keys: l.keys, frames: l.frames };
 });
 export const running = (page: Page) => expect(page.locator("html[data-lap=running]")).toHaveCount(1, { timeout: 15_000 });
-/** Waits until the props and then the photos have all arrived (or failed). */
+/** Waits until the props, the photos and then the surfaces have all arrived (or failed). */
 export const settled = (page: Page) =>
-  expect.poll(() => page.evaluate(() => window.__lap!.photos), { timeout: 20_000 }).toBeGreaterThanOrEqual(0);
+  expect.poll(() => page.evaluate(() => window.__lap!.photos >= 0 && window.__lap!.surfaces !== "loading"), { timeout: 30_000 }).toBe(true);
 /** Waits until the camera has come to rest where the scroll put it. */
 export const atRest = (page: Page) =>
   expect.poll(() => page.evaluate(() => window.__lap!.t === window.__lap!.target && window.__lap!.velocity === 0), { timeout: 40_000 }).toBe(true);

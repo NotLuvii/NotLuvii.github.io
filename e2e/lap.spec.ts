@@ -7,8 +7,11 @@ import { canvasSpread, canvasStats, lapState, running, settled } from "./lap-hel
 /* force3d: the test browsers draw WebGL in software (no float colour buffers, so the gate would send
    them to the basic page). q=low: these tests check scrolling, the camera and the page, not image
    quality, and software rendering at the low tier is about 2.4× cheaper per frame, which keeps the
-   damped camera's timing real when every worker is drawing at once. */
-const LAP = "/?force3d&q=low";
+   damped camera's timing real when every worker is drawing at once. still: time stands still, so frames
+   compare exactly and the software renderer isn't kept busy at rest; the tests of the lap's life at rest
+   open LIVE. */
+const LAP = "/?force3d&q=low&still";
+const LIVE = "/?force3d&q=low";
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 700;
 
 /** The focused control: on screen, and clear of the HUD and the map. Both let the pointer through, so
@@ -237,12 +240,43 @@ test.describe("the running lap", () => {
     expect(errors).toEqual([]);
   });
 
+  test("the scanned surfaces and the night sky in the asphalt arrive, with no errors", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+    await page.goto(LAP);
+    await running(page);
+    await expect.poll(() => page.evaluate(() => window.__lap!.surfaces), { timeout: 30_000 }).toBe("loaded");
+    expect(await page.evaluate(() => window.__lap!.surfaceMaps())).toEqual(["map", "normalMap", "roughnessMap", "envMap"]);
+    // The new materials draw: a scroll's frames go by with no shader errors.
+    const a = (await lapState(page)).frames;
+    await page.evaluate(() => scrollBy(0, 800));
+    await expect.poll(async () => (await lapState(page)).frames).toBeGreaterThan(a + 3);
+    expect(errors).toEqual([]);
+  });
+
+  test("with the textures blocked, the surfaces stay as they were and the lap keeps drawing", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.route("**/textures/**", (r) => r.abort());
+    await page.goto(LAP);
+    await running(page);
+    await expect.poll(() => page.evaluate(() => window.__lap!.surfaces), { timeout: 30_000 }).toBe("partial");
+    expect(await page.evaluate(() => window.__lap!.surfaceMaps())).toEqual(["map"]);
+    const a = (await lapState(page)).frames;
+    await page.evaluate(() => scrollBy(0, 800));
+    await expect.poll(async () => (await lapState(page)).frames).toBeGreaterThan(a + 3);
+    expect(errors).toEqual([]);
+  });
+
   for (const q of ["low", "med"] as const)
     test(`the world stays within its draw budget at q=${q}`, async ({ page }, info) => {
       test.skip(q === "med" && info.project.name !== "desktop", "the medium tier's caps are for desktops");
-      test.slow();
+      // Every keyframe, each a software-rendered frame with the whole look and world: slow, and it is the
+      // counts that matter here, not the time.
+      test.setTimeout(180_000);
       const cap = q === "low" ? { calls: 60, triangles: 250_000 } : { calls: 90, triangles: 600_000 };
-      await page.goto(`/?force3d&q=${q}`);
+      await page.goto(`/?force3d&still&q=${q}`);
       await running(page);
       await settled(page);
       // The busiest keyframe in each chapter (jumping, rather than scrolling and waiting for the camera to
@@ -264,7 +298,8 @@ test.describe("the running lap", () => {
     });
 
   test("a lap down and back leaks nothing", async ({ page }) => {
-    test.slow();
+    // Two laps and every keyframe twice, in software: slow, and it is the counts that matter, not the time.
+    test.setTimeout(180_000);
     await page.goto(LAP);
     await running(page);
     await settled(page);
@@ -329,10 +364,12 @@ test.describe("the running lap", () => {
     // Here the browser scrolls to the end on its own (smoothly), then the camera follows; with several
     // software-rendered pages at once, frames run long and both take far longer than the ~2.7 s they
     // take on a real screen, so the waits are generous.
-    test.setTimeout(60_000);
+    test.setTimeout(120_000);
     await page.goto(LAP);
     await running(page);
-    const settle = { timeout: 12_000 };
+    // The loading (props, photos, surfaces) done first, so the camera's frames don't share the CPU with it.
+    await settled(page);
+    const settle = { timeout: 25_000 };
     await page.keyboard.press("End");
     await expect.poll(async () => (await lapState(page)).target, settle).toBe(1);
     await expect.poll(async () => (await lapState(page)).t, settle).toBe(1);
@@ -386,7 +423,7 @@ test.describe("the running lap", () => {
     test.slow();
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    await page.goto(`/?force3d&q=${q}#scam-detection`);
+    await page.goto(`/?force3d&still&q=${q}#scam-detection`);
     await running(page);
     // With the whole world in: the props, the photos and every instanced mesh must come back, and at
     // q=med every pass of the look, the depth of field and the streaks included.
@@ -410,6 +447,8 @@ test.describe("the running lap", () => {
     // The same view as before the loss, give or take a little.
     const after = await canvasStats(page);
     expect(Math.abs(after.mean - before.mean), JSON.stringify({ before, after })).toBeLessThan(before.mean * 0.1 + 2);
+    // The surfaces keep their maps, and the night sky they reflect is made again.
+    expect(await page.evaluate(() => window.__lap!.surfaceMaps())).toEqual(["map", "normalMap", "roughnessMap", "envMap"]);
     expect(errors).toEqual([]);
   });
   }
@@ -429,11 +468,56 @@ test.describe("the running lap", () => {
     expect(Math.abs(s.t - s.target)).toBeLessThan(0.01);
   });
 
-  test("draws only when something moves", async ({ page }) => {
+  test("keeps drawing at rest, never more than 30 frames a second", async ({ page }) => {
+    await page.goto(LIVE);
+    await running(page);
+    await settled(page);
+    await page.waitForTimeout(300);
+    // Over 2 s: the software renderer here is slow, so the gate may space resting frames up to a second.
+    const a = (await lapState(page)).frames;
+    await page.waitForTimeout(2000);
+    const b = (await lapState(page)).frames;
+    expect(b).toBeGreaterThan(a);
+    expect(b - a).toBeLessThanOrEqual(2 * 30 + 2);
+  });
+
+  test("waits for its props, photos and surfaces before drawing at rest", async ({ page }) => {
+    await page.route("**/photos/**", async (route) => {
+      await new Promise((r) => setTimeout(r, 4000));
+      await route.continue();
+    });
+    await page.goto(LIVE);
+    await running(page);
+    await page.waitForTimeout(800);
+    const a = (await lapState(page)).frames;
+    await page.waitForTimeout(1000);
+    expect(await page.evaluate(() => window.__lap!.photos)).toBe(-1);
+    expect((await lapState(page)).frames).toBe(a);
+    await settled(page);
+    const b = (await lapState(page)).frames;
+    await expect.poll(async () => (await lapState(page)).frames, { timeout: 10_000 }).toBeGreaterThan(b);
+  });
+
+  test("stops drawing in a hidden tab", async ({ page }) => {
+    await page.goto(LIVE);
+    await running(page);
+    await settled(page);
+    await page.evaluate(() => {
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await page.waitForTimeout(200);
+    const a = (await lapState(page)).frames;
+    await page.waitForTimeout(600);
+    expect((await lapState(page)).frames).toBe(a);
+  });
+
+  test("with ?still, draws only when something moves", async ({ page }) => {
     await page.goto(LAP);
     await running(page);
-    // The props, then the photos, arriving after the first frame each ask for one redraw: let them settle.
-    await expect.poll(() => page.evaluate(() => window.__lap!.photos), { timeout: 20_000 }).toBeGreaterThanOrEqual(0);
+    // The props, the photos and the surfaces, arriving after the first frame, each ask for one redraw:
+    // let them settle.
+    await settled(page);
     await page.waitForTimeout(300);
     const a = (await lapState(page)).frames;
     await page.waitForTimeout(500);
@@ -484,6 +568,9 @@ test.describe("the HUD", () => {
     test.skip(isPhone(page), "phones scroll the text with the page");
     await page.goto(LAP);
     await running(page);
+    // A sweep through every chapter, each scroll a few software-rendered frames: once the loading is done.
+    test.slow();
+    await settled(page);
     for (const { id } of lap.stops) {
       for (const f of [0.1, 0.5, 0.9]) {
         const visible = await page.locator(`#${id}`).evaluate((s: HTMLElement, f) => {
@@ -501,6 +588,9 @@ test.describe("the HUD", () => {
     test.skip(isPhone(page), "phones scroll the text with the page");
     await page.goto(LAP);
     await running(page);
+    // A sweep through every chapter, each scroll a few software-rendered frames: once the loading is done.
+    test.slow();
+    await settled(page);
     const band = await page.locator(".wordmark").evaluate((w) => {
       const r = w.getBoundingClientRect();
       return { x: Math.ceil(r.right) + 24, y: 0, width: 560, height: Math.floor(r.top + r.height / 2) + 6 };

@@ -1,4 +1,4 @@
-import { Group, InstancedMesh, Mesh, Points, Sphere, Vector3 } from "three";
+import { Group, InstancedMesh, Mesh, MeshBasicMaterial, MeshStandardMaterial, Points, Sphere, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { circuit, CORNERS, PIT_LANE, TRACK_WIDTH } from "../src/lap/circuit";
 import type { Vec3 } from "../src/lap/keyframes";
@@ -241,6 +241,20 @@ describe("the world's trackside", () => {
       else world.reset(t);
       const at = new Vector3(...PATH(t).pos);
       for (const c of chunks) expect(c.visible, `${c.name} at t ${t}`).toBe(seen(c.boundingSphere!, at));
+    }
+  });
+});
+
+describe("the world's mood", () => {
+  it("lights the floodlights and their pools in the chapter's lamp colour", async () => {
+    const { GRADES } = await import("../src/lap/look/grade");
+    const world = buildWorld("low");
+    const heads = world.group.getObjectByName("light-heads") as InstancedMesh;
+    const pools = world.group.getObjectByName("light-pools") as InstancedMesh;
+    for (const id of ["vehicle-counter", "scam-detection"] as const) {
+      world.mood(GRADES[id], 0);
+      expect((heads.material as MeshStandardMaterial).emissive.toArray(), id).toEqual(GRADES[id].lamp);
+      expect((pools.material as MeshBasicMaterial).color.toArray(), id).toEqual(GRADES[id].lamp);
     }
   });
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { chapters, roles, site } from "../src/content";
 import { esc, renderBody, renderHead, setTotals } from "../src/render";
+import { counter } from "../src/content";
 
 const body = renderBody();
 
@@ -45,6 +46,14 @@ describe("the page as written at build time", () => {
     expect(b).toContain("<dd data-car>32</dd>");
     expect(b).toContain("<dd data-bus>3</dd>");
     expect(b).toContain("<dd data-truck>1</dd>");
+  });
+
+  it("states the traffic totals in its text, outside anything hidden from screen readers", () => {
+    setTotals({ car: 32, bus: 3, truck: 1 });
+    const seen = renderBody().replace(/<(\w+)\b[^>]*aria-hidden="true"[^>]*>[\s\S]*?<\/\1>/g, "");
+    const pairs = [...seen.matchAll(/<dl class="totals">([\s\S]*?)<\/dl>/g)].flatMap((m) => [...m[1].matchAll(/<dt>([^<]*)<\/dt><dd>([^<]*)<\/dd>/g)].map((p) => [p[1], p[2]]));
+    expect(pairs).toEqual([[counter.car, "32"], [counter.bus, "3"], [counter.truck, "1"]]);
+    expect(seen).toContain(esc(counter.final));
   });
 
   it("opens outside links in a new tab, and says so", () => {

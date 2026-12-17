@@ -85,13 +85,17 @@ function timeline() {
   const list = document.querySelector<HTMLElement>("#experience .entries");
   if (!list) return;
   const entries = [...list.querySelectorAll<HTMLElement>(":scope > .entry")];
-  // Each figure keeps its true text; the count-up is drawn by an overlay on top of it, hidden from
-  // screen readers, and the true text shows again once it lands.
+  // Each figure keeps its true text, and only that: the count-up is an overlay beside it, drawn on top of
+  // it, hidden from screen readers and left out of a copied selection; the true text shows again once it
+  // lands.
   const figures = [...list.querySelectorAll<HTMLElement>(".figure")].map((f) => {
+    const wrap = document.createElement("span");
+    wrap.className = "figure-wrap";
+    f.before(wrap);
     const count = document.createElement("span");
     count.className = "figure-count";
     count.setAttribute("aria-hidden", "true");
-    f.append(count);
+    wrap.append(f, count);
     return { f, count, to: Number(f.dataset.to), entry: f.closest<HTMLElement>(".entry")! };
   });
   scrub(list, "top 80%", "bottom 60%", (p) => {

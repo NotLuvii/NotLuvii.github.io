@@ -301,6 +301,10 @@ html {
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
+.totals-caption {
+  font-size: 0.8125rem;
+  color: var(--text-3);
+}
 .totals {
   display: flex;
   gap: 2rem;

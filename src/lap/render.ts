@@ -1,5 +1,5 @@
-import { about, chapters, education, greeting, lap, more, roles, site, thread, type Chapter } from "../content";
-import { checker, esc, getTotals, link, renderHead } from "../render";
+import { about, chapters, education, greeting, labels, lap, more, roles, site, thread, type Chapter } from "../content";
+import { checker, esc, link, renderHead, totals } from "../render";
 import { SPANS, type StopId } from "./chapters";
 
 /* The 3D lap's HTML, written from src/content.ts at build time. Every word and figure is real text in the
@@ -26,18 +26,10 @@ function grid() {
       <h1 id="grid-title" class="display" aria-label="${esc(greeting.label)}">${esc(greeting.lead)} ${esc(greeting.phrases[0])}</h1>
       <p class="lede">${esc(site.lede)}</p>
       <p class="actions">
-        <a class="pill primary" href="#scam-detection">See the work</a>
-        <a class="pill" href="${esc(site.resume)}" download>Resume <span class="pill-note">(PDF)</span></a>
+        <a class="pill primary" href="#scam-detection">${esc(labels.seeWork)}</a>
+        <a class="pill" href="${esc(site.resume)}" download>${esc(labels.resume)} <span class="pill-note">${esc(labels.pdf)}</span></a>
       </p>`
   );
-}
-
-function totals() {
-  const t = getTotals();
-  return t
-    ? `
-      <dl class="totals"><div><dt>Cars</dt><dd>${t.car}</dd></div><div><dt>Buses</dt><dd>${t.bus}</dd></div><div><dt>Trucks</dt><dd>${t.truck}</dd></div></dl>`
-    : "";
 }
 
 function sector(c: Chapter, threadLine?: string) {
@@ -88,18 +80,18 @@ function pitLane() {
     `
       <p class="eyebrow"><span class="sector">${esc(stopLabel("pit-lane"))}</span></p>
       <div id="more" class="block">
-        <h2 id="pit-lane-title" class="title">Also built</h2>
+        <h2 id="pit-lane-title" class="title">${esc(labels.alsoBuilt)}</h2>
         <ul class="projects">${projects}
         </ul>
       </div>
       <div id="experience" class="block">
-        <h2 class="title">Experience</h2>
+        <h2 class="title">${esc(labels.experience)}</h2>
         <ol class="stints">${stints}
           <li>
             <p class="when">${esc(education.date)}</p>
             <h3>${esc(education.degree)}</h3>
             <p class="meta">${esc(education.school)} · ${esc(education.place)}</p>
-            <p class="coursework">Coursework: ${esc(education.coursework)}</p>
+            <p class="coursework">${esc(labels.coursework)} ${esc(education.coursework)}</p>
           </li>
         </ol>
       </div>`
@@ -112,13 +104,13 @@ function paddock() {
     `
       <p class="eyebrow"><span class="sector">${esc(stopLabel("paddock"))}</span></p>
       <div id="about" class="block">
-        <h2 id="paddock-title" class="title">About</h2>
+        <h2 id="paddock-title" class="title">${esc(labels.about)}</h2>
         <p class="lede">${esc(about.interests)}</p>
-        <h3>How I work</h3>
-        <ul class="approach">${about.approach.map((a) => `<li>${esc(a.point)} <span class="from">From ${esc(a.from)}.</span></li>`).join("")}</ul>
-        <h3>Skills</h3>
+        <h3>${esc(labels.howIWork)}</h3>
+        <ul class="approach">${about.approach.map((a) => `<li>${esc(a.point)} <span class="from">${esc(labels.from)} ${esc(a.from)}.</span></li>`).join("")}</ul>
+        <h3>${esc(labels.skills)}</h3>
         <dl class="skills">${about.skills.map((g) => `<div><dt>${esc(g.group)}</dt><dd>${g.items.map(esc).join(", ")}</dd></div>`).join("")}</dl>
-        <p class="also-used">Also: ${about.alsoUsed.map(esc).join(", ")}.</p>
+        <p class="also-used">${esc(labels.alsoUsed)} ${about.alsoUsed.map(esc).join(", ")}.</p>
       </div>`
   );
 }
@@ -128,10 +120,10 @@ function finish() {
     "contact",
     `
       <p class="eyebrow"><span class="sector">${esc(stopLabel("contact"))}</span></p>
-      <h2 id="contact-title" class="visually-hidden">Contact</h2>
+      <h2 id="contact-title" class="visually-hidden">${esc(labels.contact)}</h2>
       <p class="title contact-line">${esc(site.availability)}</p>
       <p class="contact-email"><a href="mailto:${esc(site.email)}">${esc(site.email)}</a></p>
-      <p class="links">${link("LinkedIn", site.linkedin)}${link("GitHub", site.github)}<a class="text-link" href="${esc(site.resume)}" download>Resume (PDF)</a></p>
+      <p class="links">${link(labels.linkedin, site.linkedin)}${link(labels.github, site.github)}<a class="text-link" href="${esc(site.resume)}" download>${esc(labels.resumePdf)}</a></p>
       <p class="actions"><a class="pill" href="#grid">${esc(lap.again)}</a></p>`
   );
 }
@@ -142,7 +134,7 @@ export function renderLapBody() {
   <a class="skip" href="basic.html">${esc(lap.skip)}</a>
   <a class="wordmark" href="#grid">${esc(site.name)}</a>
   <p class="counter" data-counter>${esc(lap.stops[0].label)} · 1 / ${lap.stops.length}</p>
-  <span class="speed" data-speed aria-hidden="true"><span class="speed-value" data-speed-value>0</span> <span class="speed-unit">km/h</span><span class="speed-label">${esc(lap.speed)}</span></span>
+  <span class="speed" data-speed aria-hidden="true"><span class="speed-value" data-speed-value>0</span> <span class="speed-unit">${esc(lap.kmh)}</span><span class="speed-label">${esc(lap.speed)}</span></span>
   <a class="hud-link basic-link" href="basic.html">${esc(lap.basic)}</a>
   <a class="hud-link email" href="mailto:${esc(site.email)}">${esc(lap.emailMe)}</a>
 </header>

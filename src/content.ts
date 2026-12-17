@@ -295,6 +295,87 @@ export const about = {
   alsoUsed: ["Java", "Kotlin (Android)", "C#", "C++", "C", "TensorFlow/Keras", "OpenCV"],
 };
 
+/** The words both pages put around the facts: headings, buttons, links and notes. No new facts. */
+export const labels = {
+  seeWork: "See the work",
+  resume: "Resume",
+  pdf: "(PDF)",
+  resumePdf: "Resume (PDF)",
+  scroll: "Scroll",
+  newTab: "(opens in a new tab)",
+  skipToWork: "Skip to the work",
+  mainNav: "Main",
+  work: "Work",
+  alsoBuilt: "Also built",
+  experience: "Experience",
+  about: "About",
+  contact: "Contact",
+  howIWork: "How I work",
+  skills: "Skills",
+  coursework: "Coursework:",
+  alsoUsed: "Also:",
+  from: "From",
+  knownLimitation: "Known limitation",
+  writeEmail: "Write an email",
+  copyEmail: "Copy email address",
+  copied: "Copied",
+  copiedStatus: "Email address copied to your clipboard.",
+  copyFailed: "Couldn’t copy automatically. Select the address above and copy it.",
+  pauseMotion: "Pause motion",
+  playMotion: "Play motion",
+  backToTop: "Back to top",
+  linkedin: "LinkedIn",
+  github: "GitHub",
+} as const;
+
+/** The footer's line, from the facts above. */
+export const footer = `${site.name}, ${site.role.toLowerCase()} in ${site.city}, ${site.region}.`;
+
+/** The vehicle counter's classes, as its tally names them. */
+export const counter = { car: "Cars", bus: "Buses", truck: "Trucks", final: "Counted by the end of the clip" } as const;
+
+export type CheckKind = "phishing" | "sms" | "listing" | "link";
+/** "Try it on your own text": the checker's words. The samples, levels and messages are the scam
+    detection tool's own (its README's samples, its result screen's wording). */
+export const checkerCopy = {
+  title: "Try it on your own text",
+  note: "The tool’s own rules, copied from its source and running in your browser. Nothing is sent anywhere.",
+  kindsLabel: "What are you checking?",
+  inputLabel: "Text to check",
+  empty: "Paste something, or",
+  sample: "try a sample",
+  noScript: "The checker needs JavaScript. The recording above shows the tool itself.",
+  kinds: {
+    phishing: {
+      tab: "Email",
+      placeholder: "Paste an email to check",
+      sample:
+        "Dear Customer, Your account has been suspended due to unusual activity.\nVerify your identity immediately: https://paypal-secure.com/verify-now\nClick here to restore access. Do not ignore this message.",
+    },
+    sms: {
+      tab: "Text",
+      placeholder: "Paste a text message to check",
+      sample: "URGENT: Your bank detected unusual activity. Confirm now: https://bit.ly/xy7z\nReply YES to secure your account.",
+    },
+    listing: {
+      tab: "Listing",
+      placeholder: "Paste a listing to check",
+      sample: "iPhone 15 Pro - brand new, must sell today. Moving overseas.\nContact me on WhatsApp. Wire transfer or Western Union only. Price negotiable.",
+    },
+    link: { tab: "Link", placeholder: "Paste a link to check", sample: "https://www.amazon.com.secure-login.xyz/verify" },
+  } satisfies Record<CheckKind, { tab: string; placeholder: string; sample: string }>,
+  levels: {
+    high: { name: "High risk", guidance: "Treat as suspicious and avoid clicking links or sharing info." },
+    medium: { name: "Medium risk", guidance: "Review the flagged items before trusting this content." },
+    low: { name: "Low risk", guidance: "Few or no obvious red flags, but stay cautious." },
+  },
+  invalidUrl: "This is not a valid URL.",
+  noIssues: "No specific issues detected by this checker.",
+  /** "5 warning signs" */
+  warnings: "warning signs",
+  noWarnings: "No warning signs",
+} as const;
+
 /** The words the 3D lap adds: where each stop sits on the lap, and its controls. No new facts. */
 export const lap = {
   stops: [
@@ -314,4 +395,8 @@ export const lap = {
   speed: "Your scroll speed",
   map: "The lap",
   version3d: "3D version",
+  kmh: "km/h",
+  close: "Close",
+  /** The timing tower's rows: a skill the resume shares, or one it's missing. */
+  tower: { shared: "Shared", missing: "Missing" },
 } as const;

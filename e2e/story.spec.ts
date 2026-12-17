@@ -582,12 +582,14 @@ test.describe("scroll animations", () => {
     await ready(page);
     const list = "#experience .entries";
     const drawn = () => page.locator(list).evaluate((e) => Number(getComputedStyle(e).getPropertyValue("--drawn")));
-    // Each figure's own text is always its true value; the count-up is an overlay drawn on top of it.
+    // Each figure's text is always exactly its true value (copying it gets "75%", never "75%0%"); the
+    // count-up is an overlay beside it, drawn on top of it.
     const figures = () =>
       page.locator(`${list} .figure`).evaluateAll((els) =>
         els.map((e) => {
-          const own = [...e.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join("");
-          const count = e.querySelector(".figure-count");
+          const own = e.textContent;
+          const next = e.nextElementSibling;
+          const count = next?.classList.contains("figure-count") ? next : null;
           return { own, final: (e as HTMLElement).dataset.to + "%", count: count && getComputedStyle(count).display !== "none" ? count.textContent : null, hidden: count?.getAttribute("aria-hidden") ?? null };
         })
       );

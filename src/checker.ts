@@ -10,33 +10,17 @@
  *   does in other browsers.
  */
 
+import { checkerCopy, type CheckKind } from "./content";
+
 type Issue = { type: string; msg: string };
 type Result = { risk: number; level: "high" | "medium" | "low"; issues: Issue[] };
-type Kind = "phishing" | "sms" | "listing" | "link";
+type Kind = CheckKind;
 type Rules = Record<Kind, { run(text: string): Result }>;
 
 declare const Detectors: Rules | undefined;
 
-export const SAMPLES: Record<Kind, string> = {
-  phishing:
-    "Dear Customer, Your account has been suspended due to unusual activity.\nVerify your identity immediately: https://paypal-secure.com/verify-now\nClick here to restore access. Do not ignore this message.",
-  sms: "URGENT: Your bank detected unusual activity. Confirm now: https://bit.ly/xy7z\nReply YES to secure your account.",
-  listing: "iPhone 15 Pro - brand new, must sell today. Moving overseas.\nContact me on WhatsApp. Wire transfer or Western Union only. Price negotiable.",
-  link: "https://www.amazon.com.secure-login.xyz/verify",
-};
-
-const PLACEHOLDER: Record<Kind, string> = {
-  phishing: "Paste an email to check",
-  sms: "Paste a text message to check",
-  listing: "Paste a listing to check",
-  link: "Paste a link to check",
-};
-
-const LEVEL: Record<Result["level"], [string, string]> = {
-  high: ["High risk", "Treat as suspicious and avoid clicking links or sharing info."],
-  medium: ["Medium risk", "Review the flagged items before trusting this content."],
-  low: ["Low risk", "Few or no obvious red flags, but stay cautious."],
-};
+/** The tool's README samples, one per kind (content.ts). */
+export const SAMPLES = Object.fromEntries(Object.entries(checkerCopy.kinds).map(([k, v]) => [k, v.sample])) as Record<Kind, string>;
 
 function resetRegExps(value: unknown, seen = new Set<unknown>()) {
   if (!value || typeof value !== "object" || seen.has(value)) return;
@@ -53,7 +37,7 @@ export function check(rules: Rules, kind: Kind, text: string): Result | null {
   if (!input) return null;
   resetRegExps(rules);
   if (kind === "link" && /\s/.test(input)) {
-    return { risk: 100, level: "high", issues: [{ type: "invalid", msg: "This is not a valid URL." }] };
+    return { risk: 100, level: "high", issues: [{ type: "invalid", msg: checkerCopy.invalidUrl }] };
   }
   return rules[kind].run(input);
 }
@@ -68,7 +52,16 @@ export function mountChecker(root: HTMLElement) {
   let kind: Kind = "phishing";
 
   const empty = () => {
-    result.innerHTML = `<p class="try-empty">Paste something, or <button type="button" class="link-button" data-sample>try a sample</button>.</p>`;
+    result.replaceChildren();
+    const p = document.createElement("p");
+    p.className = "try-empty";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "link-button";
+    button.dataset.sample = "";
+    button.textContent = checkerCopy.sample;
+    p.append(`${checkerCopy.empty} `, button, ".");
+    result.append(p);
     sampleButton()!.addEventListener("click", () => {
       input.value = SAMPLES[kind];
       render();
@@ -79,7 +72,7 @@ export function mountChecker(root: HTMLElement) {
   const render = () => {
     const r = check(rules, kind, input.value);
     if (!r) return empty();
-    const [name, guidance] = LEVEL[r.level];
+    const { name, guidance } = checkerCopy.levels[r.level];
     const warnings = r.issues.filter((i) => i.type !== "legit");
     result.innerHTML = "";
     const score = document.createElement("p");
@@ -90,8 +83,8 @@ export function mountChecker(root: HTMLElement) {
     guide.textContent = guidance;
     const list = document.createElement("ul");
     list.className = "try-issues";
-    list.setAttribute("aria-label", warnings.length ? `${warnings.length} warning signs` : "No warning signs");
-    (r.issues.length ? r.issues : [{ type: "none", msg: "No specific issues detected by this checker." }]).forEach((i) => {
+    list.setAttribute("aria-label", warnings.length ? `${warnings.length} ${checkerCopy.warnings}` : checkerCopy.noWarnings);
+    (r.issues.length ? r.issues : [{ type: "none", msg: checkerCopy.noIssues }]).forEach((i) => {
       const li = document.createElement("li");
       li.textContent = i.msg;
       if (i.type === "legit") li.className = "legit";
@@ -107,7 +100,7 @@ export function mountChecker(root: HTMLElement) {
       t.tabIndex = on ? 0 : -1;
     });
     kind = tab.dataset.kind as Kind;
-    input.placeholder = PLACEHOLDER[kind];
+    input.placeholder = tab.dataset.placeholder ?? "";
     if (focus) tab.focus();
     render();
   };

@@ -1,3 +1,4 @@
+import { labels } from "./content";
 import { startField } from "./field";
 import { startGreeting } from "./greeting";
 import { mountCheckerWhenReady } from "./mount-checker";
@@ -12,10 +13,10 @@ if (copy && navigator.clipboard?.writeText) {
   copy.addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(copy.dataset.copy!);
-      copy.textContent = "Copied";
-      if (copyStatus) copyStatus.textContent = "Email address copied to your clipboard.";
+      copy.textContent = labels.copied;
+      if (copyStatus) copyStatus.textContent = labels.copiedStatus;
     } catch {
-      if (copyStatus) copyStatus.textContent = "Couldn’t copy automatically. Select the address above and copy it.";
+      if (copyStatus) copyStatus.textContent = labels.copyFailed;
     }
   });
 }
@@ -61,7 +62,7 @@ if (toggle && !reduce.matches) {
   };
   const set = (paused: boolean) => {
     toggle.classList.toggle("paused", paused);
-    label.textContent = paused ? "Play motion" : "Pause motion";
+    label.textContent = paused ? labels.playMotion : labels.pauseMotion;
     if (paused) {
       field.pause();
       greet?.pause();

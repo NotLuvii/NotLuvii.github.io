@@ -471,6 +471,28 @@
   line-height: 1;
 }
 
+/* The final totals, as text: always there, with or without motion. */
+.totals-block {
+  margin-top: 1rem;
+  font-size: 0.875rem;
+  color: var(--text-2);
+}
+.totals-block .totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  margin: 0.25rem 0 0;
+}
+.totals-block .totals div {
+  display: flex;
+  gap: 0.375rem;
+}
+.totals-block .totals dd {
+  margin: 0;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
 /* ── The thread between chapters ── */
 .thread {
   padding: clamp(5rem, 12vh, 8rem) var(--gutter) 0;
@@ -703,9 +725,13 @@ main {
   font-variant-numeric: tabular-nums;
 }
 /* A figure's own text is always its true value. While it counts up, that text is hidden and an overlay
-   (aria-hidden) shows the count in its place; once it lands, the overlay empties and the text returns. */
-.figure {
+   beside it (aria-hidden, not selectable) shows the count in its place; once it lands, the overlay
+   empties and the text returns. */
+.figure-wrap {
   position: relative;
+  display: inline-block;
+}
+.figure {
   display: inline-block;
   font-variant-numeric: tabular-nums;
 }
@@ -715,6 +741,7 @@ main {
 .figure-count {
   position: absolute;
   inset: 0;
+  user-select: none;
   color: var(--text-2);
   white-space: nowrap;
 }

@@ -1,4 +1,4 @@
-import { about, chapters, education, greeting, lap, more, roles, site, thread, type Chapter } from "./content";
+import { about, chapters, checkerCopy, counter, education, footer, greeting, labels, lap, more, roles, site, thread, type Chapter, type CheckKind } from "./content";
 
 /** Escape text for HTML. */
 export const esc = (s: string) =>
@@ -10,7 +10,7 @@ const figs = (s: string) => esc(s).replace(/(\d+)%/g, '<span class="figure" data
 const ext = (href: string) => /^https?:/.test(href);
 export const link = (label: string, href: string, cls = "text-link") =>
   `<a class="${cls}" href="${esc(href)}"${ext(href) ? ' target="_blank" rel="noopener"' : ""}>${esc(label)}${
-    ext(href) ? '<span class="visually-hidden"> (opens in a new tab)</span><span class="arrow" aria-hidden="true">↗</span>' : ""
+    ext(href) ? `<span class="visually-hidden"> ${esc(labels.newTab)}</span><span class="arrow" aria-hidden="true">↗</span>` : ""
   }</a>`;
 
 function opening() {
@@ -24,11 +24,11 @@ function opening() {
     <h1 id="title" class="display greeting" aria-label="${esc(greeting.label)}">${esc(greeting.lead)} <span class="cycle">${ghosts}<span class="cycle-now" data-cycle>${esc(greeting.phrases[0])}</span></span></h1>
     <p class="lede">${esc(site.lede)}</p>
     <p class="opening-links">
-      <a class="pill primary" href="#work">See the work</a>
-      <a class="pill" href="${esc(site.resume)}" download>Resume <span class="pill-note">(PDF)</span></a>
+      <a class="pill primary" href="#work">${esc(labels.seeWork)}</a>
+      <a class="pill" href="${esc(site.resume)}" download>${esc(labels.resume)} <span class="pill-note">${esc(labels.pdf)}</span></a>
     </p>
   </div>
-  <p class="scroll-hint" aria-hidden="true">Scroll</p>
+  <p class="scroll-hint" aria-hidden="true">${esc(labels.scroll)}</p>
 </section>`;
 }
 
@@ -40,11 +40,20 @@ export const setStillSizes = (s: StillSizes) => {
 };
 /** The vehicle counter's final totals, from its manifest (set by the build before rendering). */
 export type Totals = { car: number; bus: number; truck: number };
-let totals: Totals | null = null;
+let totals_: Totals | null = null;
 export const setTotals = (t: Totals | null) => {
-  totals = t;
+  totals_ = t;
 };
-export const getTotals = () => totals;
+export const getTotals = () => totals_;
+
+/** The counter's final totals as text (spec 6.6): real words and figures, never rewritten by script. */
+export function totals() {
+  const t = totals_;
+  return t
+    ? `
+      <div class="totals-block"><p class="totals-caption">${esc(counter.final)}</p><dl class="totals"><div><dt>${esc(counter.car)}</dt><dd>${t.car}</dd></div><div><dt>${esc(counter.bus)}</dt><dd>${t.bus}</dd></div><div><dt>${esc(counter.truck)}</dt><dd>${t.truck}</dd></div></dl></div>`
+    : "";
+}
 
 const stillSize = (c: Chapter, i: number) => stillSizes[c.sequence]?.[i] ?? [1280, c.device === "wide" ? 720 : 800];
 
@@ -64,24 +73,28 @@ function moments(c: Chapter) {
     .join("");
 }
 
+const KINDS = Object.keys(checkerCopy.kinds) as CheckKind[];
+
 export function checker() {
+  const c = checkerCopy;
+  const tabs = KINDS.map(
+    (k, i) =>
+      `<button type="button" role="tab" aria-selected="${i === 0}"${i ? ' tabindex="-1"' : ""} data-kind="${k}" data-placeholder="${esc(c.kinds[k].placeholder)}">${esc(c.kinds[k].tab)}</button>`
+  ).join("\n        ");
   return `
   <section class="try" id="try" aria-labelledby="try-title">
-    <h3 id="try-title" class="try-title">Try it on your own text</h3>
-    <p class="try-note">The tool’s own rules, copied from its source and running in your browser. Nothing is sent anywhere.</p>
+    <h3 id="try-title" class="try-title">${esc(c.title)}</h3>
+    <p class="try-note">${esc(c.note)}</p>
     <div class="try-card" data-checker>
-      <div class="segmented" role="tablist" aria-label="What are you checking?">
-        <button type="button" role="tab" aria-selected="true" data-kind="phishing">Email</button>
-        <button type="button" role="tab" aria-selected="false" tabindex="-1" data-kind="sms">Text</button>
-        <button type="button" role="tab" aria-selected="false" tabindex="-1" data-kind="listing">Listing</button>
-        <button type="button" role="tab" aria-selected="false" tabindex="-1" data-kind="link">Link</button>
+      <div class="segmented" role="tablist" aria-label="${esc(c.kindsLabel)}">
+        ${tabs}
       </div>
-      <label class="visually-hidden" for="try-input">Text to check</label>
-      <textarea id="try-input" class="try-input" rows="5" spellcheck="false" placeholder="Paste an email to check" disabled></textarea>
+      <label class="visually-hidden" for="try-input">${esc(c.inputLabel)}</label>
+      <textarea id="try-input" class="try-input" rows="5" spellcheck="false" placeholder="${esc(c.kinds[KINDS[0]].placeholder)}" disabled></textarea>
       <div class="try-result" aria-live="polite">
-        <p class="try-empty">Paste something, or <button type="button" class="link-button" data-sample disabled>try a sample</button>.</p>
+        <p class="try-empty">${esc(c.empty)} <button type="button" class="link-button" data-sample disabled>${esc(c.sample)}</button>.</p>
       </div>
-      <noscript><p class="try-empty">The checker needs JavaScript. The recording above shows the tool itself.</p></noscript>
+      <noscript><p class="try-empty">${esc(c.noScript)}</p></noscript>
     </div>
   </section>`;
 }
@@ -104,7 +117,7 @@ function chapter(c: Chapter, index: number) {
       <ol class="moments">${moments(c)}</ol>
       ${
         c.sequence === "traffic"
-          ? `<dl class="counts" data-counts aria-hidden="true"><div><dt>Cars</dt><dd data-car>${totals?.car ?? 0}</dd></div><div><dt>Buses</dt><dd data-bus>${totals?.bus ?? 0}</dd></div><div><dt>Trucks</dt><dd data-truck>${totals?.truck ?? 0}</dd></div></dl>`
+          ? `<dl class="counts" data-counts aria-hidden="true"><div><dt>${esc(counter.car)}</dt><dd data-car>${totals_?.car ?? 0}</dd></div><div><dt>${esc(counter.bus)}</dt><dd data-bus>${totals_?.bus ?? 0}</dd></div><div><dt>${esc(counter.truck)}</dt><dd data-truck>${totals_?.truck ?? 0}</dd></div></dl>${totals()}`
           : ""
       }
     </div>
@@ -112,7 +125,7 @@ function chapter(c: Chapter, index: number) {
   </div>
   <p class="recorded">${esc(c.recorded)}${c.credit ? ` ${esc(c.credit)}` : ""}</p>
   ${c.sequence === "scam" ? checker() : ""}
-  <p class="limit"><span class="limit-label">Known limitation</span> ${esc(c.limitation)}</p>
+  <p class="limit"><span class="limit-label">${esc(labels.knownLimitation)}</span> ${esc(c.limitation)}</p>
 </article>`;
 }
 
@@ -132,7 +145,7 @@ function threadSection(id: string, from: string[], to: string[], line: string, k
 function alsoBuilt() {
   return `
 <section class="section" id="more" aria-labelledby="more-title">
-  <h2 id="more-title" class="section-title">Also built</h2>
+  <h2 id="more-title" class="section-title">${esc(labels.alsoBuilt)}</h2>
   <ul class="more-list">${more
     .map(
       (p) => `
@@ -164,14 +177,14 @@ function experience() {
     .join("");
   return `
 <section class="section" id="experience" aria-labelledby="experience-title">
-  <h2 id="experience-title" class="section-title">Experience</h2>
+  <h2 id="experience-title" class="section-title">${esc(labels.experience)}</h2>
   <ol class="entries">${role}
     <li class="entry">
       <p class="when">${esc(education.date)}</p>
       <div>
         <h3>${esc(education.degree)}</h3>
         <p class="meta">${esc(education.school)} · ${esc(education.place)}</p>
-        <p class="coursework">Coursework: ${esc(education.coursework)}</p>
+        <p class="coursework">${esc(labels.coursework)} ${esc(education.coursework)}</p>
       </div>
     </li>
   </ol>
@@ -181,17 +194,17 @@ function experience() {
 function aboutSection() {
   return `
 <section class="section" id="about" aria-labelledby="about-title">
-  <h2 id="about-title" class="section-title">About</h2>
+  <h2 id="about-title" class="section-title">${esc(labels.about)}</h2>
   <div class="about-grid">
     <div>
       <p class="about-text">${esc(about.interests)}</p>
-      <h3 class="small-title">How I work</h3>
-      <ul class="approach">${about.approach.map((a) => `<li>${esc(a.point)} <span class="from">From ${esc(a.from)}.</span></li>`).join("")}</ul>
+      <h3 class="small-title">${esc(labels.howIWork)}</h3>
+      <ul class="approach">${about.approach.map((a) => `<li>${esc(a.point)} <span class="from">${esc(labels.from)} ${esc(a.from)}.</span></li>`).join("")}</ul>
     </div>
     <div>
-      <h3 class="small-title">Skills</h3>
+      <h3 class="small-title">${esc(labels.skills)}</h3>
       <dl class="skills">${about.skills.map((g) => `<div><dt>${esc(g.group)}</dt><dd>${g.items.map(esc).join(", ")}</dd></div>`).join("")}</dl>
-      <p class="also-used">Also: ${about.alsoUsed.map(esc).join(", ")}.</p>
+      <p class="also-used">${esc(labels.alsoUsed)} ${about.alsoUsed.map(esc).join(", ")}.</p>
     </div>
   </div>
 </section>`;
@@ -200,15 +213,15 @@ function aboutSection() {
 function contact() {
   return `
 <section class="contact" id="contact" aria-labelledby="contact-title">
-  <h2 id="contact-title" class="visually-hidden">Contact</h2>
+  <h2 id="contact-title" class="visually-hidden">${esc(labels.contact)}</h2>
   <p class="contact-line">${esc(site.availability)}</p>
   <p class="contact-email"><a href="mailto:${esc(site.email)}">${esc(site.email)}</a></p>
   <p class="contact-actions">
-    <a class="pill primary" href="mailto:${esc(site.email)}">Write an email</a>
-    <button type="button" class="pill" data-copy="${esc(site.email)}" hidden>Copy email address</button>
+    <a class="pill primary" href="mailto:${esc(site.email)}">${esc(labels.writeEmail)}</a>
+    <button type="button" class="pill" data-copy="${esc(site.email)}" hidden>${esc(labels.copyEmail)}</button>
   </p>
   <p class="copy-status" role="status" data-copy-status></p>
-  <p class="contact-links">${link("LinkedIn", site.linkedin)}${link("GitHub", site.github)}<a class="text-link" href="${esc(site.resume)}" download>Resume (PDF)</a></p>
+  <p class="contact-links">${link(labels.linkedin, site.linkedin)}${link(labels.github, site.github)}<a class="text-link" href="${esc(site.resume)}" download>${esc(labels.resumePdf)}</a></p>
 </section>`;
 }
 
@@ -220,27 +233,27 @@ function version3dLabel() {
 
 export function renderBody() {
   return `
-<a class="skip" href="#work">Skip to the work</a>
+<a class="skip" href="#work">${esc(labels.skipToWork)}</a>
 <header class="bar" data-bar>
   <div class="bar-inner">
     <a class="wordmark" href="#top">${esc(site.name)}</a>
-    <nav aria-label="Main">
+    <nav aria-label="${esc(labels.mainNav)}">
       <ul class="nav">
-        <li><a href="#work">Work</a></li>
-        <li><a href="#experience">Experience</a></li>
-        <li><a href="#about">About</a></li>
-        <li><a href="#contact">Contact</a></li>
+        <li><a href="#work">${esc(labels.work)}</a></li>
+        <li><a href="#experience">${esc(labels.experience)}</a></li>
+        <li><a href="#about">${esc(labels.about)}</a></li>
+        <li><a href="#contact">${esc(labels.contact)}</a></li>
       </ul>
     </nav>
-    <button class="motion-toggle" type="button" data-motion-toggle hidden><span class="motion-toggle-icon" aria-hidden="true"></span><span class="visually-hidden" data-motion-label>Pause motion</span></button>
+    <button class="motion-toggle" type="button" data-motion-toggle hidden><span class="motion-toggle-icon" aria-hidden="true"></span><span class="visually-hidden" data-motion-label>${esc(labels.pauseMotion)}</span></button>
     <a class="pill small" href="./" data-version3d hidden>${version3dLabel()}</a>
-    <a class="pill small" href="${esc(site.resume)}" download>Resume</a>
+    <a class="pill small" href="${esc(site.resume)}" download>${esc(labels.resume)}</a>
   </div>
 </header>
 <main>
   ${opening()}
   <div id="work" class="work">
-    <h2 class="visually-hidden">Work</h2>
+    <h2 class="visually-hidden">${esc(labels.work)}</h2>
     ${chapter(chapters[0], 0)}
     ${threadSection("thread-1", thread.phrases, thread.skills, thread.toResume, "chips")}
     ${chapter(chapters[1], 1)}
@@ -253,8 +266,8 @@ export function renderBody() {
   ${contact()}
 </main>
 <footer class="foot">
-  <p>${esc(site.name)}, ${esc(site.role.toLowerCase())} in ${esc(site.city)}, ${esc(site.region)}.</p>
-  <a class="text-link" href="#top">Back to top</a>
+  <p>${esc(footer)}</p>
+  <a class="text-link" href="#top">${esc(labels.backToTop)}</a>
 </footer>`;
 }
 

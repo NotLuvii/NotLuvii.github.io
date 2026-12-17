@@ -726,6 +726,88 @@ test.describe("the running lap", () => {
   });
 });
 
+test.describe("the garages' pins", () => {
+  const n = more.length;
+  /** Moves the camera to garage i's stop and waits for it to come to rest there. */
+  async function atGarage(page: Page, i: number) {
+    await toLocal(page, "pit-lane", garageSlot(i, n) + HOLD / 2);
+    // The camera there (the frame after the scroll sets its target), then at rest.
+    await expect.poll(() => page.evaluate((i) => window.__lap!.garage === i && window.__lap!.t === window.__lap!.target && window.__lap!.velocity === 0, i), { timeout: 40_000 }).toBe(true);
+  }
+  /** Every shown pin's box against every panel on screen: the pins that touch one. */
+  const overText = (page: Page) =>
+    page.evaluate(() => {
+      const meets = (a: DOMRect, b: DOMRect) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+      const panels = [...document.querySelectorAll<HTMLElement>("#track .panel")].map((p) => p.getBoundingClientRect()).filter((r) => r.bottom > 0 && r.top < innerHeight);
+      return [...document.querySelectorAll<HTMLElement>(".pin[data-shown]")].filter((p) => panels.some((r) => meets(p.getBoundingClientRect(), r))).map((p) => p.textContent);
+    });
+
+  test("at each garage, its pin shows over it and clear of the text", async ({ page }) => {
+    test.skip(isPhone(page), "pins are for desktops and tablets");
+    test.setTimeout(240_000);
+    await page.goto(`${LAP}&chapter=pit-lane`);
+    await running(page);
+    for (let i = 0; i < n; i++) {
+      await atGarage(page, i);
+      const pins = await page.evaluate(() => window.__lap!.pins());
+      expect(pins[i], `garage ${i}: ${JSON.stringify(pins)}`).toMatchObject({ name: more[i].title, shown: true });
+      expect(await overText(page), `garage ${i}`).toEqual([]);
+    }
+  });
+
+  for (const size of [{ width: 1024, height: 768 }, { width: 1280, height: 720 }])
+    test(`no pin covers the text at ${size.width} × ${size.height}`, async ({ page }) => {
+      test.skip(isPhone(page), "pins are for desktops and tablets");
+      test.setTimeout(180_000);
+      await page.setViewportSize(size);
+      await page.goto(`${LAP}&chapter=pit-lane`);
+      await running(page);
+      for (const i of [0, Math.floor(n / 2), n - 1]) {
+        await atGarage(page, i);
+        expect(await overText(page), `garage ${i}`).toEqual([]);
+      }
+    });
+
+  test("clicking a garage's pin opens its project's sheet, and closing it returns to the list", async ({ page }) => {
+    test.skip(isPhone(page), "pins are for desktops and tablets");
+    test.slow();
+    await page.goto(`${LAP}&chapter=pit-lane`);
+    await running(page);
+    await atGarage(page, 2);
+    const pin = page.locator('[data-pin="2"]');
+    await expect(pin).toHaveAttribute("data-shown", "");
+    const id = (await pin.getAttribute("data-opens"))!;
+    await pin.click();
+    await expect(page.locator(`dialog#${id}[open]`)).toHaveCount(1);
+    await expect(page.locator(`dialog#${id} h2`)).toHaveText(more[2].title);
+    expect(await axe(page)).toEqual([]);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+    await expect(page.locator(`button.garage[data-opens="${id}"]`)).toBeFocused();
+  });
+
+  test("no pins outside the pit lane and its neighbours", async ({ page }) => {
+    test.skip(isPhone(page), "pins are for desktops and tablets");
+    test.slow();
+    for (const id of ["scam-detection", "resume-analyzer", "contact"]) {
+      await page.goto(`${LAP}&chapter=${id}`);
+      await running(page);
+      await page.waitForTimeout(500);
+      expect(await page.locator(".pin[data-shown]").count(), id).toBe(0);
+      expect((await page.evaluate(() => window.__lap!.pins())).filter((p) => p.shown), id).toEqual([]);
+    }
+  });
+
+  test("no pins on phones", async ({ page }) => {
+    test.skip(!isPhone(page), "the phone layout");
+    await page.goto(`${LAP}&chapter=pit-lane`);
+    await running(page);
+    await page.waitForTimeout(1000);
+    await expect(page.locator(".pins")).toBeHidden();
+    expect(await page.locator(".pin[data-shown]").count()).toBe(0);
+  });
+});
+
 test.describe("the pit lane's sheets", () => {
   const n = more.length;
   /** Opens the pit lane at its middle and the first project's sheet from its button. */

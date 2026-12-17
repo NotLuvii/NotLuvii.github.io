@@ -541,10 +541,71 @@ li[data-now] .garage {
   }
 }
 
+/* ── Pins over the pit lane's garages (src/lap/pins.ts): a pointer shortcut to each project's sheet ── */
+.pins {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.pin {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 0.3rem 0.75rem;
+  border: 1px solid rgba(239, 236, 228, 0.28);
+  border-radius: 999px;
+  background: rgba(5, 5, 5, 0.78);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  white-space: nowrap;
+  cursor: pointer;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.3s var(--ease), border-color 0.2s var(--ease), visibility 0s linear 0.3s;
+  will-change: transform;
+}
+/* The stem, down to the top of the garage's opening. */
+.pin::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  width: 1px;
+  height: 12px;
+  background: rgba(239, 236, 228, 0.4);
+}
+.pin[data-shown] {
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity 0.3s var(--ease), border-color 0.2s var(--ease);
+}
+.pin:hover {
+  border-color: var(--signal);
+}
+@media (prefers-reduced-motion: reduce) {
+  .pin,
+  .pin[data-shown] {
+    transition: none;
+  }
+}
+@media (max-width: 47.99rem), (max-height: 29.99rem) {
+  .pins {
+    display: none;
+  }
+}
+
 /* ── Debug flags (src/lap/flags.ts) ── */
 .clean .hud,
 .clean .map {
   visibility: hidden;
+}
+/* A shown pin is visible on its own, so the box goes. */
+.clean .pins {
+  display: none;
 }
 .perf {
   position: fixed;

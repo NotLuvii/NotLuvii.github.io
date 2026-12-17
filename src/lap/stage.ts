@@ -8,6 +8,8 @@ import { FOG } from "./world/surface";
 
 export type Stage = {
   scene: Scene;
+  /** The camera, as the last frame drew it (for pinning page elements to world points). */
+  readonly camera: PerspectiveCamera;
   /** The renderer, for loaders that must know what the GPU supports (KTX2). */
   readonly renderer: WebGLRenderer;
   /** The look's pass chain the scene draws through. */
@@ -134,6 +136,7 @@ export function createStage(canvas: HTMLCanvasElement, tier: Tier, fx: readonly 
 
   return {
     scene,
+    camera,
     renderer,
     post,
     render,

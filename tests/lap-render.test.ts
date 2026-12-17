@@ -71,6 +71,18 @@ describe("the lap page as written at build time", () => {
     for (const r of roles) expect(section("pit-lane")).not.toContain(esc(r.title));
   });
 
+  it("gives each garage a pin: a pointer shortcut to its sheet, hidden from screen readers and the tab order", () => {
+    const box = body.match(/<div class="pins" aria-hidden="true">([\s\S]*?)<\/div>/);
+    expect(box).not.toBeNull();
+    const pins = [...box![1].matchAll(/<button type="button" class="pin" tabindex="-1" data-pin="(\d+)" data-opens="([^"]+)">([^<]*)<\/button>/g)];
+    expect(pins.map((p) => Number(p[1]))).toEqual(more.map((_, i) => i));
+    const lists = [...body.matchAll(/<li data-garage="(\d+)">\s*<button type="button" class="garage" data-opens="([^"]+)"/g)];
+    pins.forEach((p, i) => {
+      expect(p[2]).toBe(lists[i][2]);
+      expect(p[3]).toBe(esc(more[i].title));
+    });
+  });
+
   it("one button per project, each opening a sheet with its words", () => {
     const buttons = [...body.matchAll(/<li data-garage="(\d+)">\s*<button type="button" class="garage" data-opens="([^"]+)" aria-haspopup="dialog">([\s\S]*?)<\/button>/g)];
     expect(buttons.map((b) => Number(b[1]))).toEqual(more.map((_, i) => i));

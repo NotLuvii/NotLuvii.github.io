@@ -1,6 +1,7 @@
 import { breath, frameCost, frameGate, restReady } from "./ambient";
 import { chapterAt, chapterFromScroll, scrollFromT, tFromBounds, type Bounds } from "./chapters";
 import { bindDialogs } from "./dialog";
+import { bindPins, pinState, updatePins } from "./pins";
 import { garageAt } from "./garages";
 import { hashId, parseFlags, type Flags } from "./flags";
 import { fxFor, type FxName } from "./look/fx";
@@ -60,6 +61,8 @@ type LapDebug = {
   /** The recordings on the screens (null until their chunk loads, after the surfaces): each one's frame
       drawn, frames in, frames in all, draws so far, and for the bridge the totals it shows. */
   screens(): Record<ToolStop, ScreenState> | null;
+  /** The garages' pins: each one's name, where it stands on screen (CSS pixels), and whether it shows. */
+  pins(): { name: string; x: number; y: number; shown: boolean }[];
   /** The timing tower's rows, top down, and how many are lit (null until they're painted). */
   tower(): { rows: { skill: string; shared: boolean }[]; lit: number } | null;
   jump(key: string | number): void;
@@ -73,7 +76,10 @@ declare global {
 
 
 performance.mark("lap:start");
-bindDialogs();
+// The sheets open from the lap's own buttons; the pins over the garages open them through the list's
+// buttons, so focus comes back to the list, not to a pin hidden from screen readers.
+bindDialogs(document.getElementById("track")!);
+bindPins((button) => button.click());
 // The checker's code, the first time its sheet opens: the lap's first frame doesn't wait on it.
 document.getElementById("try")?.addEventListener("sheet:open", () => void import("../mount-checker").then((m) => m.mountCheckerWhenReady()), { once: true });
 fitPanels();
@@ -212,6 +218,7 @@ function boot() {
     boxes: () => Object.fromEntries(world.group.children.filter((o) => o.name.startsWith("landmark:")).map((o) => [o.name, o.visible])),
     garage: -1,
     screens: () => screens?.state() ?? null,
+    pins: () => pinState(),
     tower: () => screens?.tower() ?? null,
     jump,
     redraw: () => (stage.stale = true),
@@ -338,6 +345,16 @@ function boot() {
     garageItems[g]?.setAttribute("data-now", "");
     debug.garage = g;
   };
+  // The right edge of the panels' text on screen, so no pin covers it.
+  const panelEls = [...document.querySelectorAll<HTMLElement>("#track .panel")];
+  const textRight = () => {
+    let right = 0;
+    for (const el of panelEls) {
+      const r = el.getBoundingClientRect();
+      if (r.bottom > 0 && r.top < innerHeight) right = Math.max(right, r.right);
+    }
+    return right;
+  };
   // The chapter's colour grade, blended at the chapter lines: the fog, the sky and the composite follow it.
   let graded = gradeFor(0, flags.grade);
   function frame(now: number) {
@@ -384,6 +401,9 @@ function boot() {
       const b = flags.still ? { x: 0, y: 0 } : breath(time);
       const began = performance.now();
       stage.render(pose, { x: sway.x + b.x, y: sway.y + b.y }, { grade: graded.grade, warp: warpStrength, focus: pose.focus, seed: debug.frames, time });
+      // The pins follow the camera as drawn; the panels' text is measured only near the pit lane.
+      const camChapter = chapterAt(progress.value).index;
+      updatePins(stage.camera, { width: innerWidth, height: innerHeight }, camChapter, Math.abs(camChapter - pitLane) <= 1 ? textRight() : 0);
       cpuMs = performance.now() - began;
       drew = true;
       drawnT = progress.value;

@@ -31,7 +31,7 @@ export function mapPath(points: Point[], size: number, pad: number): { d: string
 
 /** Lap progress per second → km/h. A steady scroll through one chapter (a seventh of the lap) in 4 s
     reads 200 km/h; the readout tops out at 360. */
-const KMH_PER_PROGRESS = 200 / (1 / lap.stops.length / 4);
+export const KMH_PER_PROGRESS = 200 / (1 / lap.stops.length / 4);
 export function kmh(velocity: number): number {
   const v = Math.abs(velocity);
   if (Number.isNaN(v)) return 0;

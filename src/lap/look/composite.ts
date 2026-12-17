@@ -20,6 +20,14 @@ export function vignetteAt(u: number, v: number): number {
   return 1 - VIGNETTE.strength * x * x * (3 - 2 * x);
 }
 
+/** The chromatic aberration: red and blue split by `px` at the corners of a 1080-pixel-tall frame (in
+    proportion on others), nothing at the middle; the warp opens it up to `warpGain` times wider, with
+    an 8-tap radial blur and an exposure flash of up to `flash` EV. */
+export const CA = { px: 1.2, warpGain: 9, flash: 0.6, zoom: 0.07 };
+
+/** The split per unit of distance from the frame's middle (in uv), for a frame `width` × `height`. */
+export const caScale = (width: number, height: number) => (CA.px * (height / 1080)) / (0.5 * Math.hypot(width, height));
+
 /** The last pass, to the screen: exposure, tone mapping (or a plain clamp without "tone"), the sRGB
     transfer, and a triangular dither of ±1/255 so the night's gradients don't band (spec 6.4). Each
     later pass adds its term behind a #define named after it. */
@@ -37,6 +45,8 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
       uSeed: { value: 0 },
       uResolution: { value: new Vector2(1, 1) },
       uGrain: { value: new Vector2(GRAIN.shadows, GRAIN.highlights) },
+      uCA: { value: 0 },
+      uWarp: { value: 0 },
       uVignette: { value: new Vector2(VIGNETTE.strength, VIGNETTE.inner) },
     },
     vertexShader: FULLSCREEN_VERT,
@@ -48,19 +58,45 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
       uniform float uSeed;
       uniform vec2 uResolution;
       uniform vec2 uGrain;
+      uniform float uCA;
+      uniform float uWarp;
       uniform vec2 uVignette;
       varying vec2 vUv;
       ${COMMON}
       void main() {
-        vec3 c = texture2D(tScene, vUv).rgb;
+        // The chromatic split: red out, blue in, along the line from the middle. The warp widens it and
+        // blurs the frame towards the middle.
+        vec2 d = vUv - 0.5;
+        float split = 0.0;
+        #ifdef FX_CA
+          split += 1.0;
+        #endif
+        #ifdef FX_WARP
+          split += uWarp * ${CA.warpGain.toFixed(1)};
+        #endif
+        vec2 off = d * uCA * split;
+        vec3 c = vec3(0.0);
+        #ifdef FX_WARP
+          float taps = uWarp > 0.001 ? 8.0 : 1.0;
+        #else
+          float taps = 1.0;
+        #endif
+        for (int i = 0; i < 8; i++) {
+          if (float(i) >= taps) break;
+          vec2 uv = vUv - d * (float(i) / 7.0) * uWarp * ${CA.zoom.toFixed(3)};
+          c += vec3(texture2D(tScene, uv + off).r, texture2D(tScene, uv).g, texture2D(tScene, uv - off).b);
+        }
+        c /= taps;
         #ifdef FX_BLOOM
-          c += texture2D(tBloom, vUv).rgb * uBloomStrength;
+          c += vec3(texture2D(tBloom, vUv + off).r, texture2D(tBloom, vUv).g, texture2D(tBloom, vUv - off).b) * uBloomStrength;
         #endif
         c *= exp2(uExposure);
+        #ifdef FX_WARP
+          c *= exp2(uWarp * ${CA.flash.toFixed(2)});
+        #endif
         #ifdef FX_VIGNETTE
           // In light, before tone mapping, like a lens's own falloff.
-          float d = length((vUv - 0.5) * 2.0);
-          c *= 1.0 - uVignette.x * smoothstep(uVignette.y, ${CORNER.toFixed(8)}, d);
+          c *= 1.0 - uVignette.x * smoothstep(uVignette.y, ${CORNER.toFixed(8)}, length(d) * 2.0);
         #endif
         #ifdef FX_TONE
           c = acesFit(c);

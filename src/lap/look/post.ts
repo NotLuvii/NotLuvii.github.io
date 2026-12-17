@@ -13,7 +13,7 @@ import {
 } from "three";
 import { TIERS, type Tier } from "../tier";
 import { BLOOM, createBloom } from "./bloom";
-import { createComposite } from "./composite";
+import { caScale, createComposite } from "./composite";
 import { ALL_FX, type FxName } from "./fx";
 import type { Grade } from "./grade";
 import { fullScreenTriangle } from "./shaders";
@@ -37,7 +37,7 @@ export type Post = {
 };
 
 /** The passes built so far. */
-const BUILT: readonly FxName[] = ["tone", "bloom", "grain", "vignette"];
+const BUILT: readonly FxName[] = ["tone", "bloom", "grain", "vignette", "ca", "warp"];
 
 /** A float colour buffer to draw into: WebGL2 needs one of these extensions to render to half floats. */
 const halfFloatTargets = (renderer: WebGLRenderer) =>
@@ -97,6 +97,7 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
       u.tScene.value = color;
       if (bloom) u.tBloom.value = bloom.texture;
       u.uExposure.value = f.grade.exposure;
+      u.uWarp.value = f.warp;
       u.uSeed.value = f.seed % 1024;
       draw(composite, null);
     },
@@ -105,6 +106,7 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
       size.set(width, height);
       bloom?.resize(width, height);
       composite.uniforms.uResolution.value.set(width, height);
+      composite.uniforms.uCA.value = caScale(width, height);
       for (const p of lazy) p.resize(width, height);
     },
     add(pass) {

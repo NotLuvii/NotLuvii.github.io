@@ -225,7 +225,7 @@ test.describe("the look", () => {
     page.on("pageerror", (e) => errors.push(String(e)));
     await open(page, "&q=med");
     await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toContain("dof");
-    expect((await look(page)).passes).toEqual(["tone", "bloom", "grain", "vignette", "dof"]);
+    expect((await look(page)).passes).toEqual(["tone", "bloom", "grain", "vignette", "dof", "ca", "warp"]);
     expect((await canvasStats(page)).spread).toBeGreaterThan(20);
     await open(page, "&q=low");
     await page.waitForTimeout(1000);
@@ -273,5 +273,53 @@ test.describe("the look", () => {
     await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toContain("dof");
     const soft = await detail();
     expect(soft, JSON.stringify({ sharp, soft })).toBeLessThan(sharp * 0.8);
+  });
+
+  /** Records the strongest warp the lap reports on any animation frame, from the page's first script. */
+  const recordWarp = (page: Page) =>
+    page.addInitScript(() => {
+      const w = window as unknown as { __maxWarp: number };
+      w.__maxWarp = 0;
+      const tick = () => {
+        w.__maxWarp = Math.max(w.__maxWarp, window.__lap?.look().warp ?? 0);
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+  const maxWarp = (page: Page) => page.evaluate(() => (window as unknown as { __maxWarp: number }).__maxWarp);
+
+  test("crossing a line at speed warps, then the lap rests", async ({ page }) => {
+    test.slow(); // two settles at q=med under the software renderer
+    await recordWarp(page);
+    await open(page, "&q=med");
+    // Near the end of the grid, at rest.
+    await page.evaluate(() => {
+      const next = document.getElementById("scam-detection")!.getBoundingClientRect().top + scrollY;
+      scrollTo({ top: next - innerHeight * 0.3, behavior: "instant" });
+    });
+    await expect.poll(() => page.evaluate(() => window.__lap!.t === window.__lap!.target && window.__lap!.velocity === 0), { timeout: 30_000 }).toBe(true);
+    expect(await maxWarp(page)).toBe(0);
+    // Then a quick flick over the line.
+    await page.evaluate(() => {
+      const next = document.getElementById("scam-detection")!.getBoundingClientRect().top + scrollY;
+      scrollTo({ top: next + innerHeight * 0.6, behavior: "instant" });
+    });
+    await expect.poll(() => maxWarp(page), { timeout: 10_000 }).toBeGreaterThan(0);
+    await expect.poll(async () => (await look(page)).warp, { timeout: 5_000 }).toBe(0);
+    await expect.poll(() => page.evaluate(() => window.__lap!.t === window.__lap!.target && window.__lap!.velocity === 0), { timeout: 30_000 }).toBe(true);
+    // At rest, with the warp gone, nothing is drawn.
+    const frames = await page.evaluate(() => window.__lap!.frames);
+    await page.waitForTimeout(1000);
+    expect(await page.evaluate(() => window.__lap!.frames)).toBe(frames);
+  });
+
+  test("a deep link never warps", async ({ page }) => {
+    await recordWarp(page);
+    await page.goto("/?force3d&q=med#vehicle-counter");
+    await running(page);
+    await settled(page);
+    await page.waitForTimeout(1000);
+    expect(await maxWarp(page)).toBe(0);
+    expect(await page.evaluate(() => window.__lap!.chapter)).toBe(lap.stops.findIndex((s) => s.id === "vehicle-counter"));
   });
 });

@@ -4,6 +4,7 @@ import { chapterFromScroll, scrollFromT, tFromBounds, type Bounds } from "./chap
 import { hashId, parseFlags, type Flags } from "./flags";
 import { fxFor, type FxName } from "./look/fx";
 import { NEUTRAL } from "./look/grade";
+import { createWarp } from "./look/warp";
 import { updateHud } from "./hud";
 import { fitPanels, keepFocusInView } from "./panels";
 import { KEYFRAMES, PATH } from "./path";
@@ -174,7 +175,7 @@ function boot() {
       const { render, memory } = stage.renderer.info;
       return { calls: render.calls, triangles: render.triangles, geometries: memory.geometries, textures: memory.textures };
     },
-    look: () => ({ passes: [...stage.post.passes], from: "grid", to: "grid", blend: 0, warp: 0 }),
+    look: () => ({ passes: [...stage.post.passes], from: "grid", to: "grid", blend: 0, warp: warpStrength }),
     boxes: () => Object.fromEntries(world.group.children.filter((o) => o.name.startsWith("landmark:")).map((o) => [o.name, o.visible])),
     jump,
     redraw: () => (stage.stale = true),
@@ -232,6 +233,9 @@ function boot() {
   const MOVED = 1e-6;
   let pose = PATH(0);
   let poseT = 0;
+  // The speed warp at each chapter line; the lap keeps drawing while it fades, then once more at 0.
+  const warp = createWarp();
+  let warpStrength = 0;
   function frame(now: number) {
     const dt = (now - last) / 1000;
     last = now;
@@ -243,6 +247,8 @@ function boot() {
     debug.velocity = progress.velocity;
     debug.chapter = chapterFromScroll(scrollY, bounds);
     const moved = progress.value !== drawnT || Math.abs(sway.x - drawnX) > MOVED || Math.abs(sway.y - drawnY) > MOVED;
+    const warped = warpStrength > 0;
+    warpStrength = fx.includes("warp") ? warp.step(progress.value, progress.velocity, dt, jumped || first) : 0;
     if (jumped) {
       jumped = false;
       world.reset(progress.value);
@@ -255,9 +261,9 @@ function boot() {
       poseT = progress.value;
     }
     updateHud({ index: debug.chapter, pose, velocity: progress.velocity }, now);
-    if (!stage.lost && (moved || stage.stale)) {
+    if (!stage.lost && (moved || stage.stale || warped || warpStrength > 0)) {
       world.cull(pose.pos);
-      stage.render(pose, sway, { grade: NEUTRAL, warp: 0, focus: pose.focus, seed: debug.frames });
+      stage.render(pose, sway, { grade: NEUTRAL, warp: warpStrength, focus: pose.focus, seed: debug.frames });
       drawnT = progress.value;
       drawnX = sway.x;
       drawnY = sway.y;

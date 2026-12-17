@@ -23,11 +23,11 @@
 html {
   scroll-padding-top: calc(var(--hud-h) + 1rem);
   scroll-padding-bottom: calc(var(--map-h) + 1rem);
-  /* The scrollbar's room is kept while a sheet holds the page still, so nothing shifts. */
-  scrollbar-gutter: stable;
 }
+/* A sheet holds the page still; the scrollbar's room is kept while it's gone, so nothing shifts. */
 html[data-dialog] {
   overflow: hidden;
+  scrollbar-gutter: stable;
 }
 :focus-visible {
   outline: 2px solid var(--focus);

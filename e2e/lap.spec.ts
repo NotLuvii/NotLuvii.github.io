@@ -682,12 +682,14 @@ test.describe("the pit lane's sheets", () => {
       const i = tops.findIndex((s) => s.id === "pit-lane");
       scrollTo({ top: tops[i].top + local * (tops[i + 1].top - tops[i].top), behavior: "instant" });
     }, local);
+    // The camera eases there (a long way, slow on the software renderer): the list follows the camera.
+    await expect.poll(() => page.evaluate(() => window.__lap!.garage), { timeout: 30_000 }).toBe(3);
     await expect(page.locator('li[data-garage="3"][data-now]')).toHaveCount(1);
     await expect(page.locator("li[data-now]")).toHaveCount(1);
     expect(await page.evaluate(() => window.__lap!.garage)).toBe(3);
     await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+    await expect.poll(() => page.evaluate(() => window.__lap!.garage), { timeout: 30_000 }).toBe(-1);
     await expect(page.locator("li[data-now]")).toHaveCount(0);
-    expect(await page.evaluate(() => window.__lap!.garage)).toBe(-1);
   });
 
   test("axe passes with a sheet open", async ({ page }) => {

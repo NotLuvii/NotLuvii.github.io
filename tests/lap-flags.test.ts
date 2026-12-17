@@ -23,6 +23,12 @@ describe("URL flags", () => {
     expect(parseFlags("").fx).toBeUndefined();
   });
 
+  it("reads ?grade=none, which leaves every chapter ungraded", () => {
+    expect(parseFlags("?grade=none").grade).toBe("none");
+    expect(parseFlags("?grade=warm").grade).toBeUndefined();
+    expect(parseFlags("").grade).toBeUndefined();
+  });
+
   it("has every switch off with no flags", () => {
     expect(none).toEqual({ clean: false, perf: false, force3d: false });
   });

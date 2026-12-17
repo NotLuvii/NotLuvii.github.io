@@ -102,6 +102,13 @@ export function gradeAt(t: number): { from: StopId; to: StopId; blend: number; g
   return { from: id, to: id, blend: 0, grade: GRADES[id] };
 }
 
+/** The grade at lap progress t, or with ?grade=none the grid's neutral night everywhere (the chapter
+    lines are still reported). */
+export function gradeFor(t: number, mode?: "none"): ReturnType<typeof gradeAt> {
+  const at = gradeAt(t);
+  return mode === "none" ? { ...at, grade: NEUTRAL } : at;
+}
+
 /** Sets the scene's fog and background and the sky dome's colours to a grade. */
 export function applyGrade(scene: Scene, sky: Mesh, g: Grade): void {
   const fog = scene.fog as Fog | null;

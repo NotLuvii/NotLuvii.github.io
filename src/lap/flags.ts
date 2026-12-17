@@ -4,7 +4,7 @@ import { ALL_FX, type FxName } from "./look/fx";
 import type { Tier } from "./tier";
 
 /** The debug flags in the address (spec 6.5). */
-export type Flags = { s?: number; q?: Tier; clean: boolean; perf: boolean; chapter?: StopId; force3d: boolean; fx?: FxName[] | "none" };
+export type Flags = { s?: number; q?: Tier; clean: boolean; perf: boolean; chapter?: StopId; force3d: boolean; fx?: FxName[] | "none"; grade?: "none" };
 
 const TIER_NAMES: readonly string[] = ["low", "med", "high"];
 const STOP_IDS: readonly string[] = lap.stops.map((s) => s.id);
@@ -23,6 +23,8 @@ export function parseFlags(search: string): Flags {
   const fx = p.get("fx");
   if (fx === "none") flags.fx = "none";
   else if (fx) flags.fx = fx.split(",").filter((n): n is FxName => (ALL_FX as readonly string[]).includes(n));
+  // ?grade=none: every chapter in the grid's neutral night (for comparing what the grades do).
+  if (p.get("grade") === "none") flags.grade = "none";
   return flags;
 }
 

@@ -3,8 +3,9 @@
  * stop, and a video of one steady scroll from the top to the bottom. Needs the built site running,
  * e.g. `npm run build && npm run preview`.
  *
- *   node tools/lap-tour.mjs <baseURL> <outDir>
+ *   node tools/lap-tour.mjs <baseURL> <outDir> [query]
  *   node tools/lap-tour.mjs http://localhost:4173 test-results/lap-tour
+ *   LAP_CHANNEL=msedge node tools/lap-tour.mjs http://localhost:4173 docs/previews/phase-4 "&q=med"
  *
  * Writes <outDir>/<n>-<stop>-start.png and <n>-<stop>-mid.png (1440×900), <outDir>/contact-sheet.png
  * (the stills in stop order, 4 across, each labelled) and <outDir>/tour.webm (45 s). Playwright's bundled Chromium draws WebGL in software; for real frame rates point it at a
@@ -15,8 +16,8 @@ import { mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
 
-const [, , baseURL, outDir] = process.argv;
-if (!baseURL || !outDir) throw new Error("usage: lap-tour.mjs <baseURL> <outDir>");
+const [, , baseURL, outDir, query = ""] = process.argv;
+if (!baseURL || !outDir) throw new Error("usage: lap-tour.mjs <baseURL> <outDir> [query, e.g. &q=med]");
 mkdirSync(outDir, { recursive: true });
 
 const VIEWPORT = { width: 1440, height: 900 };
@@ -26,13 +27,24 @@ const executablePath = process.env.PW_CHROMIUM_PATH || undefined;
 // A real browser (by channel or path) is asked to draw with the GPU, even headless.
 const gpu = channel || executablePath ? ["--enable-gpu", "--ignore-gpu-blocklist", ...(process.platform === "win32" ? ["--use-angle=d3d11"] : [])] : [];
 const browser = await chromium.launch({ channel, executablePath, args: gpu });
-const url = (hash = "") => `${baseURL.replace(/\/$/, "")}/?force3d${hash}`;
+const url = (hash = "") => `${baseURL.replace(/\/$/, "")}/?force3d${query}${hash}`;
 
-/** Waits until the lap is drawing, its props and photos have arrived, and the camera has come to rest on
-    the scroll position (the speed readout then reads 0 within 100 ms). */
+/** Waits until the lap is drawing, its props and photos have arrived, the passes that load after the first
+    frame (depth of field, streaks) are in, and the camera has come to rest on the scroll position (the
+    speed readout then reads 0 within 100 ms). */
 async function settled(page) {
   await page.waitForSelector("html[data-lap=running]", { timeout: 30_000 });
   await page.waitForFunction(() => window.__lap.photos >= 0, null, { timeout: 30_000 });
+  // The passes have stopped arriving: the same list for a whole second.
+  await page.waitForFunction(
+    () => {
+      const now = window.__lap.look().passes.join();
+      if (window.__passes !== now) [window.__passes, window.__passesAt] = [now, performance.now()];
+      return performance.now() - window.__passesAt > 1000;
+    },
+    null,
+    { timeout: 30_000, polling: 100 },
+  );
   await page.waitForFunction(() => window.__lap.t === window.__lap.target && window.__lap.velocity === 0, null, { timeout: 30_000 });
   await page.waitForTimeout(250);
 }

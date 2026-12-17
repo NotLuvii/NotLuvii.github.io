@@ -2,7 +2,7 @@ import { mountCheckerWhenReady } from "../mount-checker";
 import { chapterFromScroll, scrollFromT, tFromBounds, type Bounds } from "./chapters";
 import { hashId, parseFlags, type Flags } from "./flags";
 import { fxFor, type FxName } from "./look/fx";
-import { applyGrade, gradeAt } from "./look/grade";
+import { applyGrade, gradeFor } from "./look/grade";
 import { createWarp } from "./look/warp";
 import { updateHud } from "./hud";
 import { fitPanels, keepFocusInView } from "./panels";
@@ -245,7 +245,7 @@ function boot() {
   const warp = createWarp();
   let warpStrength = 0;
   // The chapter's colour grade, blended at the chapter lines: the fog, the sky and the composite follow it.
-  let graded = gradeAt(0);
+  let graded = gradeFor(0, flags.grade);
   function frame(now: number) {
     const dt = (now - last) / 1000;
     last = now;
@@ -273,7 +273,7 @@ function boot() {
     updateHud({ index: debug.chapter, pose, velocity: progress.velocity }, now);
     if (!stage.lost && (moved || stage.stale || warped || warpStrength > 0)) {
       world.cull(pose.pos);
-      graded = gradeAt(progress.value);
+      graded = gradeFor(progress.value, flags.grade);
       applyGrade(stage.scene, world.sky, graded.grade);
       stage.render(pose, sway, { grade: graded.grade, warp: warpStrength, focus: pose.focus, seed: debug.frames });
       drawnT = progress.value;

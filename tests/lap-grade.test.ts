@@ -76,3 +76,16 @@ describe("the grade per chapter", () => {
     expect(u.uHorizon.value.toArray()).toEqual(g.sky.horizon);
   });
 });
+
+describe("?grade=none", () => {
+  it("keeps the grid's night everywhere, with the chapter lines still reported", async () => {
+    const { gradeFor } = await import("../src/lap/look/grade");
+    const { NEUTRAL } = await import("../src/lap/look/grade");
+    for (const t of [0, 0.3, chapterStart(3), 0.9, 1]) {
+      const off = gradeFor(t, "none");
+      expect(off.grade).toBe(NEUTRAL);
+      expect({ from: off.from, to: off.to, blend: off.blend }).toEqual({ from: gradeAt(t).from, to: gradeAt(t).to, blend: gradeAt(t).blend });
+      expect(gradeFor(t).grade).toEqual(gradeAt(t).grade);
+    }
+  });
+});

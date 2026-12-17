@@ -63,6 +63,18 @@ export const LANDMARKS: Landmark[] = [
     size: [5, 22, 5],
     label: toolName("resume-analyzer"),
   },
+  // Sector 2: a screen for the resume analyzer's recording, 30 m past the tower and further from the track,
+  // so the reading shot holds both: the tower in the middle, the screen to its right, clear of the text
+  // panel on the left and the map in the corner.
+  {
+    stop: "resume-analyzer",
+    kind: "screen",
+    u: (CORNERS[firstEsses].u + CORNERS[lastEsses].u) / 2 + metres(30),
+    side: OFF + 27,
+    height: 2.5,
+    size: [14, 8, 0.6],
+    label: toolName("resume-analyzer"),
+  },
   // Sector 3: a camera bridge over the middle of the back straight.
   {
     stop: "vehicle-counter",

@@ -1,10 +1,12 @@
-import { Color, DirectionalLight, HemisphereLight, InstancedMesh, Mesh, MeshStandardMaterial, type Object3D, Points, type PointsMaterial, type ShaderMaterial, Vector3 } from "three";
+import { Color, DirectionalLight, HemisphereLight, InstancedMesh, MathUtils, Mesh, MeshStandardMaterial, type Object3D, PerspectiveCamera, Points, type PointsMaterial, type ShaderMaterial, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { lap, more } from "../src/content";
-import { PIT_LANE, TRACK_WIDTH } from "../src/lap/circuit";
+import { globalT } from "../src/lap/chapters";
+import { circuit, PIT_LANE, TRACK_WIDTH } from "../src/lap/circuit";
 import { LANDMARKS } from "../src/lap/landmarks";
 import { PATH } from "../src/lap/path";
 import { buildWorld } from "../src/lap/world";
+import { place } from "../src/lap/world/placement";
 
 const stops = lap.stops.map((s) => s.id);
 const of = (stop: string) => LANDMARKS.filter((l) => l.stop === stop);
@@ -15,9 +17,57 @@ describe("the landmarks", () => {
     expect(LANDMARKS.map((l) => stops.indexOf(l.stop))).toEqual([...LANDMARKS.map((l) => stops.indexOf(l.stop))].sort((a, b) => a - b));
   });
 
-  it("puts a screen, a tower or a bridge in each tool sector, exactly one", () => {
-    for (const s of ["scam-detection", "resume-analyzer", "vehicle-counter"])
-      expect(of(s).filter((l) => ["screen", "tower", "bridge"].includes(l.kind)), s).toHaveLength(1);
+  it("puts a screen in Sector 1, a timing tower and a screen in Sector 2, a camera bridge in Sector 3", () => {
+    const kinds = (s: string) => of(s).filter((l) => ["screen", "tower", "bridge"].includes(l.kind)).map((l) => l.kind).sort();
+    expect(kinds("scam-detection")).toEqual(["screen"]);
+    expect(kinds("resume-analyzer")).toEqual(["screen", "tower"]);
+    expect(kinds("vehicle-counter")).toEqual(["bridge"]);
+  });
+
+  it("Sector 2's screen and tower share the reading shot, clear of each other, the panel and the map", () => {
+    // In a 16:10 window, as wide as a desktop's: the text panel covers the left of the frame (x < −0.2), the
+    // map and the chapter list its bottom-right corner (x > 0.65, y < −0.53), the HUD its top (y > 0.85).
+    // From 0.4 to 0.64 the shot holds on the tower; after that the camera turns for the next corner.
+    for (const local of [0.4, 0.5, 0.58, 0.64]) {
+      const pose = PATH(globalT(stops.indexOf("resume-analyzer"), local));
+      const camera = new PerspectiveCamera(pose.fov, 16 / 10, 0.1, 2000);
+      camera.position.set(...pose.pos);
+      camera.lookAt(...pose.look);
+      camera.rotateZ(MathUtils.degToRad(pose.roll));
+      camera.updateMatrixWorld();
+      const rect = (kind: string) => {
+        const l = of("resume-analyzer").find((l) => l.kind === kind)!;
+        const { position, yaw } = place(l, "reader");
+        const [w, h, d] = l.size;
+        const xs: number[] = [];
+        const ys: number[] = [];
+        for (const x of [-w / 2, w / 2])
+          for (const y of [0, l.height + h])
+            for (const z of [-d / 2, d / 2]) {
+              const p = new Vector3(x, y, z).applyAxisAngle(new Vector3(0, 1, 0), yaw).add(new Vector3(...position)).project(camera);
+              expect(p.z, `${kind} in front at ${local}`).toBeLessThan(1);
+              xs.push(p.x);
+              ys.push(p.y);
+            }
+        return { left: Math.min(...xs), right: Math.max(...xs), bottom: Math.min(...ys), top: Math.max(...ys) };
+      };
+      const [tower, screen] = [rect("tower"), rect("screen")];
+      const at = `${local}: ${JSON.stringify({ tower, screen })}`;
+      expect(screen.left, at).toBeGreaterThan(-0.2);
+      expect(screen.right, at).toBeLessThan(1);
+      expect(screen.top, at).toBeLessThan(0.85);
+      expect(screen.bottom, at).toBeGreaterThan(-1);
+      expect(screen.right < 0.65 || screen.bottom > -0.53, `clear of the map: ${at}`).toBe(true);
+      const apart = tower.right < screen.left || screen.right < tower.left || tower.top < screen.bottom || screen.top < tower.bottom;
+      expect(apart, `apart: ${at}`).toBe(true);
+    }
+  });
+
+  it("the path's screen is Sector 1's", () => {
+    const screen = of("scam-detection").find((l) => l.kind === "screen")!;
+    const middle = circuit.at(screen.u, screen.side, screen.height + screen.size[1] / 2);
+    const k = PATH(globalT(stops.indexOf("scam-detection"), 0.5));
+    expect(Math.hypot(k.look[0] - middle[0], k.look[1] - middle[1], k.look[2] - middle[2])).toBeLessThan(1);
   });
 
   it("gives the pit lane a garage per project, labelled with its title, in content order, along the pit lane", () => {

@@ -13,6 +13,8 @@ import { Progress, Spring2 } from "./progress";
 import { createStage, type Stage } from "./stage";
 import { chooseTier } from "./tier";
 import { buildWorld } from "./world";
+import type { ScreenState, Screens } from "./world/screens";
+import type { ToolStop } from "./screens";
 
 /* The lap: a fixed WebGL canvas behind a tall native scroll track of real text. Scroll position becomes
    a damped 0–1 progress, and the camera samples a keyframed path with it. The text never waits on any
@@ -55,6 +57,9 @@ type LapDebug = {
   look(): { passes: FxName[]; from: string; to: string; blend: number; warp: number };
   /** The pit-lane garage the camera is at (its project's index), −1 elsewhere. */
   garage: number;
+  /** The recordings on the screens (null until their chunk loads, after the surfaces): each one's frame
+      drawn, frames in, frames in all, draws so far, and for the bridge the totals it shows. */
+  screens(): Record<ToolStop, ScreenState> | null;
   jump(key: string | number): void;
   redraw(): void;
 };
@@ -204,6 +209,7 @@ function boot() {
     look: () => ({ passes: [...stage.post.passes], from: graded.from, to: graded.to, blend: graded.blend, warp: warpStrength }),
     boxes: () => Object.fromEntries(world.group.children.filter((o) => o.name.startsWith("landmark:")).map((o) => [o.name, o.visible])),
     garage: -1,
+    screens: () => screens?.state() ?? null,
     jump,
     redraw: () => (stage.stale = true),
   };
@@ -261,7 +267,20 @@ function boot() {
         debug.surfaces = s;
         surfacePrograms = new Set(programs().map((p) => p.id));
         stage.stale = true;
+        void loadScreensLater();
       });
+
+  /** The recordings on the screens, in a chunk of their own once the surfaces are in. */
+  let screens: Screens | undefined;
+  const loadScreensLater = () =>
+    import("./world/screens")
+      .then(({ createScreens }) => {
+        screens = createScreens(world.group, tier, base);
+        stage.stale = true;
+      })
+      .catch((e: unknown) => console.warn("The screens didn't load, so they stay dark.", e));
+  // After a lost GPU context, the screens draw their pictures again.
+  canvas.addEventListener("webglcontextrestored", () => screens?.refresh());
   // The shaders there were when the surfaces swapped in, to count those the next frame compiles.
   let surfacePrograms: Set<number> | undefined;
   const programs = () => (stage.renderer.info.programs ?? []) as { id: number }[];
@@ -336,6 +355,8 @@ function boot() {
     debug.velocity = progress.velocity;
     debug.chapter = chapterFromScroll(scrollY, bounds);
     markGarage(progress.value);
+    // A screen whose frame changed (the lap moved, or a frame came in) draws the lap.
+    if (screens?.update(progress.value)) stage.stale = true;
     const moved = progress.value !== drawnT || Math.abs(sway.x - drawnX) > MOVED || Math.abs(sway.y - drawnY) > MOVED;
     const warped = warpStrength > 0;
     warpStrength = fx.includes("warp") ? warp.step(progress.value, progress.velocity, dt, jumped || first) : 0;

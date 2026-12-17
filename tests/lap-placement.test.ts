@@ -43,7 +43,7 @@ describe("where the props go", () => {
 
   it("turns each prop the reader reads to face the camera at that moment", () => {
     const readers = LANDMARKS.filter((l) => specFor(l)!.align === "reader");
-    expect(readers.map((l) => l.kind).sort()).toEqual(["garage", "garage", "garage", "garage", "garage", "garage", "garage", "paddock", "screen", "tower"]);
+    expect(readers.map((l) => l.kind).sort()).toEqual(["garage", "garage", "garage", "garage", "garage", "garage", "garage", "paddock", "screen", "screen", "tower"]);
     for (const l of readers) {
       const { position, yaw } = place(l, "reader");
       const cam = readingCamera(l);

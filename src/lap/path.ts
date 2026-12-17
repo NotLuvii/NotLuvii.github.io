@@ -49,7 +49,7 @@ const T = CORNERS.map((c) => c.u);
 const [T1, T2, T3, , T5, T6, T7, T8] = T;
 const one = (kind: Landmark["kind"]) => LANDMARKS.find((l) => l.kind === kind)!;
 const gantry = one("gantry");
-const screen = one("screen");
+const screen = LANDMARKS.find((l) => l.kind === "screen" && l.stop === "scam-detection")!;
 const tower = one("tower");
 const bridge = one("bridge");
 const paddock = one("paddock");

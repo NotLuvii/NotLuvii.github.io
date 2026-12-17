@@ -38,6 +38,10 @@ describe("the initial-JS budget", () => {
     expect(problems(Buffer.from('l.className="try-issues";'))).toEqual(["The checker is in the lap's initial scripts; it loads when its sheet first opens."]);
   });
 
+  it("rejects an initial script that carries the screens, which load after the surfaces", () => {
+    expect(problems(Buffer.from('t.name=`recording:${e.name}`;'))).toEqual(["The screens are in the lap's initial scripts; they load after the surfaces."]);
+  });
+
   it("measures gzip at level 9, as a static host serves it", () => {
     const buf = Buffer.from("const a = 1;\n".repeat(500));
     expect(gzipSize(buf)).toBe(gzipSync(buf, { level: 9 }).length);

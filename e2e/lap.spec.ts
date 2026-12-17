@@ -1,6 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { checkerCopy, lap, more, site } from "../src/content";
+import { chapterAt } from "../src/lap/chapters";
 import { garageSlot, HOLD } from "../src/lap/garages";
+import { frameAt, READING, type ToolStop } from "../src/lap/screens";
 import { axe } from "./helpers";
 import { canvasSpread, canvasStats, lapState, running, settled } from "./lap-helpers";
 
@@ -14,6 +16,21 @@ import { canvasSpread, canvasStats, lapState, running, settled } from "./lap-hel
 const LAP = "/?force3d&q=low&still";
 const LIVE = "/?force3d&q=low";
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 700;
+
+/** Scrolls to a point `local` of the way through a chapter's share of the page. */
+const toLocal = (page: Page, id: string, local: number) =>
+  page.evaluate(
+    ([id, local]) => {
+      const tops = [...document.querySelectorAll<HTMLElement>("#track > section.stop")].map((s) => ({ id: s.id, top: s.getBoundingClientRect().top + scrollY }));
+      const i = tops.findIndex((s) => s.id === id);
+      const end = i + 1 < tops.length ? tops[i + 1].top : document.documentElement.scrollHeight - innerHeight;
+      scrollTo({ top: tops[i].top + (local as number) * (end - tops[i].top), behavior: "instant" });
+    },
+    [id, local] as const,
+  );
+/** A screen's state, once the screens' chunk is in. */
+const screen = (page: Page, stop: ToolStop) => page.evaluate((stop) => window.__lap!.screens()?.[stop] ?? null, stop);
+const screensIn = (page: Page) => expect.poll(() => page.evaluate(() => window.__lap!.screens() !== null), { timeout: 40_000 }).toBe(true);
 
 /** The focused control: on screen, and clear of the HUD and the map. Both let the pointer through, so
     elementFromPoint can't see them: this checks by geometry. On phones the map is a solid bar, so its
@@ -299,6 +316,81 @@ test.describe("the running lap", () => {
     expect(errors).toEqual([]);
   });
 
+  test("the recordings play as their chapters pass", async ({ page, request }) => {
+    test.slow();
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto(`${LAP}#scam-detection`);
+    await running(page);
+    await settled(page);
+    await screensIn(page);
+    for (const stop of ["scam-detection", "resume-analyzer"] as const) {
+      const w = READING[stop];
+      await toLocal(page, stop, (w[0] + w[1]) / 2);
+      // Every frame in, and the camera at rest: then the frame shown is the one for where the camera is.
+      await expect.poll(async () => { const s = await screen(page, stop); return s && s.loaded === s.frames && s.frames > 0; }, { timeout: 40_000 }).toBe(true);
+      await expect.poll(() => page.evaluate(() => window.__lap!.t === window.__lap!.target && window.__lap!.velocity === 0), { timeout: 40_000 }).toBe(true);
+      const { local } = chapterAt(await page.evaluate(() => window.__lap!.t));
+      const s = (await screen(page, stop))!;
+      expect(Math.abs(s.frame - frameAt(local, w, s.frames)), `${stop}: ${JSON.stringify(s)}`).toBeLessThanOrEqual(2);
+      expect(s.drawn).toBeGreaterThan(0);
+    }
+    // The bridge at its window's end: the last frame, and the clip's final totals beside it.
+    const manifest = (await (await request.get("/sequences/traffic/manifest.json")).json()) as { desktop: { counts: { car: number; bus: number; truck: number }[] } };
+    const totals = manifest.desktop.counts.at(-1);
+    await toLocal(page, "vehicle-counter", READING["vehicle-counter"][1] + 0.05);
+    await expect.poll(async () => (await screen(page, "vehicle-counter"))?.counts, { timeout: 40_000 }).toEqual(totals);
+    expect(errors).toEqual([]);
+  });
+
+  test("frames load only near their chapter", async ({ page }) => {
+    test.slow();
+    const asked: { at: number; url: string }[] = [];
+    let at = 0;
+    page.on("request", (r) => r.url().includes("/sequences/") && asked.push({ at, url: r.url() }));
+    // At the grid: nothing until the world has loaded, then only the next chapter's recording.
+    await page.goto(LAP);
+    await running(page);
+    const early = asked.length;
+    await settled(page);
+    await screensIn(page);
+    await page.waitForTimeout(3000);
+    const named = (n: string) => asked.filter((r) => r.at === at && r.url.includes(`/sequences/${n}/`) && r.url.endsWith(".webp"));
+    expect(early, "requested before the first frame").toBe(0);
+    expect(named("resume")).toEqual([]);
+    expect(named("traffic")).toEqual([]);
+    // At Sector 1: its own recording and the next one's, but not the counter's, two chapters on.
+    at = 1;
+    await page.evaluate(() => (location.hash = "#scam-detection"));
+    await expect.poll(() => named("resume").length, { timeout: 20_000 }).toBeGreaterThan(0);
+    await page.waitForTimeout(2000);
+    expect(named("traffic")).toEqual([]);
+  });
+
+  test("a frame that can't load leaves the screen on the nearest it has", async ({ page }) => {
+    test.slow();
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    // Every third scam frame fails (file numbers start at 001, frame indices at 0).
+    const failed = (url: string) => (Number(/\/(\d{3})\.webp$/.exec(url)![1]) - 1) % 3 === 0;
+    await page.route("**/sequences/scam/desktop/*.webp", (r) => (failed(r.request().url()) ? r.abort() : r.continue()));
+    await page.goto(`${LAP}#scam-detection`);
+    await running(page);
+    await settled(page);
+    await screensIn(page);
+    // Where the screen wants frame 21, one of the failed ones.
+    const w = READING["scam-detection"];
+    await toLocal(page, "scam-detection", w[0] + ((w[1] - w[0]) * 21) / 73);
+    await expect.poll(async () => { const s = await screen(page, "scam-detection"); return s ? s.loaded : 0; }, { timeout: 40_000 }).toBe(49);
+    await expect.poll(() => page.evaluate(() => window.__lap!.t === window.__lap!.target && window.__lap!.velocity === 0), { timeout: 40_000 }).toBe(true);
+    const s = (await screen(page, "scam-detection"))!;
+    const want = frameAt(chapterAt(await page.evaluate(() => window.__lap!.t)).local, w, 74);
+    expect(s.drawn).toBeGreaterThan(0);
+    expect(s.frame % 3, JSON.stringify({ s, want })).not.toBe(0);
+    expect(Math.abs(s.frame - want), JSON.stringify({ s, want })).toBeLessThanOrEqual(1);
+    expect(errors).toEqual([]);
+  });
+
   for (const q of ["low", "med"] as const)
     test(`the world stays within its draw budget at q=${q}`, async ({ page }, info) => {
       test.skip(q === "med" && info.project.name !== "desktop", "the medium tier's caps are for desktops");
@@ -462,6 +554,10 @@ test.describe("the running lap", () => {
       await expect
         .poll(() => page.evaluate(() => window.__lap!.look().passes), { timeout: 20_000 })
         .toEqual(["tone", "bloom", "grain", "vignette", "dof", "ca", "warp", "streaks", "dirt"]);
+    // The screens too: Sector 1's is in the shot.
+    await screensIn(page);
+    await expect.poll(async () => (await screen(page, "scam-detection"))?.drawn ?? 0, { timeout: 40_000 }).toBeGreaterThan(0);
+    const shown = (await screen(page, "scam-detection"))!;
     await page.evaluate(() => window.__lap!.redraw());
     await page.waitForTimeout(300);
     const before = await canvasStats(page);
@@ -484,6 +580,9 @@ test.describe("the running lap", () => {
     expect(await page.evaluate(() => window.__lap!.surfaceMaps())).toEqual(["map", "normalMap", "roughnessMap", "envMap"]);
     expect(skyAfter).not.toBeNull();
     expect(skyAfter).not.toBe(skyBefore);
+    // The screens draw their pictures again, at the same frame.
+    await expect.poll(async () => (await screen(page, "scam-detection"))!.drawn).toBeGreaterThan(shown.drawn);
+    expect((await screen(page, "scam-detection"))!.frame).toBe(shown.frame);
     expect(errors).toEqual([]);
   });
   }

@@ -144,6 +144,13 @@ describe("the trackside dressing", () => {
   const all: (Mesh | Points)[] = [];
   d.group.traverse((o) => (o instanceof Mesh || o instanceof Points) && all.push(o));
 
+  it("the new screen displaces no boards: every photo keeps its board, and the lights and trees stay", () => {
+    // Counts before Sector 2's screen stood beside the timing tower (Phase 4b's layout at density 1).
+    expect(L.hoardings).toHaveLength(28);
+    expect(L.towers.length).toBeGreaterThanOrEqual(Math.floor(31 * 0.95));
+    expect(L.trees.length).toBeGreaterThanOrEqual(Math.floor(700 * 0.95));
+  });
+
   it("draws each kind in one call, with twelve photo boards of their own", () => {
     const photo = all.filter((o) => o.name.startsWith("hoarding-photo-"));
     expect(photo).toHaveLength(12);

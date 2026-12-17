@@ -44,6 +44,7 @@ export function problems(buf) {
   if (buf.includes("#define PASS_DOF")) found.push("The depth of field is in the lap's initial scripts; it loads after the first frame.");
   if (buf.includes("#define PASS_STREAKS")) found.push("The streaks are in the lap's initial scripts; they load after the first frame.");
   if (buf.includes("try-issues")) found.push("The checker is in the lap's initial scripts; it loads when its sheet first opens.");
+  if (buf.includes("recording:")) found.push("The screens are in the lap's initial scripts; they load after the surfaces.");
   return found;
 }
 

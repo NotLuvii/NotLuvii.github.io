@@ -31,6 +31,32 @@ const blockStorage = (page: Page) =>
     };
   });
 const stored = (page: Page) => page.evaluate(() => localStorage.getItem("lap-sound"));
+/** The sound's debug state, as the page reports it. */
+const sound = (page: Page) => page.evaluate(() => window.__lap!.sound);
+/** Records, for each AudioContext made and each resume() called, the event being handled at the time
+    (window.event is set only while a listener runs): the browser lets a context start only there. */
+const watchGesture = (page: Page) =>
+  page.addInitScript(() => {
+    const w = window as unknown as { __ctxCalls: [string, string | null][]; AudioContext: typeof AudioContext; event?: Event };
+    w.__ctxCalls = [];
+    const Real = w.AudioContext;
+    const resume = Real.prototype.resume;
+    Real.prototype.resume = function (this: AudioContext) {
+      w.__ctxCalls.push(["resume", w.event?.type ?? null]);
+      return resume.call(this);
+    };
+    w.AudioContext = class extends Real {
+      constructor(o?: AudioContextOptions) {
+        super(o);
+        w.__ctxCalls.push(["new", w.event?.type ?? null]);
+      }
+    };
+  });
+/** Starts sound from the grid's card and waits until it plays. */
+const startSound = async (page: Page) => {
+  await page.locator("[data-enter=on]").click();
+  await expect.poll(async () => (await sound(page)).state, { timeout: 15_000 }).toBe("running");
+};
 
 test.describe("the sound choice", () => {
   test("a first visit offers the choice, and nothing sounds or downloads before it", async ({ page }) => {
@@ -136,3 +162,100 @@ test.describe("the sound choice", () => {
     expect(errors).toEqual([]);
   });
 });
+
+test.describe("the sound itself", () => {
+  test("Start with sound plays, started in the visitor's click", async ({ page }) => {
+    await watchGesture(page);
+    await page.goto(LAP);
+    await running(page);
+    await startSound(page);
+    const calls = await page.evaluate(() => (window as unknown as { __ctxCalls: [string, string | null][] }).__ctxCalls);
+    expect(calls.find((c) => c[0] === "new")).toEqual(["new", "click"]);
+    expect(calls.find((c) => c[0] === "resume")).toEqual(["resume", "click"]);
+    await expect.poll(async () => (await sound(page)).level, { timeout: 5_000 }).toBeGreaterThan(1e-4);
+    expect((await sound(page)).peak).toBeLessThan(1);
+    expect(await stored(page)).toBe("on");
+  });
+
+  test("the toggle stops and restarts the sound", async ({ page }) => {
+    await page.goto(LAP);
+    await running(page);
+    await startSound(page);
+    await page.locator("[data-sound]").click();
+    await expect(page.locator("[data-sound]")).toHaveAttribute("aria-pressed", "false");
+    await expect.poll(async () => (await sound(page)).state, { timeout: 2_000 }).toBe("suspended");
+    expect((await sound(page)).level).toBe(0);
+    await page.locator("[data-sound]").click();
+    await expect.poll(async () => (await sound(page)).state, { timeout: 5_000 }).toBe("running");
+    await expect.poll(async () => (await sound(page)).level, { timeout: 5_000 }).toBeGreaterThan(1e-4);
+  });
+
+  test("a returning visitor's sound waits for their first click", async ({ page }) => {
+    await page.goto(LAP);
+    await running(page);
+    await startSound(page);
+    await page.reload();
+    await running(page);
+    await expect(page.locator("[data-entry]")).toBeHidden();
+    await expect(page.locator("[data-sound]")).toHaveAttribute("aria-pressed", "true");
+    expect((await sound(page)).state).toBe("none");
+    const v = page.viewportSize()!;
+    await page.mouse.click(v.width / 2, v.height / 2);
+    await expect.poll(async () => (await sound(page)).state, { timeout: 15_000 }).toBe("running");
+  });
+
+  test("rapid toggling ends in the last state, with one context and one set of music", async ({ page }) => {
+    await page.goto(LAP);
+    await running(page);
+    const toggle = page.locator("[data-sound]");
+    for (let i = 0; i < 5; i++) await toggle.click({ delay: 0 });
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(async () => (await sound(page)).state, { timeout: 15_000 }).toBe("running");
+    await page.waitForTimeout(1000);
+    const s = await sound(page);
+    expect([s.state, s.contexts, s.pads]).toEqual(["running", 1, 1]);
+  });
+
+  test("a background tab goes quiet, and comes back", async ({ page }) => {
+    await page.goto(LAP);
+    await running(page);
+    await startSound(page);
+    const show = (state: "hidden" | "visible") =>
+      page.evaluate((state) => {
+        Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+        Object.defineProperty(document, "hidden", { configurable: true, get: () => state === "hidden" });
+        document.dispatchEvent(new Event("visibilitychange"));
+      }, state);
+    await show("hidden");
+    await expect.poll(async () => (await sound(page)).state, { timeout: 2_000 }).toBe("suspended");
+    await show("visible");
+    await expect.poll(async () => (await sound(page)).state, { timeout: 5_000 }).toBe("running");
+  });
+
+  test("a failed download leaves the page working, muted", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.route(SOUND_CHUNK, (r) => r.abort());
+    await page.goto(LAP);
+    await running(page);
+    await page.locator("[data-enter=on]").click();
+    await expect.poll(async () => (await sound(page)).state, { timeout: 15_000 }).toBe("failed");
+    await expect(page.locator("[data-sound]")).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator("[data-entry]")).toBeHidden();
+    const before = await page.evaluate(() => window.__lap!.frames);
+    await page.mouse.wheel(0, 400);
+    await expect.poll(() => page.evaluate(() => window.__lap!.frames), { timeout: 10_000 }).toBeGreaterThan(before);
+    expect(errors).toEqual([]);
+  });
+
+  test("blocked storage still plays for the visit", async ({ page }) => {
+    await blockStorage(page);
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto(LAP);
+    await running(page);
+    await startSound(page);
+    expect(errors).toEqual([]);
+  });
+});
+

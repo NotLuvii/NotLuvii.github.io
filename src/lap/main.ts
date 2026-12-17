@@ -224,8 +224,8 @@ function boot() {
     html.addEventListener("pointerleave", () => (px = py = 0));
   }
 
-  // Sound is off until the visitor chooses it; the audio arrives (Task 3) only once they do.
-  const sound = mountSound(document, { tier, load: () => Promise.resolve(undefined) });
+  // Sound is off until the visitor chooses it; its code loads only once they do.
+  const sound = mountSound(document, { tier, load: () => import("./sound/sound") });
   const debug: LapDebug = {
     t: 0,
     target: 0,

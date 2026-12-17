@@ -98,6 +98,9 @@ python tools/encode_traffic.py <framesDir> <tracks.json> public/sequences/traffi
 Libraries: [three.js](https://threejs.org) (MIT) and [GSAP](https://gsap.com) (GSAP's standard
 "no charge" licence) on the site, and meshoptimizer's decoder (MIT) by Arseny Kapoulkine,
 which visitors download with the props; glTF Transform and the meshoptimizer encoder (MIT) at build time only.
+The lap's sound, downloaded only by a visitor who turns it on: [audiorective](https://www.npmjs.com/package/@audiorective/core)
+(`@audiorective/core` and `@audiorective/clock`, MIT) with its dependencies alien-signals (MIT) and immer (MIT). Every sound
+is synthesized in the browser, so there are no audio files to license.
 
 The vehicle counter chapter uses
 [“Intersection Pie-IX-Sherbrooke”](https://commons.wikimedia.org/wiki/File:Intersection_Pie-IX-Sherbrooke.webm)

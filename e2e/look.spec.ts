@@ -168,6 +168,9 @@ test.describe("the look", () => {
   });
 
   test("grain is fine, and alive at rest", async ({ page }) => {
+    // It loads the lap at med twice, each time until its loading settles: under the software renderer that
+    // is most of 30 s.
+    test.slow();
     await open(page, "&q=med", { live: true });
     await frame(page, 1);
     // At rest the lap still draws, at a film's pace, so the grain lives: once its loading has settled.

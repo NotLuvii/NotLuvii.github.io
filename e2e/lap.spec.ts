@@ -331,10 +331,17 @@ test.describe("the running lap", () => {
       await toLocal(page, stop, (w[0] + w[1]) / 2);
       // Every frame in, and the camera at rest: then the frame shown is the one for where the camera is.
       await expect.poll(async () => { const s = await screen(page, stop); return s && s.loaded === s.frames && s.frames > 0; }, { timeout: 40_000 }).toBe(true);
-      await expect.poll(() => page.evaluate(() => window.__lap!.t === window.__lap!.target && window.__lap!.velocity === 0), { timeout: 40_000 }).toBe(true);
+      // The lap has read the new scroll (scrollTo returns before it does), and come to rest there: until it
+      // has, its last rest (the previous tool's reading moment) passes for this one.
+      const want = globalT(lap.stops.findIndex((s) => s.id === stop), (w[0] + w[1]) / 2);
+      await expect
+        .poll(() => page.evaluate((want) => Math.abs(window.__lap!.target - want) < 1e-3 && window.__lap!.t === window.__lap!.target && window.__lap!.velocity === 0, want), { timeout: 40_000 })
+        .toBe(true);
       const { local } = chapterAt(await page.evaluate(() => window.__lap!.t));
       const s = (await screen(page, stop))!;
-      expect(Math.abs(s.frame - frameAt(local, w, s.frames)), `${stop}: ${JSON.stringify(s)}`).toBeLessThanOrEqual(2);
+      // Whether the lap is still running (its frame loop counts on), and anything it threw.
+      const ticks = await page.evaluate(() => new Promise<number>((r) => { const a = window.__lap!.frames; window.__lap!.redraw(); setTimeout(() => r(window.__lap!.frames - a), 500); }));
+      expect(Math.abs(s.frame - frameAt(local, w, s.frames)), `${stop}: ${JSON.stringify(s)}; local ${local.toFixed(3)}; frames drawn in 0.5 s after a redraw: ${ticks}; errors: ${errors.join(" | ")}`).toBeLessThanOrEqual(2);
       expect(s.drawn).toBeGreaterThan(0);
     }
     // The bridge at its window's end: the last frame, and the clip's final totals beside it.
@@ -725,6 +732,62 @@ test.describe("the running lap", () => {
     await page.goto(`${LAP}&chapter=paddock`);
     await running(page);
     expect((await lapState(page)).chapter).toBe(5);
+  });
+});
+
+test.describe("phones open each chapter on the scene", () => {
+  const STOPS = lap.stops.map((s) => s.id).filter((id) => id !== "grid");
+
+  test("each chapter opens on the scene, then its words", async ({ page }) => {
+    test.skip(!isPhone(page), "the phone layout");
+    await page.goto(LAP);
+    await running(page);
+    for (const id of STOPS) {
+      await toLocal(page, id, 0);
+      await revealed(page);
+      const at = await page.evaluate((id) => {
+        const first = document.querySelector(`#${id} .panel`)!.firstElementChild!.getBoundingClientRect();
+        const hud = document.querySelector(".hud")!.getBoundingClientRect().bottom;
+        const band = [hud, 0.4 * innerHeight];
+        // Any panel (and so its scrim) reaching into the band between the HUD and 40% of the screen.
+        const covering = [...document.querySelectorAll("#track .panel")].filter((p) => {
+          const r = p.getBoundingClientRect();
+          return r.bottom > band[0] && r.top < band[1];
+        }).length;
+        return { first: first.top / innerHeight, covering };
+      }, id);
+      expect(at.first, `${id}: its first line`).toBeGreaterThan(0.4);
+      expect(at.covering, `${id}: scrim over the scene`).toBe(0);
+    }
+  });
+
+  test("the phone scrim fades at its edges", async ({ page }) => {
+    test.skip(!isPhone(page), "the phone layout");
+    await page.goto(LAP);
+    await running(page);
+    await toLocal(page, "scam-detection", 0);
+    await revealed(page);
+    // The scrim alone, over white: the scene, the bars and the words out of the way.
+    await page.addStyleTag({ content: "#gl, .hud, .map, .panel > * { visibility: hidden !important; } html, body, #track { background: #fff !important; } #track::before { content: none !important; }" });
+    const png = (await page.screenshot()).toString("base64");
+    const lum = await page.evaluate(async (png) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${png}`;
+      await img.decode();
+      const c = document.createElement("canvas");
+      [c.width, c.height] = [img.width, img.height];
+      const ctx = c.getContext("2d", { willReadFrequently: true })!;
+      ctx.drawImage(img, 0, 0);
+      const s = img.width / innerWidth;
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const r = document.querySelector("#scam-detection .panel")!.getBoundingClientRect();
+      // Down the right-hand gutter, clear of the text.
+      const at = (y: number) => ctx.getImageData(Math.floor((innerWidth - 4) * s), Math.floor(y * s), 1, 1).data[1];
+      const bottom = Math.min(r.bottom, innerHeight);
+      return { top: at(r.top + 0.75 * rem), middle: at((r.top + 3 * rem + bottom) / 2), visibleBottom: bottom === r.bottom ? at(r.bottom - 0.75 * rem) : -1 };
+    }, png);
+    expect(lum.top, "the scrim's top edge, against its middle").toBeGreaterThan(lum.middle + 60);
+    if (lum.visibleBottom >= 0) expect(lum.visibleBottom, "its bottom edge").toBeGreaterThan(lum.middle + 60);
   });
 });
 

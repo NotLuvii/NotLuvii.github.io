@@ -530,10 +530,19 @@ li[data-now] .garage {
     max-width: none;
     margin-right: calc(-1 * var(--gutter));
     padding-right: var(--gutter);
+    /* The scrim fades out over its last 3rem: the text stops above it. */
+    padding-bottom: 3rem;
   }
+  /* Every chapter but the grid arrives as a shot, then its words: almost half a screen of scene before
+     its first panel, which starts where its scrim has faded in. */
+  .stop:not(.stop-grid) > .stick:first-child > .panel {
+    margin-top: 45svh;
+    padding-top: 3rem;
+  }
+  /* The scrim fades in over 3rem above the text and out over 3rem below it: no hard black edge. */
   .panel::before {
     inset: 0;
-    background: var(--scrim);
+    background: linear-gradient(180deg, rgba(5, 5, 5, 0), var(--scrim) 3rem, var(--scrim) calc(100% - 3rem), rgba(5, 5, 5, 0));
   }
   .skills div {
     grid-template-columns: 1fr;

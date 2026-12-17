@@ -5,6 +5,8 @@ import { Master, Room } from "./master";
 import { MOODS, type Mood } from "./mix";
 import { Music } from "./music";
 
+export { createDirector, type Director } from "./director";
+
 /* The lap's sound, loaded only once the visitor chooses it (spec 5.1): this chunk is the only place any
    audio code lives. Everything audible is a method on an AudioProcessor (the audiorective skill); the
    lap's frame loop reaches it through the director and the switch. */

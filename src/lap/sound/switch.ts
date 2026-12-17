@@ -1,6 +1,6 @@
 import type { Tier } from "../tier";
 import { readChoice, writeChoice, type Choice } from "./choice";
-import type { Sound } from "./sound";
+import type { Director, Sound } from "./sound";
 
 /** What the sound is doing, for the debug object (`__lap.sound`). */
 export type SoundDebug = {
@@ -56,6 +56,11 @@ export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promis
 
   let ctx: AudioContext | null = null;
   let sound: Sound | null = null;
+  let director: Director | null = null;
+  // Set at each start or resume: the director begins again from wherever the lap is then.
+  let fresh = false;
+  // Where the lap was at its last frame (it draws no frames at rest with ?still, or before it loads).
+  let seen = { t: 0, velocity: 0 };
   let module: Promise<SoundModule> | null = null;
   // The visitor's latest wish; every press bumps `seq`, so only the last one acts.
   let want = false;
@@ -70,13 +75,21 @@ export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promis
       ctx = new AudioContext({ latencyHint: "balanced" });
       debug.contexts++;
       ctx.addEventListener("statechange", refresh);
+      // The readings run on their own clock, not the lap's frames, which stop at rest with ?still.
+      setInterval(read, 100);
     }
     void ctx.resume().catch(() => {});
   };
+  // The state is the context's own: "running" while it plays (a fade-out included), "suspended" once it
+  // has stopped. Whenever it isn't running, nothing leaves for the speakers.
   function refresh() {
     if (failed) debug.state = "failed";
     else if (!ctx || !sound) debug.state = want && ctx ? "loading" : "none";
-    else debug.state = want && ctx.state === "running" ? "running" : "suspended";
+    else debug.state = ctx.state === "running" ? "running" : "suspended";
+    if (debug.state !== "running") {
+      debug.level = 0;
+      debug.peak = 0;
+    }
   }
 
   async function apply() {
@@ -89,6 +102,7 @@ export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promis
         if (!ctx) return;
         if (!sound) {
           sound = m.createSound(ctx, opts.tier);
+          director = m.createDirector(sound, doc.querySelectorAll("li[data-garage]").length);
           debug.pads++;
         }
       } catch {
@@ -103,6 +117,9 @@ export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promis
       if (mine !== seq || !want) return;
       if (ctx.state !== "running" && doc.visibilityState !== "hidden") await ctx.resume().catch(() => {});
       sound.start();
+      fresh = true;
+      // Take on the lap's mood now, not at its next frame (which may be a while at rest).
+      direct(seen);
     } else if (sound && ctx) {
       sound.stop();
       const c = ctx;
@@ -164,31 +181,40 @@ export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promis
   doc.addEventListener("visibilitychange", () => {
     if (!ctx || !sound) return;
     if (doc.visibilityState === "hidden") void ctx.suspend().catch(() => {});
-    else if (want) void ctx.resume().catch(() => {});
+    else if (want) {
+      fresh = true;
+      void ctx.resume().catch(() => {});
+    }
   });
 
-  let readAt = 0;
+  function direct(s: { t: number; velocity: number }) {
+    if (!director || !want || ctx?.state !== "running") return;
+    if (fresh) {
+      director.begin(s.t);
+      fresh = false;
+    }
+    director.update(s);
+  }
+
+  function read() {
+    refresh();
+    if (sound && debug.state === "running") {
+      const { level, peak } = sound.meter();
+      debug.level = level;
+      debug.peak = peak;
+      debug.peakMax = Math.max(debug.peakMax, peak);
+      debug.cutoff = sound.cutoffHz;
+      debug.chord = sound.chord;
+      debug.voices = sound.voices;
+    }
+  }
+
   return {
-    update({ chapter }) {
+    update({ t, velocity, chapter }) {
       // Past the grid without choosing: the card goes, unremembered, and the next visit asks again.
       if (asking && chapter >= 1) hideCard();
-      const now = performance.now();
-      if (now - readAt < 100) return;
-      readAt = now;
-      refresh();
-      if (sound && debug.state === "running") {
-        const { level, peak } = sound.meter();
-        debug.level = level;
-        debug.peak = peak;
-        debug.peakMax = Math.max(debug.peakMax, peak);
-        debug.cutoff = sound.cutoffHz;
-        debug.chord = sound.chord;
-        debug.voices = sound.voices;
-      } else {
-        // Suspended or not started: nothing leaves for the speakers.
-        debug.level = 0;
-        debug.peak = 0;
-      }
+      seen = { t, velocity };
+      direct(seen);
     },
     debug,
   };

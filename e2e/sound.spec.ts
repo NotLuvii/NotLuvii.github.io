@@ -259,3 +259,61 @@ test.describe("the sound itself", () => {
   });
 });
 
+
+/** The music's mood per chapter, copied from src/lap/sound/mix.ts so that a change there fails here too. */
+const MOODS: Record<string, { cutoff: number; chord: number[] }> = {
+  grid: { cutoff: 900, chord: [45, 52, 60, 64] },
+  "scam-detection": { cutoff: 1500, chord: [41, 48, 57, 64] },
+  "resume-analyzer": { cutoff: 800, chord: [38, 45, 53, 60] },
+  "vehicle-counter": { cutoff: 550, chord: [36, 43, 52, 59] },
+  "pit-lane": { cutoff: 1200, chord: [43, 50, 59, 66] },
+  paddock: { cutoff: 2000, chord: [40, 47, 55, 62] },
+  contact: { cutoff: 5000, chord: [45, 52, 61, 64] },
+};
+
+/** Scrolls to a chapter's middle and waits until the lap has come to rest there. (`atRest` alone can pass
+    before the lap has seen the new scroll position, while its old target still equals where it is.) */
+const arrive = async (page: Page, id: string) => {
+  const before = await page.evaluate(() => window.__lap!.target);
+  await toMiddle(page, id);
+  await expect.poll(() => page.evaluate(() => window.__lap!.target), { timeout: 5_000 }).not.toBe(before);
+  await atRest(page);
+};
+
+test.describe("the music follows the lap", () => {
+  test("the filter is the chapter's at rest", async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.goto(LAP);
+    await running(page);
+    await startSound(page);
+    for (const id of ["grid", "scam-detection", "vehicle-counter", "contact"]) {
+      await arrive(page, id);
+      const want = MOODS[id];
+      await expect
+        .poll(async () => Math.abs((await sound(page)).cutoff / want.cutoff - 1), { timeout: 3_000, message: `${id} cutoff` })
+        .toBeLessThan(0.05);
+      expect((await sound(page)).chord, `${id} chord`).toEqual(want.chord);
+    }
+  });
+
+  test("scrolling fast opens the filter", async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.goto(LAP);
+    await running(page);
+    await startSound(page);
+    await arrive(page, "resume-analyzer");
+    await expect.poll(async () => (await sound(page)).cutoff, { timeout: 3_000 }).toBeLessThan(800 * 1.05);
+    const v = page.viewportSize()!;
+    await page.mouse.move(v.width / 2, v.height / 2);
+    let most = 0;
+    for (let i = 0; i < 25; i++) {
+      await page.mouse.wheel(0, 600);
+      await page.waitForTimeout(40);
+      most = Math.max(most, (await sound(page)).cutoff);
+    }
+    expect(most).toBeGreaterThan(1.5 * 800);
+    // Back in Sector 2 and at rest, the filter closes to the chapter's own again.
+    await arrive(page, "resume-analyzer");
+    await expect.poll(async () => Math.abs((await sound(page)).cutoff / 800 - 1), { timeout: 3_000 }).toBeLessThan(0.05);
+  });
+});

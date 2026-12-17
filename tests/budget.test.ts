@@ -34,6 +34,10 @@ describe("the initial-JS budget", () => {
     expect(problems(Buffer.from('const f=`#define PASS_STREAKS\nuniform sampler2D tColor;`;'))).toEqual([expect.stringMatching(/streaks/)]);
   });
 
+  it("rejects an initial script that carries the checker, which loads when its sheet first opens", () => {
+    expect(problems(Buffer.from('l.className="try-issues";'))).toEqual(["The checker is in the lap's initial scripts; it loads when its sheet first opens."]);
+  });
+
   it("measures gzip at level 9, as a static host serves it", () => {
     const buf = Buffer.from("const a = 1;\n".repeat(500));
     expect(gzipSize(buf)).toBe(gzipSync(buf, { level: 9 }).length);

@@ -1,4 +1,3 @@
-import { mountCheckerWhenReady } from "../mount-checker";
 import { breath, frameCost, frameGate, restReady } from "./ambient";
 import { chapterAt, chapterFromScroll, scrollFromT, tFromBounds, type Bounds } from "./chapters";
 import { bindDialogs } from "./dialog";
@@ -67,8 +66,9 @@ declare global {
 
 
 performance.mark("lap:start");
-mountCheckerWhenReady();
 bindDialogs();
+// The checker's code, the first time its sheet opens: the lap's first frame doesn't wait on it.
+document.getElementById("try")?.addEventListener("sheet:open", () => void import("../mount-checker").then((m) => m.mountCheckerWhenReady()), { once: true });
 fitPanels();
 keepFocusInView();
 boot();

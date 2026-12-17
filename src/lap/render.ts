@@ -1,5 +1,5 @@
-import { about, chapters, education, greeting, labels, lap, more, roles, site, thread, type Chapter } from "../content";
-import { checker, esc, link, renderHead, totals } from "../render";
+import { about, chapters, checkerCopy, education, greeting, labels, lap, more, roles, site, thread, type Chapter } from "../content";
+import { checkerCard, esc, link, renderHead, totals } from "../render";
 import { SPANS, type StopId } from "./chapters";
 
 /* The 3D lap's HTML, written from src/content.ts at build time. Every word and figure is real text in the
@@ -36,9 +36,17 @@ function grid() {
   ]);
 }
 
+/** The scam detector's checker, in a sheet over Sector 1; its code loads the first time it opens. */
+const checkerSheet = () => `
+    <dialog class="sheet try" id="try" aria-labelledby="try-title">
+      <h2 id="try-title" class="title" tabindex="-1">${esc(checkerCopy.title)}</h2>${checkerCard()}
+      <p class="actions"><button type="button" class="pill sheet-close" data-close>${esc(lap.close)}</button></p>
+    </dialog>`;
+
 function sector(c: Chapter, threadLine?: string) {
   const id = c.id as StopId;
-  const after = `${c.sequence === "scam" ? checker() : ""}${threadLine ? `
+  const scam = c.sequence === "scam";
+  const after = `${scam ? checkerSheet() : ""}${threadLine ? `
     <p class="thread-line">${esc(threadLine)}</p>` : ""}`;
   return stop(
     id,
@@ -52,7 +60,8 @@ function sector(c: Chapter, threadLine?: string) {
       </ol>${c.sequence === "traffic" ? totals() : ""}
       <p class="limit"><span class="limit-label">${esc(lap.limits)}</span> ${esc(c.limitation)}</p>
       <p class="recorded">${esc(c.recorded)}${c.credit ? ` ${esc(c.credit)}` : ""}</p>
-      <p class="links">${c.links.map((l) => link(l.label, l.href)).join("")}</p>`,
+      <p class="links">${c.links.map((l) => link(l.label, l.href)).join("")}</p>${scam ? `
+      <p class="actions"><button type="button" class="pill" data-opens="try" aria-haspopup="dialog">${esc(checkerCopy.title)}</button></p>` : ""}`,
     ],
     after
   );

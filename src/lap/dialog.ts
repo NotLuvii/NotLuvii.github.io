@@ -41,6 +41,8 @@ export function openDialog(dialog: HTMLDialogElement, opener: HTMLElement | null
   wire(dialog);
   const html = document.documentElement;
   html.dataset.dialog = dialog.id;
+  // For what a sheet loads on demand (the checker's code): told before it shows.
+  dialog.dispatchEvent(new Event("sheet:open"));
   dialog.showModal();
   dialog.querySelector<HTMLElement>("h2[tabindex='-1']")?.focus();
   dialog.addEventListener(

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { lap, more, site } from "../src/content";
+import { checkerCopy, lap, more, site } from "../src/content";
 import { garageSlot, HOLD } from "../src/lap/garages";
 import { axe } from "./helpers";
 import { canvasSpread, canvasStats, lapState, running, settled } from "./lap-helpers";
@@ -108,12 +108,41 @@ test.describe("the lap page", () => {
   });
 
   test("the scam checker works on the lap, as the tool does", async ({ page }) => {
-    await page.goto(LAP);
-    const card = page.locator("#scam-detection [data-checker]");
-    await card.scrollIntoViewIfNeeded();
-    await card.getByRole("button", { name: "try a sample" }).click();
+    await page.goto(`${LAP}&chapter=scam-detection`);
+    await page.getByRole("button", { name: checkerCopy.title }).click();
+    const card = page.locator("dialog#try[open] [data-checker]");
+    await card.getByRole("button", { name: checkerCopy.sample }).click();
     await expect(card.locator("[data-try-score]")).toHaveText("100");
-    await expect(card).toContainText("High risk");
+    await expect(card).toContainText(checkerCopy.levels.high.name);
+  });
+
+  test("while the checker is open, the camera holds", async ({ page }) => {
+    await page.goto(`${LAP}&chapter=scam-detection`);
+    await running(page);
+    await page.getByRole("button", { name: checkerCopy.title }).click();
+    const input = page.locator("dialog#try[open] textarea");
+    await expect(input).toBeEnabled();
+    const before = await page.evaluate(() => ({ y: scrollY, target: window.__lap!.target }));
+    await input.fill("Click here to verify your account");
+    await page.mouse.move(10, 300);
+    await page.mouse.wheel(0, 2000);
+    await input.press("PageDown");
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => ({ y: scrollY, target: window.__lap!.target }))).toEqual(before);
+    expect(await axe(page)).toEqual([]);
+  });
+
+  test("the checker's code loads when its sheet first opens", async ({ page }) => {
+    const asked: string[] = [];
+    page.on("request", (r) => asked.push(r.url()));
+    const checkerCode = () => asked.filter((u) => /\/assets\/[^/]*checker[^/]*\.js/.test(u));
+    await page.goto(`${LAP}&chapter=scam-detection`);
+    await running(page);
+    await page.waitForTimeout(1000);
+    expect(checkerCode()).toEqual([]);
+    await page.getByRole("button", { name: checkerCopy.title }).click();
+    await expect.poll(() => checkerCode().length).toBeGreaterThan(0);
+    await expect(page.locator("dialog#try[open] textarea")).toBeEnabled();
   });
 
   test("Tab reaches every control in reading order, each on screen and clear of the HUD and the map", async ({ page }) => {

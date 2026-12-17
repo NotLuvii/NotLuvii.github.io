@@ -316,13 +316,6 @@ html[data-dialog] {
   color: var(--signal);
   font-variant-numeric: tabular-nums;
 }
-.stop .try {
-  width: 100%;
-  margin: 2rem auto;
-  padding: 1.5rem;
-  border-radius: 1.5rem;
-  background: var(--scrim);
-}
 .thread-line {
   max-width: 36rem;
   margin: 2rem 0 4rem;
@@ -331,15 +324,8 @@ html[data-dialog] {
   font-weight: 600;
   background: linear-gradient(90deg, var(--scrim), rgba(5, 5, 5, 0));
 }
-/* Where the map sits beside the text: the checker's card, wider than the text column, stops short of it
-   too, centred while there's room and moved left where there isn't; the thread line under it likewise.
-   (After the rules above, which set their margins and widths.) */
+/* Where the map sits beside the text: the thread line stops short of it too. */
 @media (min-width: 48rem) and (min-height: 30rem) {
-  .stop .try {
-    max-width: min(44rem, calc(100% - var(--map-w) - 1rem));
-    margin-left: max(0px, min((100% - 44rem) / 2, 100% - var(--map-w) - 1rem - 44rem));
-    margin-right: auto;
-  }
   .thread-line {
     max-width: min(36rem, calc(100% - var(--map-w) - 1rem));
   }
@@ -436,6 +422,14 @@ li[data-now] .garage {
 }
 .sheet .actions {
   margin-top: 0.5rem;
+}
+/* The checker's sheet: its note under the heading, its card as on the basic page. */
+.sheet.try .try-note {
+  margin-top: 0;
+  text-align: left;
+}
+.sheet.try .try-card {
+  margin-top: 0;
 }
 @keyframes sheet-in {
   from {

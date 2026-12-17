@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { about, chapters, education, greeting, labels, lap, more, roles, site, thread } from "../src/content";
+import { about, chapters, checkerCopy, education, greeting, labels, lap, more, roles, site, thread } from "../src/content";
 import { SPANS } from "../src/lap/chapters";
 import { renderLapBody, renderLapHead } from "../src/lap/render";
 import { esc, setTotals } from "../src/render";
@@ -91,6 +91,20 @@ describe("the lap page as written at build time", () => {
       outside = outside.replace(sheet![0], "");
     });
     for (const p of more) expect(outside, p.title).not.toContain(esc(p.summary));
+  });
+
+  it("the checker is a sheet in Sector 1, opened by a button in its panel", () => {
+    const sector = body.match(/<section class="stop[^"]*" id="scam-detection"[\s\S]*?<\/section>/)![0];
+    const panel = sector.match(/<div class="panel">[\s\S]*?<\/div><\/div>/)![0];
+    expect(panel).toContain(`<button type="button" class="pill" data-opens="try" aria-haspopup="dialog">${esc(checkerCopy.title)}</button>`);
+    const sheet = sector.match(/<dialog class="sheet try" id="try" aria-labelledby="try-title">([\s\S]*?)<\/dialog>/)!;
+    expect(sheet).not.toBeNull();
+    expect(sheet[1]).toContain(`<h2 id="try-title" class="title" tabindex="-1">${esc(checkerCopy.title)}</h2>`);
+    expect(sheet[1]).toContain("data-checker");
+    expect(sheet[1]).toContain(`data-close>${esc(lap.close)}</button>`);
+    // One checker on the page, and only in its sheet.
+    expect(body.match(/data-checker/g)).toHaveLength(1);
+    expect(body.match(/id="try"/g)).toHaveLength(1);
   });
 
   it("labels each tool's known limitation as its track limits", () => {

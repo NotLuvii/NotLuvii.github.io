@@ -559,10 +559,8 @@ test.describe("the look", () => {
       const nearest = (t: number) => keys.reduce((best, v, k) => (Math.abs(v - t) < Math.abs(keys[best] - t) ? k : best), 0);
       const failures: string[] = [];
       for (const [i, stop] of lap.stops.entries()) {
+        // (The checker is in a sheet of its own now: axe checks its contrast with the sheet open.)
         const moments: [string, string | number, number?][] = [["start", stop.id], ["middle", nearest(globalT(i, 0.5))]];
-        // The scam detector's checker, the one card wider than the text column: at the top of the screen,
-        // then (scrolling back) halfway and three-quarters down it, on its way past the map.
-        if (stop.id === "scam-detection") moments.push(["checker", "try"], ["checker at 1/2", "try", 0.5], ["checker at 3/4", "try", 0.75]);
         for (const [moment, key, at] of moments) {
           await page.evaluate(
             ([key, at]) => {

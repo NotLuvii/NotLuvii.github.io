@@ -75,15 +75,15 @@ function moments(c: Chapter) {
 
 const KINDS = Object.keys(checkerCopy.kinds) as CheckKind[];
 
-export function checker() {
+/** The checker's note and card, without its title: on the basic page under an h3 in its section, on the
+    lap in a sheet under the sheet's h2. */
+export function checkerCard() {
   const c = checkerCopy;
   const tabs = KINDS.map(
     (k, i) =>
       `<button type="button" role="tab" aria-selected="${i === 0}"${i ? ' tabindex="-1"' : ""} data-kind="${k}" data-placeholder="${esc(c.kinds[k].placeholder)}">${esc(c.kinds[k].tab)}</button>`
   ).join("\n        ");
   return `
-  <section class="try" id="try" aria-labelledby="try-title">
-    <h3 id="try-title" class="try-title">${esc(c.title)}</h3>
     <p class="try-note">${esc(c.note)}</p>
     <div class="try-card" data-checker>
       <div class="segmented" role="tablist" aria-label="${esc(c.kindsLabel)}">
@@ -95,7 +95,13 @@ export function checker() {
         <p class="try-empty">${esc(c.empty)} <button type="button" class="link-button" data-sample disabled>${esc(c.sample)}</button>.</p>
       </div>
       <noscript><p class="try-empty">${esc(c.noScript)}</p></noscript>
-    </div>
+    </div>`;
+}
+
+export function checker() {
+  return `
+  <section class="try" id="try" aria-labelledby="try-title">
+    <h3 id="try-title" class="try-title">${esc(checkerCopy.title)}</h3>${checkerCard()}
   </section>`;
 }
 

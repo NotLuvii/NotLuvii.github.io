@@ -494,4 +494,23 @@ test.describe("the look", () => {
       expect(failures, failures.join("\n")).toEqual([]);
     });
   }
+
+  test("resizing frees the old targets", async ({ page }) => {
+    test.slow();
+    await open(page, "&q=med");
+    await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toContain("streaks");
+    const textures = () => page.evaluate(() => window.__lap!.info().textures);
+    const frames = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 100)))));
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await frames();
+    const first = await textures();
+    const seen: number[] = [];
+    for (const [width, height] of [[800, 600], [1920, 1080], [375, 812], [1440, 900]]) {
+      await page.setViewportSize({ width, height });
+      await frames();
+      seen.push(await textures());
+    }
+    expect(seen.at(-1), JSON.stringify({ first, seen })).toBe(first);
+    expect(Math.max(...seen), JSON.stringify({ first, seen })).toBeLessThanOrEqual(first);
+  });
 });

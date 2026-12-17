@@ -378,13 +378,22 @@ test.describe("the running lap", () => {
     await ctx.close();
   });
 
-  test("losing the WebGL context keeps the text, and rendering comes back", async ({ page }) => {
+  for (const q of ["low", "med"]) {
+  test(`losing the WebGL context keeps the text, and rendering comes back (q=${q})`, async ({ page }) => {
+    test.slow();
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    await page.goto(`${LAP}#scam-detection`);
+    await page.goto(`/?force3d&q=${q}#scam-detection`);
     await running(page);
-    // With the whole world in: the props, the photos and every instanced mesh must come back.
+    // With the whole world in: the props, the photos and every instanced mesh must come back, and at
+    // q=med every pass of the look, the depth of field and the streaks included.
     await settled(page);
+    if (q === "med")
+      await expect
+        .poll(() => page.evaluate(() => window.__lap!.look().passes), { timeout: 20_000 })
+        .toEqual(["tone", "bloom", "grain", "vignette", "dof", "ca", "warp", "streaks", "dirt"]);
+    await page.evaluate(() => window.__lap!.redraw());
+    await page.waitForTimeout(300);
     const before = await canvasStats(page);
     await page.evaluate(() => {
       const ext = (document.getElementById("gl") as HTMLCanvasElement).getContext("webgl2")!.getExtension("WEBGL_lose_context")!;
@@ -397,9 +406,10 @@ test.describe("the running lap", () => {
     await expect.poll(() => canvasSpread(page), { timeout: 5_000 }).toBeGreaterThan(20);
     // The same view as before the loss, give or take a little.
     const after = await canvasStats(page);
-    expect(Math.abs(after.mean - before.mean)).toBeLessThan(before.mean * 0.1 + 2);
+    expect(Math.abs(after.mean - before.mean), JSON.stringify({ before, after })).toBeLessThan(before.mean * 0.1 + 2);
     expect(errors).toEqual([]);
   });
+  }
 
   test("?clean hides the HUD and the map, and keeps the text", async ({ page }) => {
     await page.goto(`${LAP}&clean`);

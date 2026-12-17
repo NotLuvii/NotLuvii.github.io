@@ -4,10 +4,10 @@ import { bindDialogs } from "./dialog";
 import { bindPins, overlays, pinState, updatePins } from "./pins";
 import { carriedState, threadAt, updateThread, type Carried } from "./thread";
 import { garageAt } from "./garages";
-import { hashId, parseFlags, type Flags } from "./flags";
+import { hashId, parseFlags, startId, type Flags } from "./flags";
 import { fxFor, type FxName } from "./look/fx";
 import { applyGrade, gradeFor } from "./look/grade";
-import { createWarp } from "./look/warp";
+import { createWarp, isCut } from "./look/warp";
 import { updateHud } from "./hud";
 import { fitPanels, keepFocusInView } from "./panels";
 import { KEYFRAMES, PATH } from "./path";
@@ -27,6 +27,9 @@ type LapDebug = {
   target: number;
   velocity: number;
   chapter: number;
+  /** Long jumps cut inside the warp so far (a map link, "Another lap", Home or End across two or more
+      chapter lines). */
+  cuts: number;
   /** Each keyframe's lap progress, for ?s and tests. */
   keys: number[];
   /** Frames drawn so far: every frame while something moves, 30 a second at rest (none with ?still, or in a
@@ -132,6 +135,16 @@ function boot() {
   };
   const scrollToY = (top: number) => scrollTo({ top, behavior: "instant" });
 
+  // Home and End go straight to the ends of the lap: the browser would glide there a little each frame,
+  // and the camera fly the whole lap. In one step, the frame sees the jump and cuts there inside the warp.
+  addEventListener("keydown", (e) => {
+    if ((e.key !== "Home" && e.key !== "End") || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (html.hasAttribute("data-dialog")) return;
+    if ((e.target as Element | null)?.closest?.("input, textarea, select, [contenteditable]:not([contenteditable=false])")) return;
+    e.preventDefault();
+    scrollToY(e.key === "Home" ? 0 : html.scrollHeight);
+  });
+
   /** Go straight to a keyframe (a number) or to an element by id, with the camera already there. */
   function jump(key: string | number) {
     bounds = measure();
@@ -145,10 +158,19 @@ function boot() {
   }
 
   // Where to start: ?s, then ?chapter, then the address's #hash; otherwise wherever the page is.
-  const hash = hashId(location.hash);
+  // An old address (/#work, /#top, /#try) lands where that part of the page now is.
+  const hash = startId(location.hash);
   const start: string | number | undefined = flags.s ?? flags.chapter ?? (hash || undefined);
   if (start !== undefined) jump(start);
   else settle();
+  // The old /#try was the checker: Sector 1, with its sheet open. Opened once the page has loaded: the
+  // browser's own handling of the address's #try (after the page is parsed) focuses the page, and would
+  // take focus from the sheet's heading.
+  if (flags.s === undefined && !flags.chapter && hashId(location.hash) === "try") {
+    const openChecker = () => requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-opens="try"]')?.click());
+    if (document.readyState === "complete") openChecker();
+    else addEventListener("load", openChecker, { once: true });
+  }
 
   // The browser may restore a reload's scroll position at load: start there too, unless the reader has
   // already begun to scroll.
@@ -198,6 +220,7 @@ function boot() {
     target: 0,
     velocity: 0,
     chapter: 0,
+    cuts: 0,
     keys: KEYFRAMES.map((f) => f.at),
     frames: 0,
     time: 0,
@@ -373,7 +396,16 @@ function boot() {
     if (drew) gate.cost(frameCost(cpuMs, ms, refreshMs));
     else if (ms > 0 && ms < 100) refreshMs += 0.1 * (ms - refreshMs);
     drew = false;
-    progress.target = tFromBounds(scrollY, bounds);
+    const target = tFromBounds(scrollY, bounds);
+    // A jump across two or more chapter lines (a map link, "Another lap", Home, End) cuts there inside a
+    // full warp instead of flying the lap between; never at boot, where a deep link lands without one.
+    if (!first && !jumped && isCut(progress.target, target)) {
+      progress.target = target;
+      progress.snap();
+      jumped = true;
+      warp.kick();
+      debug.cuts++;
+    } else progress.target = target;
     progress.step(dt);
     sway.step(px, py, dt);
     debug.t = progress.value;

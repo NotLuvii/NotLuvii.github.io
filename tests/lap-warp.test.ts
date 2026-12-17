@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { chapterStart } from "../src/lap/chapters";
 import { kmh } from "../src/lap/hud";
 import { CA, caScale } from "../src/lap/look/composite";
-import { createWarp, linesBetween, WARP } from "../src/lap/look/warp";
+import { createWarp, isCut, linesBetween, WARP } from "../src/lap/look/warp";
 
 describe("the sector-line warp", () => {
   it("counts the chapter lines between two points, either way", () => {
@@ -73,5 +73,32 @@ describe("the chromatic aberration", () => {
 
   it("opens wider with the warp, and only with it", () => {
     expect(CA.warpGain).toBeGreaterThan(1);
+  });
+});
+
+describe("long jumps", () => {
+  it("cuts a jump across two chapter lines, and flies one across a single line", () => {
+    expect(isCut(0.01, chapterStart(2) + 0.01)).toBe(true);
+    expect(isCut(0.01, chapterStart(1) + 0.01)).toBe(false);
+    expect(isCut(0.99, 0.01)).toBe(true);
+    expect(isCut(0.2, 0.2)).toBe(false);
+  });
+
+  it("a kick strikes at full strength even inside the cooldown, then fades to 0", () => {
+    const w = createWarp();
+    w.step(chapterStart(1) - 0.001, WARP.fullSpeed / 4, 1 / 60, false);
+    expect(w.step(chapterStart(1) + 0.001, WARP.fullSpeed / 4, 1 / 60, false)).toBeGreaterThan(0); // a line, inside the cooldown from here
+    w.kick();
+    // The cut's frame: the camera jumped there, and the warp is at its peak.
+    expect(w.step(chapterStart(5) + 0.001, 0, 1 / 60, true)).toBe(1);
+    expect(w.active).toBe(true);
+    let last = 1;
+    for (let i = 0; i < 40; i++) {
+      const next = w.step(chapterStart(5) + 0.001, 0, 1 / 60, false);
+      expect(next).toBeLessThanOrEqual(last);
+      last = next;
+    }
+    expect(last).toBe(0);
+    expect(w.active).toBe(false);
   });
 });

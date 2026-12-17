@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hashId, parseFlags } from "../src/lap/flags";
+import { hashId, parseFlags, startId } from "../src/lap/flags";
 import { TIERS, chooseTier } from "../src/lap/tier";
 
 const none = parseFlags("");
@@ -74,5 +74,16 @@ describe("the address's #hash", () => {
   it("keeps a malformed one as it is, instead of throwing", () => {
     expect(hashId("#50%")).toBe("50%");
     expect(hashId("#%E0%A4%A")).toBe("%E0%A4%A");
+  });
+});
+
+describe("old addresses", () => {
+  it("maps old ids to where they are on the lap", () => {
+    expect(startId("#work")).toBe("scam-detection");
+    expect(startId("#top")).toBe("grid");
+    expect(startId("#try")).toBe("scam-detection");
+    expect(startId("#pit-lane")).toBe("pit-lane");
+    expect(startId("")).toBe("");
+    expect(startId("#50%")).toBe("50%");
   });
 });

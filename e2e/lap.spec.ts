@@ -726,6 +726,115 @@ test.describe("the running lap", () => {
   });
 });
 
+test.describe("long jumps", () => {
+  /** Records the warp's peak in every animation frame, from page load. */
+  const recordWarp = (page: Page) =>
+    page.addInitScript(() => {
+      const w = window as unknown as { __maxWarp: number };
+      w.__maxWarp = 0;
+      const tick = () => {
+        w.__maxWarp = Math.max(w.__maxWarp, window.__lap?.look().warp ?? 0);
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+  const maxWarp = (page: Page) => page.evaluate(() => (window as unknown as { __maxWarp: number }).__maxWarp);
+  const resetWarp = (page: Page) => page.evaluate(() => ((window as unknown as { __maxWarp: number }).__maxWarp = 0));
+  const stopIndex = (id: string) => lap.stops.findIndex((s) => s.id === id);
+  /** The camera is at the chapter `id` (where its link lands), at rest, with no speed. */
+  const cutTo = (page: Page, id: string, cuts: number) =>
+    expect
+      .poll(
+        () =>
+          page.evaluate(
+            ([i, cuts]) => window.__lap!.chapter === i && window.__lap!.cuts === cuts && window.__lap!.t === window.__lap!.target && window.__lap!.velocity === 0,
+            [stopIndex(id), cuts] as const
+          ),
+        { timeout: 10_000 }
+      )
+      .toBe(true);
+
+  test("a map link far away cuts there inside a warp", async ({ page }) => {
+    test.slow();
+    await recordWarp(page);
+    await page.goto(LAP);
+    await running(page);
+    await settled(page);
+    expect(await page.evaluate(() => window.__lap!.cuts)).toBe(0);
+    await resetWarp(page);
+    await page.locator(`[data-stop-link="${stopIndex("contact")}"]`).click();
+    await cutTo(page, "contact", 1);
+    expect(await maxWarp(page)).toBe(1);
+    // The warp fades, and the speed trace starts afresh where the camera now is.
+    await expect.poll(() => page.evaluate(() => window.__lap!.look().warp), { timeout: 10_000 }).toBe(0);
+    expect((await page.evaluate(() => window.__lap!.trace())).drawn).toBe(0);
+  });
+
+  test("Another lap cuts back to the grid", async ({ page }) => {
+    test.slow();
+    await page.goto(`${LAP}&chapter=contact`);
+    await running(page);
+    await page.locator('#contact a.pill[href="#grid"]').click();
+    await cutTo(page, "grid", 1);
+    expect(await page.evaluate(() => window.__lap!.t)).toBeLessThan(0.02);
+  });
+
+  test("See the work still flies", async ({ page }) => {
+    test.slow();
+    await page.goto(LAP);
+    await running(page);
+    await settled(page);
+    await page.locator('#grid a.pill[href="#scam-detection"]').click();
+    // Once the page has read the scroll, the camera is on its way, not there.
+    await expect.poll(() => page.evaluate(() => window.__lap!.target), { timeout: 10_000 }).toBeGreaterThan(0.1);
+    const s = await page.evaluate(() => ({ t: window.__lap!.t, target: window.__lap!.target, cuts: window.__lap!.cuts }));
+    expect(s.t).toBeLessThan(s.target);
+    expect(s.cuts).toBe(0);
+  });
+
+  test("three map links in a row make three cuts, and the lap rests after", async ({ page }) => {
+    test.slow();
+    await page.goto(LAP);
+    await running(page);
+    await settled(page);
+    const ids = ["contact", "resume-analyzer", "pit-lane"];
+    for (const [n, id] of ids.entries()) {
+      await page.locator(`[data-stop-link="${stopIndex(id)}"]`).click();
+      await cutTo(page, id, n + 1);
+    }
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => ({ cuts: window.__lap!.cuts, velocity: window.__lap!.velocity, still: window.__lap!.t === window.__lap!.target }))).toEqual({ cuts: 3, velocity: 0, still: true });
+  });
+
+  test("End and Home cut to the ends of the lap", async ({ page }) => {
+    test.slow();
+    await page.goto(LAP);
+    await running(page);
+    await settled(page);
+    await page.keyboard.press("End");
+    await expect.poll(() => page.evaluate(() => ({ t: window.__lap!.t, cuts: window.__lap!.cuts })), { timeout: 10_000 }).toEqual({ t: 1, cuts: 1 });
+    await page.keyboard.press("Home");
+    await expect.poll(() => page.evaluate(() => ({ t: window.__lap!.t, cuts: window.__lap!.cuts })), { timeout: 10_000 }).toEqual({ t: 0, cuts: 2 });
+  });
+
+  test("/#work, /#top and /#try land where they used to", async ({ page }) => {
+    test.slow();
+    for (const [hash, id] of [["work", "scam-detection"], ["top", "grid"], ["try", "scam-detection"]] as const) {
+      // A fresh load each time: going from one #hash to another on the same page only scrolls.
+      await page.goto("about:blank");
+      await page.goto(`${LAP}#${hash}`);
+      await running(page);
+      await expect.poll(() => page.evaluate(() => window.__lap!.chapter), { timeout: 10_000, message: hash }).toBe(stopIndex(id));
+      if (hash === "try") {
+        await expect(page.locator("dialog#try[open]")).toHaveCount(1);
+        await expect(page.locator("dialog#try h2")).toBeFocused();
+      } else {
+        await expect(page.locator("dialog[open]")).toHaveCount(0);
+      }
+    }
+  });
+});
+
 test.describe("the thread", () => {
   /** Every shown word's box: whether any meets a panel on screen, or another shown word. */
   const clashes = (page: Page) =>

@@ -32,6 +32,15 @@ export function parseFlags(search: string): Flags {
   return flags;
 }
 
+/** The basic page's old section ids, and where each now is on the lap: old links still land. */
+export const LEGACY: Record<string, string> = { work: "scam-detection", top: "grid", try: "scam-detection" };
+
+/** Where an address's #hash starts the lap: the id it names, or where an old id now is. */
+export function startId(hash: string): string {
+  const id = hashId(hash);
+  return LEGACY[id] ?? id;
+}
+
 /** The id an address's #hash names, decoded. A malformed one (a stray "%") is kept as it is: it names
     nothing, and the lap starts as if there were none. */
 export function hashId(hash: string): string {

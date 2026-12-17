@@ -399,4 +399,6 @@ export const lap = {
   close: "Close",
   /** The timing tower's rows: a skill the resume shares, or one it's missing. */
   tower: { shared: "Shared", missing: "Missing" },
+  /** Sound is off until the visitor chooses it at the grid; the header's toggle changes it later. */
+  sound: { toggle: "Sound", on: "Start with sound", off: "Start muted", group: "Sound for the lap" },
 } as const;

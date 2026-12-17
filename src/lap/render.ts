@@ -172,8 +172,10 @@ export function renderLapBody() {
   <a class="wordmark" href="#grid">${esc(site.name)}</a>
   <p class="counter" data-counter>${esc(lap.stops[0].label)} · 1 / ${lap.stops.length}</p>
   <span class="speed" data-speed aria-hidden="true"><span class="speed-value" data-speed-value>0</span> <span class="speed-unit">${esc(lap.kmh)}</span><span class="speed-label">${esc(lap.speed)}</span></span>
+  <button type="button" class="hud-link sound-toggle" data-sound aria-pressed="false"><span class="sound-label">${esc(lap.sound.toggle)}</span></button>
   <a class="hud-link basic-link" href="basic.html">${esc(lap.basic)}</a>
   <a class="hud-link email" href="mailto:${esc(site.email)}">${esc(lap.emailMe)}</a>
+  <div class="entry" data-entry role="group" aria-label="${esc(lap.sound.group)}" hidden><button type="button" class="pill" data-enter="on">${esc(lap.sound.on)}</button><button type="button" class="pill" data-enter="off">${esc(lap.sound.off)}</button></div>
 </header>
 <nav class="map" aria-label="${esc(lap.map)}">
   <svg class="map-trace" data-map aria-hidden="true" viewBox="0 0 160 160"></svg>

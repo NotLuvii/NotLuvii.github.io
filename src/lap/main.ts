@@ -12,6 +12,7 @@ import { updateHud } from "./hud";
 import { fitPanels, keepFocusInView } from "./panels";
 import { revealPanels } from "./reveal";
 import { mountCursor } from "./cursor";
+import { mountSound, type SoundDebug } from "./sound/switch";
 import { KEYFRAMES, PATH } from "./path";
 import { Progress, Spring2 } from "./progress";
 import { createStage, type Stage } from "./stage";
@@ -76,6 +77,8 @@ type LapDebug = {
   tower(): { rows: { skill: string; shared: boolean }[]; lit: number } | null;
   jump(key: string | number): void;
   redraw(): void;
+  /** The sound: off until the visitor chooses it. */
+  sound: SoundDebug;
 };
 declare global {
   interface Window {
@@ -221,6 +224,8 @@ function boot() {
     html.addEventListener("pointerleave", () => (px = py = 0));
   }
 
+  // Sound is off until the visitor chooses it; the audio arrives (Task 3) only once they do.
+  const sound = mountSound(document, { tier, load: () => Promise.resolve(undefined) });
   const debug: LapDebug = {
     t: 0,
     target: 0,
@@ -257,6 +262,7 @@ function boot() {
     tower: () => screens?.tower() ?? null,
     jump,
     redraw: () => (stage.stale = true),
+    sound: sound.debug,
   };
   window.__lap = debug;
   const meter = flags.perf ? perfMeter() : undefined;
@@ -419,6 +425,7 @@ function boot() {
     debug.velocity = progress.velocity;
     debug.chapter = chapterFromScroll(scrollY, bounds);
     markGarage(progress.value);
+    sound.update({ t: progress.value, velocity: progress.velocity, chapter: debug.chapter });
     // A screen whose frame changed (the lap moved, or a frame came in) draws the lap.
     if (screens?.update(progress.value)) stage.stale = true;
     const moved = progress.value !== drawnT || Math.abs(sway.x - drawnX) > MOVED || Math.abs(sway.y - drawnY) > MOVED;

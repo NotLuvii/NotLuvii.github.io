@@ -167,4 +167,17 @@ describe("the lap page as written at build time", () => {
     expect(head).toContain(esc(site.description));
     expect(head).toContain('<meta name="theme-color" content="#050505">');
   });
+
+  it("has the sound toggle in the header, off, between the speed and the basic portfolio", () => {
+    expect(body).toMatch(/data-speed[\s\S]*<button type="button" class="hud-link sound-toggle" data-sound aria-pressed="false"><span class="sound-label">Sound<\/span><\/button>[\s\S]*basic-link/);
+    expect(lap.sound.toggle).toBe("Sound");
+  });
+
+  it("offers both sound choices in a card the script shows, inside the header's landmark", () => {
+    expect(body).toMatch(/<header class="hud"[^]*data-entry[^]*<\/header>/);
+    expect(body).toContain(`data-entry role="group" aria-label="${esc(lap.sound.group)}" hidden`);
+    expect(body).toContain(`data-enter="on">${esc(lap.sound.on)}<`);
+    expect(body).toContain(`data-enter="off">${esc(lap.sound.off)}<`);
+    expect([lap.sound.on, lap.sound.off, lap.sound.group]).toEqual(["Start with sound", "Start muted", "Sound for the lap"]);
+  });
 });

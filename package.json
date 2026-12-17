@@ -32,6 +32,8 @@
     "vitest": "^3.2.7"
   },
   "dependencies": {
+    "@audiorective/clock": "2.3.2",
+    "@audiorective/core": "2.3.2",
     "gsap": "^3.15.0",
     "three": "^0.187.0"
   }

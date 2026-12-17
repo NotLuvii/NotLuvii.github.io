@@ -1,7 +1,8 @@
 import { breath, frameCost, frameGate, restReady } from "./ambient";
 import { chapterAt, chapterFromScroll, scrollFromT, tFromBounds, type Bounds } from "./chapters";
 import { bindDialogs } from "./dialog";
-import { bindPins, pinState, updatePins } from "./pins";
+import { bindPins, overlays, pinState, updatePins } from "./pins";
+import { carriedState, threadAt, updateThread, type Carried } from "./thread";
 import { garageAt } from "./garages";
 import { hashId, parseFlags, type Flags } from "./flags";
 import { fxFor, type FxName } from "./look/fx";
@@ -63,6 +64,9 @@ type LapDebug = {
   screens(): Record<ToolStop, ScreenState> | null;
   /** The garages' pins: each one's name, where it stands on screen (CSS pixels), and whether it shows. */
   pins(): { name: string; x: number; y: number; shown: boolean }[];
+  /** What the thread carries where the camera is, and which of its words show. */
+  thread(): Carried[];
+  carried(): { text: string; box: boolean; shown: boolean }[];
   /** The timing tower's rows, top down, and how many are lit (null until they're painted). */
   tower(): { rows: { skill: string; shared: boolean }[]; lit: number } | null;
   jump(key: string | number): void;
@@ -219,6 +223,8 @@ function boot() {
     garage: -1,
     screens: () => screens?.state() ?? null,
     pins: () => pinState(),
+    thread: () => threadAt(progress.value),
+    carried: () => carriedState(),
     tower: () => screens?.tower() ?? null,
     jump,
     redraw: () => (stage.stale = true),
@@ -401,9 +407,13 @@ function boot() {
       const b = flags.still ? { x: 0, y: 0 } : breath(time);
       const began = performance.now();
       stage.render(pose, { x: sway.x + b.x, y: sway.y + b.y }, { grade: graded.grade, warp: warpStrength, focus: pose.focus, seed: debug.frames, time });
-      // The pins follow the camera as drawn; the panels' text is measured only near the pit lane.
+      // The labels over the scene (the thread's words in the sectors, the pins round the pit lane) follow
+      // the camera as drawn. What they must keep clear of is measured once, before any of them moves.
       const camChapter = chapterAt(progress.value).index;
-      updatePins(stage.camera, { width: innerWidth, height: innerHeight }, camChapter, Math.abs(camChapter - pitLane) <= 1 ? textRight() : 0);
+      const labelled = camChapter >= 1 && camChapter <= pitLane + 1;
+      const view = { width: innerWidth, height: innerHeight, textRight: labelled ? textRight() : 0, covers: labelled ? overlays() : [] };
+      updatePins(stage.camera, view, camChapter);
+      updateThread(stage.camera, view, progress.value);
       cpuMs = performance.now() - began;
       drew = true;
       drawnT = progress.value;

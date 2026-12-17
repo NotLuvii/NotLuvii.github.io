@@ -598,13 +598,65 @@ li[data-now] .garage {
   }
 }
 
+/* ── The thread's words on the racing line (src/lap/thread.ts): the evidence riding from tool to tool ── */
+.carry {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.carried {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 0.2rem 0.55rem;
+  border: 1px solid rgba(212, 255, 58, 0.45);
+  border-radius: 0.25rem;
+  background: rgba(5, 5, 5, 0.72);
+  color: var(--signal);
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  white-space: nowrap;
+  transform-origin: 0 0;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.3s var(--ease), visibility 0s linear 0.3s;
+  will-change: transform;
+}
+/* The vehicle counter's mark: an empty detection box. */
+.carried[data-box] {
+  width: 2.6rem;
+  height: 1.6rem;
+  padding: 0;
+  border: 1.5px solid var(--signal);
+  border-radius: 0.125rem;
+  background: none;
+}
+.carried[data-shown] {
+  visibility: visible;
+  opacity: 1;
+  transition: opacity 0.3s var(--ease);
+}
+@media (prefers-reduced-motion: reduce) {
+  .carried,
+  .carried[data-shown] {
+    transition: none;
+  }
+}
+@media (max-width: 47.99rem), (max-height: 29.99rem) {
+  .carry {
+    display: none;
+  }
+}
+
 /* ── Debug flags (src/lap/flags.ts) ── */
 .clean .hud,
 .clean .map {
   visibility: hidden;
 }
-/* A shown pin is visible on its own, so the box goes. */
-.clean .pins {
+/* A shown pin or word is visible on its own, so the box goes. */
+.clean .pins,
+.clean .carry {
   display: none;
 }
 .perf {

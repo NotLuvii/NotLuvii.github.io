@@ -180,6 +180,7 @@ export function renderLapBody() {
   <ol>${lap.stops.map((s, i) => `<li><a href="#${s.id}" data-stop-link="${i}"><span class="map-n" aria-hidden="true">${i + 1}</span><span class="map-label">${esc(s.label)}</span></a></li>`).join("")}</ol>
 </nav>
 <canvas id="gl" aria-hidden="true"></canvas>
+<div class="carry" aria-hidden="true">${[...Array(Math.max(thread.phrases.length, thread.skills.length)).keys()].map((i) => `<span class="carried" data-carried="${i}"></span>`).join("")}</div>
 <div class="pins" aria-hidden="true">${more.map((p, i) => `<button type="button" class="pin" tabindex="-1" data-pin="${i}" data-opens="${sheetId(p.title)}">${esc(p.title)}</button>`).join("")}</div>
 <main id="track">${grid()}${sector(scam, thread.toResume)}${sector(resume, thread.toTraffic)}${sector(traffic)}${pitLane()}${paddock()}${finish()}
 </main>`;

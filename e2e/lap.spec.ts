@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { checkerCopy, lap, more, site } from "../src/content";
-import { chapterAt } from "../src/lap/chapters";
+import { checkerCopy, lap, more, site, thread } from "../src/content";
+import { chapterAt, globalT } from "../src/lap/chapters";
 import { garageSlot, HOLD } from "../src/lap/garages";
 import { frameAt, READING, type ToolStop } from "../src/lap/screens";
 import { axe } from "./helpers";
@@ -726,6 +726,78 @@ test.describe("the running lap", () => {
   });
 });
 
+test.describe("the thread", () => {
+  /** Every shown word's box: whether any meets a panel on screen, or another shown word. */
+  const clashes = (page: Page) =>
+    page.evaluate(() => {
+      const meets = (a: DOMRect, b: DOMRect) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+      const panels = [...document.querySelectorAll<HTMLElement>("#track .panel")].map((p) => p.getBoundingClientRect()).filter((r) => r.bottom > 0 && r.top < innerHeight);
+      const words = [...document.querySelectorAll<HTMLElement>(".carried[data-shown]")].map((w) => w.getBoundingClientRect());
+      return {
+        overText: words.filter((w) => panels.some((r) => meets(w, r))).length,
+        overEach: words.filter((w, i) => words.some((o, j) => j !== i && meets(w, o))).length,
+      };
+    });
+
+  test("the thread carries the phrases into Sector 2 and the skills into Sector 3", async ({ page }) => {
+    test.skip(isPhone(page), "the thread's words are for desktops and tablets");
+    test.setTimeout(240_000);
+    await page.goto(`${LAP}&chapter=scam-detection`);
+    await running(page);
+    const moments: [string, number, string[], boolean][] = [
+      ["scam-detection", 0.95, [...thread.phrases], false],
+      ["resume-analyzer", 0.06, [...thread.skills], false],
+      ["resume-analyzer", 0.95, [...thread.skills], false],
+      ["vehicle-counter", 0.06, thread.skills.map(() => ""), true],
+    ];
+    for (const [id, local, words, box] of moments) {
+      await toLocal(page, id, local);
+      // The camera's target is that moment (once the page has read the scroll), and the camera is there.
+      const want = globalT(lap.stops.findIndex((s) => s.id === id), local);
+      await expect
+        .poll(() => page.evaluate((want) => Math.abs(window.__lap!.target - want) < 1e-3 && window.__lap!.t === window.__lap!.target && window.__lap!.velocity === 0, want), { timeout: 60_000 })
+        .toBe(true);
+      await page.waitForTimeout(300);
+      const where = `${id} ${local}`;
+      expect((await page.evaluate(() => window.__lap!.thread())).map((c) => c.text), where).toEqual(words);
+      const carried = await page.evaluate(() => window.__lap!.carried());
+      const shown = carried.filter((c) => c.shown);
+      expect(shown.length, `${where}: ${JSON.stringify(carried)}`).toBeGreaterThan(0);
+      for (const c of shown) {
+        expect(words, where).toContain(c.text);
+        expect(c.box, where).toBe(box);
+      }
+      expect(await clashes(page), where).toEqual({ overText: 0, overEach: 0 });
+    }
+  });
+
+  test("no words while Sector 1's screen is read, or in the pit lane", async ({ page }) => {
+    test.skip(isPhone(page), "the thread's words are for desktops and tablets");
+    test.slow();
+    for (const id of ["scam-detection", "pit-lane"]) {
+      await page.goto(`${LAP}&chapter=${id}`);
+      await running(page);
+      await page.waitForTimeout(500);
+      expect(await page.evaluate(() => window.__lap!.thread()), id).toEqual([]);
+      expect(await page.locator(".carried[data-shown]").count(), id).toBe(0);
+    }
+  });
+
+  test("no words on phones", async ({ page }) => {
+    test.skip(!isPhone(page), "the phone layout");
+    test.slow();
+    await page.goto(`${LAP}&chapter=resume-analyzer`);
+    await running(page);
+    await toLocal(page, "resume-analyzer", 0.06);
+    // The thread is carrying words here; on a phone none of them shows.
+    await expect.poll(() => page.evaluate(() => window.__lap!.thread().length), { timeout: 30_000 }).toBeGreaterThan(0);
+    await page.waitForTimeout(500);
+    await expect(page.locator(".carry")).toHaveCount(1);
+    await expect(page.locator(".carry")).toBeHidden();
+    expect(await page.locator(".carried[data-shown]").count()).toBe(0);
+  });
+});
+
 test.describe("the garages' pins", () => {
   const n = more.length;
   /** Moves the camera to garage i's stop and waits for it to come to rest there. */
@@ -734,6 +806,14 @@ test.describe("the garages' pins", () => {
     // The camera there (the frame after the scroll sets its target), then at rest.
     await expect.poll(() => page.evaluate((i) => window.__lap!.garage === i && window.__lap!.t === window.__lap!.target && window.__lap!.velocity === 0, i), { timeout: 40_000 }).toBe(true);
   }
+  /** The shown pins that touch another shown pin. */
+  const overEach = (page: Page) =>
+    page.evaluate(() => {
+      const meets = (a: DOMRect, b: DOMRect) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+      const pins = [...document.querySelectorAll<HTMLElement>(".pin[data-shown]")];
+      const boxes = pins.map((p) => p.getBoundingClientRect());
+      return pins.filter((_, i) => boxes.some((b, j) => j !== i && meets(boxes[i], b))).map((p) => p.textContent);
+    });
   /** Every shown pin's box against every panel on screen: the pins that touch one. */
   const overText = (page: Page) =>
     page.evaluate(() => {
@@ -752,6 +832,7 @@ test.describe("the garages' pins", () => {
       const pins = await page.evaluate(() => window.__lap!.pins());
       expect(pins[i], `garage ${i}: ${JSON.stringify(pins)}`).toMatchObject({ name: more[i].title, shown: true });
       expect(await overText(page), `garage ${i}`).toEqual([]);
+      expect(await overEach(page), `garage ${i}`).toEqual([]);
     }
   });
 
@@ -786,15 +867,27 @@ test.describe("the garages' pins", () => {
     await expect(page.locator(`button.garage[data-opens="${id}"]`)).toBeFocused();
   });
 
-  test("no pins outside the pit lane and its neighbours", async ({ page }) => {
+  test("no pins outside the pit lane", async ({ page }) => {
     test.skip(isPhone(page), "pins are for desktops and tablets");
-    test.slow();
+    test.setTimeout(180_000);
     for (const id of ["scam-detection", "resume-analyzer", "contact"]) {
       await page.goto(`${LAP}&chapter=${id}`);
       await running(page);
       await page.waitForTimeout(500);
       expect(await page.locator(".pin[data-shown]").count(), id).toBe(0);
       expect((await page.evaluate(() => window.__lap!.pins())).filter((p) => p.shown), id).toEqual([]);
+    }
+    // From Sector 3's back straight and over the paddock, the garages are in view, far off or below.
+    for (const [id, local] of [["vehicle-counter", 0.08], ["paddock", 0.25]] as const) {
+      await page.goto(`${LAP}&chapter=${id}`);
+      await running(page);
+      await toLocal(page, id, local);
+      const want = globalT(lap.stops.findIndex((s) => s.id === id), local);
+      await expect
+        .poll(() => page.evaluate((want) => Math.abs(window.__lap!.target - want) < 1e-3 && window.__lap!.t === window.__lap!.target && window.__lap!.velocity === 0, want), { timeout: 60_000 })
+        .toBe(true);
+      await page.waitForTimeout(300);
+      expect(await page.locator(".pin[data-shown]").count(), `${id} ${local}`).toBe(0);
     }
   });
 
@@ -803,6 +896,7 @@ test.describe("the garages' pins", () => {
     await page.goto(`${LAP}&chapter=pit-lane`);
     await running(page);
     await page.waitForTimeout(1000);
+    await expect(page.locator(".pins")).toHaveCount(1);
     await expect(page.locator(".pins")).toBeHidden();
     expect(await page.locator(".pin[data-shown]").count()).toBe(0);
   });

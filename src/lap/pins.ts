@@ -37,20 +37,43 @@ export const PIN_ANCHORS: { name: string; at: Vec3 }[] = LANDMARKS.filter((l) =>
 });
 
 const PIT = lap.stops.findIndex((s) => s.id === "pit-lane");
-/** Room kept between a pin and the panel's text, and the stem under a pin down to its garage, in CSS pixels. */
-const GAP = 12;
+/** Room kept between a label and the panel's text, in CSS pixels. */
+export const GAP = 12;
+/** The stem under a pin, down to its garage, in CSS pixels. */
 const STEM = 12;
+/** A pin shows only for a garage within this many metres of the camera: farther off, the garages are
+    small and close together on screen, and their names would pile up. */
+const FAR = 80;
+
+let over: HTMLElement[] | undefined;
+/** What a label over the scene must not sit under: the HUD's and the map's boxes, both drawn over it. */
+export function overlays(): DOMRect[] {
+  over ??= [...document.querySelectorAll<HTMLElement>(".hud, .map")];
+  return over.map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
+}
+
+/** What the labels over the scene are placed against, measured once a frame before any of them moves:
+    the viewport, the right edge of the panels' text on screen, and the HUD's and map's boxes. */
+export type View = { width: number; height: number; textRight: number; covers: DOMRect[] };
+
+/** Whether a label's box is wholly on screen, right of the panel's text, and clear of the HUD and the map. */
+export function clear(left: number, top: number, w: number, h: number, view: View): boolean {
+  return (
+    left > view.textRight + GAP &&
+    left + w < view.width &&
+    top > 0 &&
+    top + h < view.height &&
+    !view.covers.some((r) => left < r.right && left + w > r.left && top < r.bottom && top + h > r.top)
+  );
+}
 
 type Pin = { el: HTMLElement; x: number; y: number; shown: boolean; w: number; h: number };
 let pins: Pin[] | undefined;
 let box: HTMLElement | null = null;
-/** What a pin must not sit under: the HUD and the map, both drawn over it. */
-let over: HTMLElement[] = [];
 
 function all(): Pin[] {
   if (!pins) {
     box = document.querySelector<HTMLElement>(".pins");
-    over = [...document.querySelectorAll<HTMLElement>(".hud, .map")];
     pins = [...document.querySelectorAll<HTMLElement>("[data-pin]")].map((el) => ({ el, x: NaN, y: NaN, shown: false, w: 0, h: 0 }));
     // A pin's size changes when the site's font arrives, or the root font size with the window.
     const remeasure = () => {
@@ -72,26 +95,38 @@ function show(p: Pin, shown: boolean) {
   else delete p.el.dataset.shown;
 }
 
-/** Places each garage's pin over the top of its opening. A pin shows only in the pit lane (and the
-    chapters either side), in front of the camera, on screen, and wholly right of the panel's text. */
-export function updatePins(camera: Camera, size: { width: number; height: number }, chapter: number, textRight: number): void {
+/** Places each garage's pin over the top of its opening. A pin shows only in the pit lane, for a garage
+    within 80 m, in front of the camera, on screen, wholly right of the panel's text, clear of the HUD and
+    the map, and clear of any nearer garage's pin. */
+export function updatePins(camera: Camera, view: View, chapter: number): void {
   const list = all();
   // Hidden where the map is a bar (phones) and under ?clean: the box has no layout there.
-  const near = Math.abs(chapter - PIT) <= 1 && !!box && box.getClientRects().length > 0;
-  const covers = near ? over.map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0) : [];
-  list.forEach((p, i) => {
+  const inLane = chapter === PIT && !!box && box.getClientRects().length > 0;
+  const metres = list.map((_, i) => {
+    const a = PIN_ANCHORS[i]?.at;
+    return a ? Math.hypot(a[0] - camera.position.x, a[1] - camera.position.y, a[2] - camera.position.z) : Infinity;
+  });
+  // Nearer garages first: a farther one's pin that would overlap a nearer one's stays hidden.
+  const placed: { left: number; top: number; right: number; bottom: number }[] = [];
+  const order = list.map((_, i) => i).sort((a, b) => metres[a] - metres[b]);
+  for (const i of order) {
+    const p = list[i];
     const anchor = PIN_ANCHORS[i];
-    if (!near || !anchor) return show(p, false);
+    if (!inLane || !anchor || metres[i] > FAR) {
+      show(p, false);
+      continue;
+    }
     if (!p.w) {
       p.w = p.el.offsetWidth;
       p.h = p.el.offsetHeight;
     }
-    const s = toScreen(anchor.at, camera, size.width, size.height);
+    const s = toScreen(anchor.at, camera, view.width, view.height);
     // The pin's box: centred over the anchor, standing on its stem.
     const left = s.x - p.w / 2;
     const top = s.y - STEM - p.h;
-    const under = covers.some((r) => left < r.right && left + p.w > r.left && top < r.bottom && s.y > r.top);
-    const ok = s.inside && left > textRight + GAP && left + p.w < size.width && top > 0 && !under;
+    const apart = !placed.some((b) => left < b.right + GAP && left + p.w > b.left - GAP && top < b.bottom && s.y > b.top);
+    const ok = s.inside && apart && clear(left, top, p.w, s.y - top, view);
+    if (ok) placed.push({ left, top, right: left + p.w, bottom: s.y });
     // Written when it moves more than half a pixel (or has never been placed).
     if (ok && !(Math.abs(s.x - p.x) <= 0.5 && Math.abs(s.y - p.y) <= 0.5)) {
       p.x = s.x;
@@ -99,7 +134,7 @@ export function updatePins(camera: Camera, size: { width: number; height: number
       p.el.style.transform = `translate(${(s.x - p.w / 2).toFixed(1)}px, ${(s.y - STEM - p.h).toFixed(1)}px)`;
     }
     show(p, ok);
-  });
+  }
 }
 
 /** Each pin's name, place and whether it shows (for the tests). */

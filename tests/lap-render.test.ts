@@ -83,6 +83,13 @@ describe("the lap page as written at build time", () => {
     });
   });
 
+  it("has a label for each word the thread carries, hidden from screen readers (the words are in the text)", () => {
+    const box = body.match(/<div class="carry" aria-hidden="true">([\s\S]*?)<\/div>/);
+    expect(box).not.toBeNull();
+    const spans = [...box![1].matchAll(/<span class="carried" data-carried="(\d+)"><\/span>/g)];
+    expect(spans.map((s) => Number(s[1]))).toEqual([...Array(Math.max(thread.phrases.length, thread.skills.length)).keys()]);
+  });
+
   it("one button per project, each opening a sheet with its words", () => {
     const buttons = [...body.matchAll(/<li data-garage="(\d+)">\s*<button type="button" class="garage" data-opens="([^"]+)" aria-haspopup="dialog">([\s\S]*?)<\/button>/g)];
     expect(buttons.map((b) => Number(b[1]))).toEqual(more.map((_, i) => i));

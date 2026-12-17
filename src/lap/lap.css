@@ -11,6 +11,8 @@
   --text-3: rgba(239, 236, 228, 0.6);
   --focus: #d4ff3a;
   --scrim: rgba(5, 5, 5, 0.78);
+  /* How far a panel's scrim fades out past its text, into the scene. */
+  --scrim-fade: 12rem;
   --hud-h: 3.5rem;
   --map-h: 0rem;
   /* The track map's width beside the text (13.8rem as drawn): panels leave it free. */
@@ -123,6 +125,18 @@ html {
   gap: 1rem;
   pointer-events: none;
 }
+/* Behind the map in its corner, a soft dark wash: its labels stay readable over the brightest frames. */
+.map::before {
+  content: "";
+  position: absolute;
+  inset: -4rem calc(-1 * var(--gutter)) -1.25rem -4rem;
+  z-index: -1;
+  background: var(--scrim);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 4rem), linear-gradient(transparent, #000 4rem);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(90deg, transparent, #000 4rem), linear-gradient(transparent, #000 4rem);
+  mask-composite: intersect;
+}
 .map-trace {
   width: 8rem;
   height: 8rem;
@@ -172,12 +186,23 @@ html {
   flex: 1;
 }
 .panel {
+  position: relative;
+  isolation: isolate;
   max-width: 36rem;
   margin-left: calc(-1 * var(--gutter));
   padding: calc(var(--hud-h) + 2rem) 2rem 2rem var(--gutter);
-  background: linear-gradient(90deg, var(--scrim), rgba(5, 5, 5, 0.6) 75%, rgba(5, 5, 5, 0));
   display: grid;
   gap: 1rem;
+}
+/* The scrim: as dark as the text needs across the whole column, whatever glows behind it (the racing line,
+   the start lights, a photo wall), then a soft fade into the scene past the text's edge. Not a box. */
+.panel::before {
+  content: "";
+  position: absolute;
+  inset: 0 calc(-1 * var(--scrim-fade)) 0 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(90deg, var(--scrim) calc(100% - var(--scrim-fade)), rgba(5, 5, 5, 0));
 }
 @media (min-width: 60rem) and (min-height: 45rem) {
   .panel {
@@ -399,10 +424,16 @@ html {
   .map a[aria-current="step"] {
     box-shadow: inset 0 2px var(--signal);
   }
+  .map::before {
+    content: none;
+  }
   .panel {
     max-width: none;
     margin-right: calc(-1 * var(--gutter));
     padding-right: var(--gutter);
+  }
+  .panel::before {
+    inset: 0;
     background: var(--scrim);
   }
   .skills div {

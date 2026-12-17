@@ -387,4 +387,111 @@ test.describe("the look", () => {
     const warmth = (f: FrameRead) => f.rgb[0] / f.rgb[2];
     expect(warmth(sodium), JSON.stringify({ cool: cool.rgb, sodium: sodium.rgb })).toBeGreaterThan(warmth(cool) * 1.1);
   });
+
+  /* WCAG 2.1 AA over a moving scene: each run of text against the brightest of what's behind it. */
+  type Block = { text: string; rects: [number, number, number, number][]; color: [number, number, number, number]; large: boolean };
+  type Reading = Block & { ratio: number; behind: [number, number, number] };
+
+  /** Every run of text on screen now (in the scroll track, the HUD and the map): its line boxes, its own
+      colour (alpha times every ancestor's opacity), and whether it counts as large text. */
+  const textBlocks = (page: Page) =>
+    page.evaluate(() => {
+      const out: Block[] = [];
+      for (const root of document.querySelectorAll("#track, .hud, .map")) {
+        const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+          const text = (node.textContent ?? "").trim();
+          const el = node.parentElement!;
+          if (!text || el.closest("svg, script, style")) continue;
+          const cs = getComputedStyle(el);
+          if (cs.visibility === "hidden") continue;
+          // Text for screen readers only: clipped to a pixel, so no one sees it.
+          let hidden = false;
+          for (let a: Element | null = el; a && !hidden; a = a.parentElement) {
+            const as = getComputedStyle(a);
+            const r = a.getBoundingClientRect();
+            hidden = (as.overflow === "hidden" || as.clipPath !== "none" || as.clip !== "auto") && (r.width < 2 || r.height < 2);
+          }
+          if (hidden) continue;
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          const rects = [...range.getClientRects()]
+            .map((r) => [Math.max(0, r.left), Math.max(0, r.top), Math.min(innerWidth, r.right), Math.min(innerHeight, r.bottom)] as [number, number, number, number])
+            .filter(([x0, y0, x1, y1]) => x1 - x0 >= 4 && y1 - y0 >= 4);
+          if (!rects.length) continue;
+          let alpha = 1;
+          for (let a: Element | null = el; a; a = a.parentElement) alpha *= Number(getComputedStyle(a).opacity);
+          const m = cs.color.match(/[\d.]+/g)!.map(Number);
+          const px = parseFloat(cs.fontSize);
+          out.push({ text: text.slice(0, 40), rects, color: [m[0], m[1], m[2], (m[3] ?? 1) * alpha], large: px >= 24 || (Number(cs.fontWeight) >= 700 && px >= 18.66) });
+        }
+      }
+      return out;
+    });
+
+  /** Screenshots the frame with every word and underline made transparent, and measures each run's
+      contrast against the 98th-percentile brightest pixel behind it (text with alpha is blended over that
+      pixel first). */
+  async function contrasts(page: Page): Promise<Reading[]> {
+    const blocks = await textBlocks(page);
+    const hide = await page.addStyleTag({
+      content: "#track *, .hud *, .map * { color: transparent !important; text-shadow: none !important; -webkit-text-fill-color: transparent !important; text-decoration-color: transparent !important; }",
+    });
+    const png = (await page.screenshot()).toString("base64");
+    await hide.evaluate((el) => (el as Element).remove());
+    return page.evaluate(
+      async ({ png, blocks }) => {
+        const img = new Image();
+        img.src = `data:image/png;base64,${png}`;
+        await img.decode();
+        const c = document.createElement("canvas");
+        [c.width, c.height] = [img.width, img.height];
+        const ctx = c.getContext("2d", { willReadFrequently: true })!;
+        ctx.drawImage(img, 0, 0);
+        const s = img.width / innerWidth;
+        const lin = (v: number) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+        const lum = (r: number, g: number, b: number) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+        return blocks.map((b) => {
+          const px: [number, number, number, number][] = [];
+          for (const [x0, y0, x1, y1] of b.rects) {
+            const d = ctx.getImageData(Math.floor(x0 * s), Math.floor(y0 * s), Math.max(1, Math.floor((x1 - x0) * s)), Math.max(1, Math.floor((y1 - y0) * s))).data;
+            for (let i = 0; i < d.length; i += 4) px.push([lum(d[i], d[i + 1], d[i + 2]), d[i], d[i + 1], d[i + 2]]);
+          }
+          px.sort((p, q) => p[0] - q[0]);
+          const [, r, g, bl] = px[Math.min(px.length - 1, Math.floor(px.length * 0.98))];
+          const [tr, tg, tb, a] = b.color;
+          const text = lum(tr * a + r * (1 - a), tg * a + g * (1 - a), tb * a + bl * (1 - a));
+          const back = lum(r, g, bl);
+          return { ...b, behind: [r, g, bl] as [number, number, number], ratio: (Math.max(text, back) + 0.05) / (Math.min(text, back) + 0.05) };
+        });
+      },
+      { png, blocks },
+    );
+  }
+
+  for (const q of ["med", "low"]) {
+    test(`every text block keeps 4.5:1 against the frame behind it (q=${q})`, async ({ page }) => {
+      test.slow();
+      await open(page, `&q=${q}`);
+      // Everything that loads after the first frame is in.
+      if (q === "med") await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toContain("streaks");
+      const keys = await page.evaluate(() => window.__lap!.keys);
+      const nearest = (t: number) => keys.reduce((best, v, k) => (Math.abs(v - t) < Math.abs(keys[best] - t) ? k : best), 0);
+      const failures: string[] = [];
+      for (const [i, stop] of lap.stops.entries()) {
+        for (const [moment, key] of [["start", stop.id], ["middle", nearest(globalT(i, 0.5))]] as const) {
+          await page.evaluate((key) => {
+            window.__lap!.jump(key);
+            window.__lap!.redraw();
+          }, key);
+          await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 150)))));
+          for (const b of await contrasts(page)) {
+            const need = b.large ? 3 : 4.5;
+            if (b.ratio < need) failures.push(`${stop.id} ${moment}: "${b.text}" ${b.ratio.toFixed(2)} < ${need} (behind: rgb(${b.behind.join(",")}))`);
+          }
+        }
+      }
+      expect(failures, failures.join("\n")).toEqual([]);
+    });
+  }
 });

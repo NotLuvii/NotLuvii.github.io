@@ -13,7 +13,7 @@ import {
 } from "three";
 import { TIERS, type Tier } from "../tier";
 import { BLOOM, createBloom } from "./bloom";
-import { caScale, createComposite } from "./composite";
+import { caScale, createComposite, LENS } from "./composite";
 import { ALL_FX, type FxName } from "./fx";
 import type { Grade } from "./grade";
 import { fullScreenTriangle } from "./shaders";
@@ -31,6 +31,8 @@ export type Post = {
   /** In drawing-buffer pixels. */
   resize(width: number, height: number): void;
   add(pass: LazyPass): void;
+  /** The lens dirt, which arrives with the streaks' chunk: it brightens the bloom and streaks where it lies. */
+  setDirt(texture: Texture): void;
   dispose(): void;
   /** What actually runs, in order. */
   readonly passes: FxName[];
@@ -38,6 +40,9 @@ export type Post = {
 
 /** The passes built so far. */
 const BUILT: readonly FxName[] = ["tone", "bloom", "grain", "vignette", "ca", "warp"];
+/** The ones that arrive after the first frame, in a chunk of their own: the composite has a place for the
+    streaks and the dirt from the start, unlit until they arrive. */
+const LATER: readonly FxName[] = ["dof", "streaks", "dirt"];
 
 /** A float colour buffer to draw into: WebGL2 needs one of these extensions to render to half floats. */
 const halfFloatTargets = (renderer: WebGLRenderer) =>
@@ -62,7 +67,8 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
     depthTexture: new DepthTexture(1, 1),
     samples: TIERS[tier].msaa ? 4 : 0,
   });
-  const composite = createComposite(passes);
+  const composite = createComposite(fx.filter((n) => BUILT.includes(n) || LATER.includes(n)));
+  let dirt: Texture | undefined;
   const quad = new Mesh(fullScreenTriangle(), composite);
   quad.frustumCulled = false;
   const quadScene = new Scene();
@@ -83,7 +89,7 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
 
   return {
     get passes() {
-      return ALL_FX.filter((n) => passes.includes(n) || lazy.some((p) => p.name === n));
+      return ALL_FX.filter((n) => passes.includes(n) || lazy.some((p) => p.name === n) || (n === "dirt" && dirt !== undefined));
     },
     render(scene, camera, f) {
       renderer.info.reset();
@@ -94,6 +100,9 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
       if (dof) color = dof.render({ renderer, camera, color, depth: sceneTarget.depthTexture as DepthTexture, frame: f });
       if (bloom) bloom.render(color, size, draw);
       const u = composite.uniforms;
+      const streaks = lazy.find((p) => p.name === "streaks");
+      // From the sharp image, before the depth of field: an out-of-focus lamp still streaks as a crisp line.
+      if (streaks) u.tStreaks.value = streaks.render({ renderer, camera, color: sceneTarget.texture, depth: sceneTarget.depthTexture as DepthTexture, frame: f });
       u.tScene.value = color;
       if (bloom) u.tBloom.value = bloom.texture;
       u.uExposure.value = f.grade.exposure;
@@ -114,12 +123,20 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
       if (!wanted.includes(pass.name) || lazy.some((p) => p.name === pass.name)) return pass.dispose();
       pass.resize(size.x, size.y);
       lazy.push(pass);
+      if (pass.name === "streaks") composite.uniforms.uStreaks.value = LENS.streaks;
+    },
+    setDirt(texture) {
+      if (!wanted.includes("dirt") || dirt) return texture.dispose();
+      dirt = texture;
+      composite.uniforms.tDirt.value = texture;
+      composite.uniforms.uDirt.value = 1;
     },
     dispose() {
       sceneTarget.depthTexture?.dispose();
       sceneTarget.dispose();
       composite.dispose();
       bloom?.dispose();
+      dirt?.dispose();
       quad.geometry.dispose();
       for (const p of lazy) p.dispose();
     },
@@ -138,6 +155,9 @@ function plain(renderer: WebGLRenderer): Post {
     resize() {},
     add(pass) {
       pass.dispose();
+    },
+    setDirt(texture) {
+      texture.dispose();
     },
     dispose() {},
   };

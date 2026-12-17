@@ -1,8 +1,8 @@
 /**
  * The lap's initial-JavaScript budget (spec §9): every script the page fetches before its first frame,
  * gzipped as a static host serves it, must total under 300 KB (307,200 bytes), and none of it may be
- * GSAP (that stays on the basic page), the glTF loader, the KTX2 loader or the depth of field (the props,
- * the photos and that pass load after the first frame). Run
+ * GSAP (that stays on the basic page), the glTF loader, the KTX2 loader, the depth of field or the streaks
+ * (the props, the photos and those passes load after the first frame). Run
  * after `npm run build`:
  *
  *   node tools/budget.mjs [dist/index.html]
@@ -41,6 +41,7 @@ export function problems(buf) {
   if (buf.includes("KHR_materials_")) found.push("The glTF loader is in the lap's initial scripts; the props load after the first frame.");
   if (buf.includes("basis_transcoder")) found.push("The KTX2 loader is in the lap's initial scripts; the photos load after the props.");
   if (buf.includes("#define PASS_DOF")) found.push("The depth of field is in the lap's initial scripts; it loads after the first frame.");
+  if (buf.includes("#define PASS_STREAKS")) found.push("The streaks are in the lap's initial scripts; they load after the first frame.");
   return found;
 }
 

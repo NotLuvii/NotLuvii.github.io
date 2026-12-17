@@ -25,6 +25,10 @@ export function vignetteAt(u: number, v: number): number {
     an 8-tap radial blur and an exposure flash of up to `flash` EV. */
 export const CA = { px: 1.2, warpGain: 9, flash: 0.6, zoom: 0.07 };
 
+/** The streaks' strength and cool-white tint, and how much the lens dirt brightens the bloom and streaks
+    where it lies. */
+export const LENS = { streaks: 0.5, tint: [0.72, 0.86, 1] as const, dirt: 2.2 };
+
 /** The split per unit of distance from the frame's middle (in uv), for a frame `width` × `height`. */
 export const caScale = (width: number, height: number) => (CA.px * (height / 1080)) / (0.5 * Math.hypot(width, height));
 
@@ -46,6 +50,10 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
       uResolution: { value: new Vector2(1, 1) },
       uGrain: { value: new Vector2(GRAIN.shadows, GRAIN.highlights) },
       uCA: { value: 0 },
+      tStreaks: { value: null as Texture | null },
+      uStreaks: { value: 0 },
+      tDirt: { value: null as Texture | null },
+      uDirt: { value: 0 },
       uWarp: { value: 0 },
       uVignette: { value: new Vector2(VIGNETTE.strength, VIGNETTE.inner) },
     },
@@ -59,6 +67,10 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
       uniform vec2 uResolution;
       uniform vec2 uGrain;
       uniform float uCA;
+      uniform sampler2D tStreaks;
+      uniform float uStreaks;
+      uniform sampler2D tDirt;
+      uniform float uDirt;
       uniform float uWarp;
       uniform vec2 uVignette;
       varying vec2 vUv;
@@ -87,9 +99,21 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
           c += vec3(texture2D(tScene, uv + off).r, texture2D(tScene, uv).g, texture2D(tScene, uv - off).b);
         }
         c /= taps;
+        // What the lens adds: bloom and streaks, brighter where the dirt on the glass catches them.
+        vec3 lens = vec3(0.0);
         #ifdef FX_BLOOM
-          c += vec3(texture2D(tBloom, vUv + off).r, texture2D(tBloom, vUv).g, texture2D(tBloom, vUv - off).b) * uBloomStrength;
+          lens += vec3(texture2D(tBloom, vUv + off).r, texture2D(tBloom, vUv).g, texture2D(tBloom, vUv - off).b) * uBloomStrength;
         #endif
+        #ifdef FX_STREAKS
+          lens += vec3(texture2D(tStreaks, vUv + off).r, texture2D(tStreaks, vUv).g, texture2D(tStreaks, vUv - off).b)
+            * uStreaks * vec3(${LENS.tint.map((v) => v.toFixed(2)).join(", ")});
+        #endif
+        #ifdef FX_DIRT
+          // Square specks on any screen: the dirt covers the frame's longer side.
+          vec2 aspect = uResolution / max(uResolution.x, uResolution.y);
+          lens *= 1.0 + uDirt * ${LENS.dirt.toFixed(2)} * texture2D(tDirt, (vUv - 0.5) * aspect + 0.5).r;
+        #endif
+        c += lens;
         c *= exp2(uExposure);
         #ifdef FX_WARP
           c *= exp2(uWarp * ${CA.flash.toFixed(2)});

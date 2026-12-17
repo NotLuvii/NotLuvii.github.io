@@ -15,9 +15,9 @@ type FrameRead = { chapter: number; mean: number; hue: number; n: number; bright
     chapter it's in, its mean brightness (0–1), the median hue of its saturated bright pixels (S > 0.5,
     V > 0.6: the racing line, the start lights) and how many there are, the brightest of those, and the
     mean brightness of each square window asked for ([x, y, radius]). */
-const frame = (page: Page, k: number, windows: [number, number, number][] = []) =>
+const frame = (page: Page, k: number, windows: [number, number, number][] = [], above = 1) =>
   page.evaluate(
-    ([k, windows]) =>
+    ([k, windows, above]) =>
       new Promise<FrameRead>((resolve) => {
         window.__lap!.jump(k);
         window.__lap!.redraw();
@@ -45,7 +45,7 @@ const frame = (page: Page, k: number, windows: [number, number, number][] = []) 
               let h = mx === r ? ((g - b) / (mx - mn)) % 6 : mx === g ? (b - r) / (mx - mn) + 2 : (r - g) / (mx - mn) + 4;
               h *= 60;
               hues.push(h < 0 ? h + 360 : h);
-              if (mx > best) [best, bx, by] = [mx, px % W, Math.floor(px / W)];
+              if (mx > best && px < W * H * above) [best, bx, by] = [mx, px % W, Math.floor(px / W)];
             }
           }
           hues.sort((a, b) => a - b);
@@ -70,7 +70,7 @@ const frame = (page: Page, k: number, windows: [number, number, number][] = []) 
           });
         });
       }),
-    [k, windows] as const,
+    [k, windows, above] as const,
   );
 
 /** Opens the lap with these passes, everything loaded. */
@@ -225,7 +225,8 @@ test.describe("the look", () => {
     page.on("pageerror", (e) => errors.push(String(e)));
     await open(page, "&q=med");
     await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toContain("dof");
-    expect((await look(page)).passes).toEqual(["tone", "bloom", "grain", "vignette", "dof", "ca", "warp"]);
+    // (The streaks and the dirt may have arrived after it, too.)
+    expect((await look(page)).passes.filter((n) => n !== "streaks" && n !== "dirt")).toEqual(["tone", "bloom", "grain", "vignette", "dof", "ca", "warp"]);
     expect((await canvasStats(page)).spread).toBeGreaterThan(20);
     await open(page, "&q=low");
     await page.waitForTimeout(1000);
@@ -321,5 +322,41 @@ test.describe("the look", () => {
     await page.waitForTimeout(1000);
     expect(await maxWarp(page)).toBe(0);
     expect(await page.evaluate(() => window.__lap!.chapter)).toBe(lap.stops.findIndex((s) => s.id === "vehicle-counter"));
+  });
+
+  test("streaks and dirt arrive after the first frame on med, never on low", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(String(e)));
+    await open(page, "&q=med");
+    await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toEqual(["tone", "bloom", "grain", "vignette", "dof", "ca", "warp", "streaks", "dirt"]);
+    expect((await canvasStats(page)).spread).toBeGreaterThan(20);
+    await open(page, "&q=low");
+    await page.waitForTimeout(1000);
+    const passes = (await look(page)).passes;
+    expect(passes).not.toContain("streaks");
+    expect(passes).not.toContain("dirt");
+    expect(errors).toEqual([]);
+  });
+
+  test("the start lights streak sideways", async ({ page }) => {
+    test.slow();
+    // The opening shot looks up the grid at the start gantry: its lamps are the brightest light in the top
+    // half of the frame (the racing line below can be as bright). The depth of field is on, as a visitor
+    // sees it: it softens the lamps, and the streaks must still come from them.
+    await open(page, "&q=med&fx=tone,bloom,dof");
+    await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toContain("dof");
+    const H = await page.evaluate(() => (document.getElementById("gl") as HTMLCanvasElement).height);
+    const plain = await frame(page, 0, [], 0.55);
+    const [x, y] = plain.brightest;
+    expect(y, "a lamp in the top half").toBeGreaterThan(0);
+    const d = Math.round(80 * (H / 900));
+    const probes: [number, number, number][] = [[x + d, y, 3], [x - d, y, 3], [x, y - d, 3]];
+    const before = (await frame(page, 0, probes)).windows;
+    await open(page, "&q=med&fx=tone,bloom,dof,streaks");
+    await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toEqual(["tone", "bloom", "dof", "streaks"]);
+    const after = (await frame(page, 0, probes)).windows;
+    const side = Math.max(after[0] - before[0], after[1] - before[1]);
+    expect(side, JSON.stringify({ before, after })).toBeGreaterThan(0.01);
+    expect(Math.abs(after[2] - before[2]), JSON.stringify({ before, after })).toBeLessThanOrEqual(Math.max(before[2] * 0.03, 2 / 255));
   });
 });

@@ -196,7 +196,7 @@ function boot() {
       .finally(() => {
         stage.stale = true;
         void loadPhotosLater();
-        void loadDofLater();
+        void Promise.resolve(loadDofLater()).finally(loadStreaksLater);
       });
 
   /** The depth of field, in a chunk of its own once the props are in (spec 9): never on the low tier. */
@@ -208,6 +208,18 @@ function boot() {
             stage.stale = true;
           })
           .catch((e: unknown) => console.warn("The depth of field didn't load, so the lap draws without it.", e))
+      : undefined;
+
+  /** The streaks and the lens dirt, in a chunk of their own after the depth of field: never on the low tier. */
+  const loadStreaksLater = () =>
+    fx.includes("streaks") || fx.includes("dirt")
+      ? import("./look/streaks")
+          .then(({ createStreaks, lensDirt }) => {
+            if (fx.includes("streaks")) stage.post.add(createStreaks(stage.renderer));
+            if (fx.includes("dirt")) stage.post.setDirt(lensDirt());
+            stage.stale = true;
+          })
+          .catch((e: unknown) => console.warn("The streaks didn't load, so the lap draws without them.", e))
       : undefined;
 
   /** His photos, in a chunk of their own once the props are in: the paddock's walls are among the slots. */

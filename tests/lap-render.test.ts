@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { about, chapters, checkerCopy, education, greeting, labels, lap, more, roles, site, thread } from "../src/content";
 import { SPANS } from "../src/lap/chapters";
-import { renderLapBody, renderLapHead } from "../src/lap/render";
+import { renderLapBody, renderLapHead, setAssetSizes } from "../src/lap/render";
 import { esc, setTotals } from "../src/render";
 
 setTotals(JSON.parse(readFileSync("public/sequences/traffic/manifest.json", "utf8")).result.final);
@@ -179,5 +179,15 @@ describe("the lap page as written at build time", () => {
     expect(body).toContain(`data-enter="on">${esc(lap.sound.on)}<`);
     expect(body).toContain(`data-enter="off">${esc(lap.sound.off)}<`);
     expect([lap.sound.on, lap.sound.off, lap.sound.group]).toEqual(["Start with sound", "Start muted", "Sound for the lap"]);
+  });
+
+  it("carries its assets' sizes for the loader, escaped so no file name can close the script", () => {
+    setAssetSizes({ "models/a.glb": 5 });
+    expect(renderLapBody()).toContain('<canvas id="gl" aria-hidden="true"></canvas>\n<script type="application/json" id="lap-sizes">{"models/a.glb":5}</script>');
+    setAssetSizes({ "</script>": 1 });
+    const out = renderLapBody();
+    expect(out).toContain('{"\\u003c/script>":1}');
+    expect(out).not.toContain('{"</script>');
+    setAssetSizes({});
   });
 });

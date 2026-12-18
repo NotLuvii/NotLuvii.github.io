@@ -6,6 +6,13 @@ import { SPANS, type StopId } from "./chapters";
    page, placed in the scroll track where its chapter plays: reading order is scroll order. The canvas
    behind it is decoration, hidden from screen readers. */
 
+/** The size of every model, photo and texture the lap loads, for its loader to count real bytes against
+    (from src/build/asset-sizes.ts, at build time). */
+let assetSizes_: Record<string, number> = {};
+export const setAssetSizes = (s: Record<string, number>) => {
+  assetSizes_ = s;
+};
+
 const stopLabel = (id: StopId) => lap.stops.find((s) => s.id === id)!.label;
 const stopIndex = (id: StopId) => lap.stops.findIndex((s) => s.id === id);
 
@@ -182,6 +189,7 @@ export function renderLapBody() {
   <ol>${lap.stops.map((s, i) => `<li><a href="#${s.id}" data-stop-link="${i}"><span class="map-n" aria-hidden="true">${i + 1}</span><span class="map-label">${esc(s.label)}</span></a></li>`).join("")}</ol>
 </nav>
 <canvas id="gl" aria-hidden="true"></canvas>
+<script type="application/json" id="lap-sizes">${JSON.stringify(assetSizes_).replace(/</g, "\\u003c")}</script>
 <div class="carry" aria-hidden="true">${[...Array(Math.max(thread.phrases.length, thread.skills.length)).keys()].map((i) => `<span class="carried" data-carried="${i}"></span>`).join("")}</div>
 <div class="pins" aria-hidden="true">${more.map((p, i) => `<button type="button" class="pin" tabindex="-1" data-pin="${i}" data-opens="${sheetId(p.title)}">${esc(p.title)}</button>`).join("")}</div>
 <main id="track">${grid()}${sector(scam, thread.toResume)}${sector(resume, thread.toTraffic)}${sector(traffic)}${pitLane()}${paddock()}${finish()}

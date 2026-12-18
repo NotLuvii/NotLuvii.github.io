@@ -95,3 +95,7 @@ A fresh reviewer (opus) read the whole phase, commits d949bca..3b303f5, without 
 - Gate after the fixes: 382 unit tests in 42 files pass; the build and the budget pass; the full browser suite passes (319 passed, 27 skipped, 0 failed, with the one greeting test that only fails on this machine left out as usual). The first full run had one failure, the flaky Phase 5 sheet test above.
 - The recording (`docs/previews/phase-6/sound-tour.webm`, one steady 45 s lap plus a 4 s tail): every moment heard once in order (lights 1, sector lines 6, verdict 1, garage doors 7, finish 1). Loudness per second runs from −30.6 to −15.3 dBFS, mostly −24 to −30; the start lights reach −14, and each sector line is a bump above the music. Before the room was fixed it sat flat near −18, mostly the room's echo, with a peak of 0.857 against 0.412 now.
 
+
+## Check-in
+
+- Check-in: Luvneet, 2026-12-17: "Sound is right": the level after the room fix (mostly −24 to −30 dBFS), the chords, tempo, moments and clicks stand as recorded in `docs/previews/phase-6/sound-tour.webm`. The 8 car photos, the Chevrolet badges and the two MX-5 shots are still open from Phase 3.

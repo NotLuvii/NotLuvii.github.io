@@ -50,8 +50,11 @@ Everything is synthesized in the browser with audiorective (`src/lap/sound/`): a
 pulse in each chapter's own chord, through a low-pass filter that each chapter sets (the vehicle
 counter's drizzle is the most muffled) and that opens as the scroll speeds up; the start lights, a whoosh
 at each sector line, the scam detector's verdict, the garage doors and the finish; and very quiet clicks
-for buttons and sheets. A hidden tab goes quiet. `node tools/sound-tour.mjs <baseURL> <outDir>` records
-the sound of one steady lap to `sound-tour.webm`.
+for buttons and sheets, all through a generated room. A hidden tab goes quiet; turning sound off stops
+the pulse's clock and suspends the audio. A visitor who chose sound before hears it from their first
+gesture the browser counts (the end of a tap, a click, any key but a modifier or Escape). If the browser
+has no Web Audio, or anything in the sound fails, the toggle turns off and the lap carries on.
+`node tools/sound-tour.mjs <baseURL> <outDir>` records the sound of one steady lap to `sound-tour.webm`.
 
 ## Run it
 

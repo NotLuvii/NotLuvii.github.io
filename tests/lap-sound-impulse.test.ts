@@ -18,8 +18,9 @@ describe("the room's impulse, generated", () => {
     expect(l1).not.toEqual(r1);
   });
 
-  it("never clips: its peak is a half", () => {
-    for (const ch of impulse(44100, 2.4, 3)) expect(ch.reduce((m, v) => Math.max(m, Math.abs(v)), 0)).toBeCloseTo(0.5, 6);
+  it("has unit energy in each ear at every length, so the room is as loud on the low tier as on the high", () => {
+    for (const seconds of [1.2, 2.4])
+      for (const ch of impulse(48000, seconds, 3)) expect(Math.sqrt(ch.reduce((a, v) => a + v * v, 0))).toBeCloseTo(1, 6);
   });
 
   it("is seconds × rate long", () => {

@@ -58,12 +58,16 @@ export class Pad extends AudioProcessor<{ level: SchedulableParam }> {
   }
 }
 
+const bars = (ctx: BaseAudioContext) => new Timeline({ audioContext: ctx, bpm: BPM }).addRuler("bar", new LinearBarRuler({ numerator: 4, denominator: 4 }));
+
 /** A soft kick on each beat and, as the scroll speeds up, a ticking hat on each eighth, kept in time
-    by the audiorective clock. */
+    by the audiorective clock. The clock (a worker ticking 40 times a second) exists only while the
+    pulse plays: made at each start, ended at each stop. */
 export class Pulse extends AudioProcessor<{ level: SchedulableParam; hat: Param<number> }> {
   private readonly _out: GainNode;
   private readonly _noise: AudioBuffer;
-  private readonly _clock: Clock<{ bar: LinearBarRuler }>;
+  private readonly _timeline: ReturnType<typeof bars>;
+  private _clock: Clock<{ bar: LinearBarRuler }> | null = null;
 
   constructor(ctx: BaseAudioContext) {
     const out = new GainNode(ctx, { gain: 0.3 });
@@ -72,9 +76,16 @@ export class Pulse extends AudioProcessor<{ level: SchedulableParam; hat: Param<
     const next = rng(11);
     this._noise = new AudioBuffer({ numberOfChannels: 1, length: Math.round(ctx.sampleRate * 0.25), sampleRate: ctx.sampleRate });
     this._noise.getChannelData(0).forEach((_, i, a) => (a[i] = next() * 2 - 1));
-    const timeline = new Timeline({ audioContext: ctx, bpm: BPM }).addRuler("bar", new LinearBarRuler({ numerator: 4, denominator: 4 }));
+    this._timeline = bars(ctx);
+  }
+
+  get output(): AudioNode {
+    return this._out;
+  }
+  start(): void {
+    if (this._clock) return;
     this._clock = new Clock({
-      timeline,
+      timeline: this._timeline,
       onTick: (w) => {
         for (const { time, index } of w.rulers.bar.grid(8)) {
           if (index % 2 === 0) this._kick(time);
@@ -83,16 +94,12 @@ export class Pulse extends AudioProcessor<{ level: SchedulableParam; hat: Param<
         }
       },
     });
-  }
-
-  get output(): AudioNode {
-    return this._out;
-  }
-  start(): void {
     this._clock.start();
   }
   stop(): void {
-    this._clock.stop();
+    this._clock?.stop();
+    this._clock?.destroy();
+    this._clock = null;
   }
 
   private _kick(when: number): void {
@@ -124,7 +131,7 @@ export class Pulse extends AudioProcessor<{ level: SchedulableParam; hat: Param<
   }
 
   override destroy(): void {
-    this._clock.destroy();
+    this.stop();
     super.destroy();
   }
 }

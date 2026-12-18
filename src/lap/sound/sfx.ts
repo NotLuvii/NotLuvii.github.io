@@ -34,7 +34,8 @@ export class Sfx extends AudioProcessor {
 
   constructor(ctx: BaseAudioContext) {
     const out = new GainNode(ctx, { gain: 0.32 });
-    const send = new GainNode(ctx, { gain: 0.32 });
+    // Each voice sets its own send (0.2, the finish 0.5); this bus passes them on as they are.
+    const send = new GainNode(ctx, { gain: 1 });
     super(ctx, () => ({}));
     this._out = out;
     this._send = send;

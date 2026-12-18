@@ -406,3 +406,205 @@ test.describe("the lap's moments", () => {
   });
 });
 
+/** Keeps every AudioContext the page makes in window.__ctxs, so a test can read their real states. */
+const keepContexts = (page: Page) =>
+  page.addInitScript(() => {
+    const w = window as unknown as { __ctxs: AudioContext[]; AudioContext: typeof AudioContext };
+    w.__ctxs = [];
+    const Real = w.AudioContext;
+    w.AudioContext = class extends Real {
+      constructor(o?: AudioContextOptions) {
+        super(o);
+        w.__ctxs.push(this);
+      }
+    };
+  });
+const contextsRunning = (page: Page) => page.evaluate(() => (window as unknown as { __ctxs: AudioContext[] }).__ctxs.filter((c) => c.state === "running").length);
+const hide = (page: Page, state: "hidden" | "visible") =>
+  page.evaluate((state) => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => state === "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, state);
+const slowChunk = (page: Page) =>
+  page.route(SOUND_CHUNK, async (r) => {
+    await new Promise((f) => setTimeout(f, 1500));
+    await r.continue();
+  });
+
+test.describe("sound that keeps its word", () => {
+  // Chromium lets sound start only after the visitor's own gesture, as phones and Safari do. Every
+  // Playwright locator and evaluate counts as one, so until the visitor's input these tests touch the
+  // page only through console messages: an init script reports the lap running and a context running.
+  const watchQuietly = (page: Page) =>
+    page.addInitScript(() => {
+      localStorage.setItem("lap-sound", "on");
+      // (Init scripts run before the document exists: poll for the lap's mark.)
+      const lap = setInterval(() => {
+        if (document.documentElement?.dataset.lap !== "running") return;
+        clearInterval(lap);
+        console.log("lap:running");
+      }, 50);
+      const Real = window.AudioContext;
+      window.AudioContext = class extends Real {
+        constructor(o?: AudioContextOptions) {
+          super(o);
+          this.addEventListener("statechange", () => console.log(`ctx:${this.state}`));
+        }
+      };
+    });
+  const said = (page: Page, text: string, timeout: number) => page.waitForEvent("console", { predicate: (m) => m.text() === text, timeout });
+
+  test("a returning visitor's sound starts at their first real key, even after a Shift", async ({ page }) => {
+    await watchQuietly(page);
+    const lap = said(page, "lap:running", 20_000);
+    await page.goto(LAP);
+    await lap;
+    const playing = said(page, "ctx:running", 10_000);
+    await page.keyboard.press("Shift");
+    await page.waitForTimeout(500);
+    await page.keyboard.press("Tab");
+    await playing;
+    await expect.poll(async () => (await sound(page)).state, { timeout: 15_000 }).toBe("running");
+  });
+
+  test("a returning visitor's sound starts at their first tap", async ({ page }, info) => {
+    test.skip(!info.project.use.hasTouch, "a touch screen");
+    await watchQuietly(page);
+    const lap = said(page, "lap:running", 20_000);
+    await page.goto(LAP);
+    await lap;
+    const playing = said(page, "ctx:running", 10_000);
+    const v = page.viewportSize()!;
+    await page.touchscreen.tap(v.width / 2, v.height / 2);
+    await playing;
+    await expect.poll(async () => (await sound(page)).state, { timeout: 15_000 }).toBe("running");
+  });
+
+  test("on then off at once stays off, however slowly the sound starts", async ({ page }) => {
+    await keepContexts(page);
+    await page.addInitScript(() => {
+      const real = AudioContext.prototype.resume;
+      AudioContext.prototype.resume = function (this: AudioContext) {
+        return new Promise<void>((done) => setTimeout(() => real.call(this).then(done, done), 500));
+      };
+    });
+    await page.goto(LAP);
+    await running(page);
+    await startSound(page);
+    const toggle = page.locator("[data-sound]");
+    await toggle.click();
+    await page.waitForTimeout(1000);
+    await toggle.click();
+    await toggle.click();
+    await page.waitForTimeout(2000);
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(await contextsRunning(page)).toBe(0);
+    expect((await sound(page)).level).toBe(0);
+  });
+
+  test("off while the sound downloads stays off", async ({ page }) => {
+    await keepContexts(page);
+    await slowChunk(page);
+    await page.goto(LAP);
+    await running(page);
+    const toggle = page.locator("[data-sound]");
+    await toggle.click();
+    await toggle.click();
+    await page.waitForTimeout(3000);
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(await contextsRunning(page)).toBe(0);
+    expect((await sound(page)).state).not.toBe("running");
+  });
+
+  test("a tab hidden while the sound downloads stays quiet until it's back", async ({ page }) => {
+    await keepContexts(page);
+    await slowChunk(page);
+    await page.goto(LAP);
+    await running(page);
+    await page.locator("[data-enter=on]").click();
+    await hide(page, "hidden");
+    await page.waitForTimeout(3000);
+    expect(await contextsRunning(page)).toBe(0);
+    await hide(page, "visible");
+    await expect.poll(async () => (await sound(page)).state, { timeout: 5_000 }).toBe("running");
+  });
+
+  test("turning sound off stops its clock", async ({ page }) => {
+    await page.addInitScript(() => {
+      const w = window as unknown as { __workers: number; Worker: typeof Worker };
+      w.__workers = 0;
+      const Real = w.Worker;
+      w.Worker = class extends Real {
+        // Only the sound's own workers count (the lap's texture loaders keep theirs).
+        private readonly mine = /\/assets\/sound-/.test(new Error().stack ?? "");
+        constructor(url: string | URL, o?: WorkerOptions) {
+          super(url, o);
+          if (this.mine) w.__workers++;
+        }
+        override terminate() {
+          if (this.mine) w.__workers--;
+          super.terminate();
+        }
+      };
+    });
+    await page.goto(LAP);
+    await running(page);
+    await startSound(page);
+    const workers = () => page.evaluate(() => (window as unknown as { __workers: number }).__workers);
+    expect(await workers()).toBeGreaterThan(0);
+    await page.locator("[data-sound]").click();
+    await expect.poll(workers, { timeout: 2_000 }).toBe(0);
+  });
+
+  test("a fault in the sound never stops the lap", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.addInitScript(() => {
+      const w = window as unknown as { __breakAudio: boolean };
+      w.__breakAudio = false;
+      const real = AudioParam.prototype.setTargetAtTime;
+      AudioParam.prototype.setTargetAtTime = function (this: AudioParam, ...a: Parameters<AudioParam["setTargetAtTime"]>) {
+        if (w.__breakAudio) throw new TypeError("a test's fault");
+        return real.apply(this, a);
+      };
+    });
+    await page.goto(LAP);
+    await running(page);
+    await startSound(page);
+    await page.evaluate(() => ((window as unknown as { __breakAudio: boolean }).__breakAudio = true));
+    const before = await page.evaluate(() => window.__lap!.target);
+    await toMiddle(page, "scam-detection");
+    await expect.poll(() => page.evaluate(() => window.__lap!.target), { timeout: 5_000 }).not.toBe(before);
+    await expect.poll(() => page.evaluate(() => window.__lap!.t === window.__lap!.target), { timeout: 20_000 }).toBe(true);
+    await expect.poll(async () => (await sound(page)).state, { timeout: 2_000 }).toBe("failed");
+    await expect(page.locator("[data-sound]")).toHaveAttribute("aria-pressed", "false");
+    expect(errors).toEqual([]);
+  });
+
+  test("a browser without Web Audio still chooses, and says so", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.addInitScript(() => {
+      delete (window as unknown as { AudioContext?: unknown }).AudioContext;
+      delete (window as unknown as { webkitAudioContext?: unknown }).webkitAudioContext;
+    });
+    await page.goto(LAP);
+    await running(page);
+    await page.locator("[data-enter=on]").click();
+    await expect.poll(async () => (await sound(page)).state, { timeout: 2_000 }).toBe("failed");
+    await expect(page.locator("[data-sound]")).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator("[data-entry]")).toBeHidden();
+    expect(errors).toEqual([]);
+  });
+
+  test("choosing on the card by keyboard leaves focus on the toggle", async ({ page }) => {
+    await page.goto(LAP);
+    await running(page);
+    await page.locator("[data-enter=off]").focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("[data-entry]")).toBeHidden();
+    await expect(page.locator("[data-sound]")).toBeFocused();
+  });
+});
+

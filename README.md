@@ -38,6 +38,21 @@ carries the evidence from one tool to the next, and the scam detector's own rule
 - **The checker.** `public/vendor/detectors.js` is a verbatim copy of the scam detector's rules,
   so the "try it" box scores text exactly as the tool does.
 
+## The lap's sound
+
+The 3D lap is silent until the visitor chooses otherwise. A card at the grid asks once ("Start with
+sound" or "Start muted"), and a "Sound" toggle in the header changes it at any time. The choice is kept
+on that device (`localStorage`, key `lap-sound`); a visitor who scrolls on without choosing is asked
+again next visit. No audio code downloads before sound is turned on (`src/lap/sound/sound.ts` is its own
+chunk), and browsers only let it start from the visitor's own click, tap or key.
+
+Everything is synthesized in the browser with audiorective (`src/lap/sound/`): a slow pad and a soft
+pulse in each chapter's own chord, through a low-pass filter that each chapter sets (the vehicle
+counter's drizzle is the most muffled) and that opens as the scroll speeds up; the start lights, a whoosh
+at each sector line, the scam detector's verdict, the garage doors and the finish; and very quiet clicks
+for buttons and sheets. A hidden tab goes quiet. `node tools/sound-tour.mjs <baseURL> <outDir>` records
+the sound of one steady lap to `sound-tour.webm`.
+
 ## Run it
 
 ```sh

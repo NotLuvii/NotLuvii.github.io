@@ -21,6 +21,10 @@ export type Stage = {
   /** Compiles the shaders an object needs before it joins the scene, off the main thread where the
       browser allows, so its first frame doesn't stall. Settles at once while the context is lost. */
   compile(o: Object3D): Promise<void>;
+  /** Compiles every shader the next frame draws with: the whole scene and the look's passes. Settles at
+      once while the context is lost, and never rejects: on a failure it warns, and the frame compiles them
+      as it always could. */
+  compileAll(): Promise<void>;
   /** True while the GPU context is lost: the loop skips rendering until it comes back. */
   readonly lost: boolean;
   /** True when the last frame drawn no longer stands (a resize, a restored context): draw again even if
@@ -134,6 +138,16 @@ export function createStage(canvas: HTMLCanvasElement, tier: Tier, fx: readonly 
     }
   };
 
+  const compileAll = (): Promise<void> => {
+    if (lost) return Promise.resolve();
+    try {
+      return post.compile(scene, camera).catch((e) => console.warn("The lap couldn't compile its shaders ahead of the first frame:", e));
+    } catch (e) {
+      console.warn("The lap couldn't compile its shaders ahead of the first frame:", e);
+      return Promise.resolve();
+    }
+  };
+
   return {
     scene,
     camera,
@@ -143,6 +157,7 @@ export function createStage(canvas: HTMLCanvasElement, tier: Tier, fx: readonly 
     resize,
     dispose,
     compile,
+    compileAll,
     get lost() {
       return lost;
     },

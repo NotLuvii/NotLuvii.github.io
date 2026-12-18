@@ -627,6 +627,14 @@ test.describe("the running lap", () => {
     expect(await page.evaluate(() => window.__lap!.surfaceCompiles)).toBe(0);
   });
 
+  for (const url of [LAP, "/?force3d&q=med&still"]) {
+    test(`the first frame compiles no shader (${url})`, async ({ page }) => {
+      await page.goto(url);
+      await running(page);
+      expect(await page.evaluate(() => window.__lap!.firstCompiles)).toBe(0);
+    });
+  }
+
   test("?time starts the clock there, and ?still holds it", async ({ page }) => {
     await page.goto(`${LAP}&time=12.5`);
     await running(page);

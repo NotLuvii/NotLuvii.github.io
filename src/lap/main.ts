@@ -56,6 +56,9 @@ type LapDebug = {
   /** Shaders compiled while drawing the first frame with the surfaces (−1 until it is drawn): none, when they
       were compiled before they swapped in. */
   surfaceCompiles: number;
+  /** Shaders compiled while drawing the very first frame (−1 until it is drawn): none, when they were all
+      compiled before it. */
+  firstCompiles: number;
   /** Each landmark's grey box, by name, and whether it shows. */
   boxes(): Record<string, boolean>;
   /** The last frame's draw calls and triangles (every pass counted), and the geometries and textures on the GPU. */
@@ -248,6 +251,7 @@ function boot() {
       return road?.material?.envMap?.uuid ?? null;
     },
     surfaceCompiles: -1,
+    firstCompiles: -1,
     info: () => {
       const { render, memory } = stage.renderer.info;
       return { calls: render.calls, triangles: render.triangles, geometries: memory.geometries, textures: memory.textures };
@@ -451,6 +455,7 @@ function boot() {
       world.mood(graded.grade, time);
       const b = flags.still ? { x: 0, y: 0 } : breath(time);
       const began = performance.now();
+      const programsBefore = first ? new Set(programs().map((p) => p.id)) : undefined;
       stage.render(pose, { x: sway.x + b.x, y: sway.y + b.y }, { grade: graded.grade, warp: warpStrength, focus: pose.focus, seed: debug.frames, time });
       // The labels over the scene (the thread's words in the sectors, the pins round the pit lane) follow
       // the camera as drawn. What they must keep clear of is measured once, before any of them moves.
@@ -470,6 +475,7 @@ function boot() {
         debug.surfaceCompiles = programs().filter((p) => !before.has(p.id)).length;
         surfacePrograms = undefined;
       }
+      if (programsBefore) debug.firstCompiles = programs().filter((p) => !programsBefore.has(p.id)).length;
       if (first) {
         first = false;
         firstAt = now;
@@ -482,7 +488,9 @@ function boot() {
     meter?.(dt);
     requestAnimationFrame(frame);
   }
-  requestAnimationFrame(frame);
+  // Every shader the first frame needs, compiled first and in parallel where the browser allows: compiled
+  // one by one inside the first draw, they held a phone's main thread for half a second.
+  void stage.compileAll().then(() => requestAnimationFrame(frame));
 }
 
 /** ?perf: how long each boot step took, in the console. */

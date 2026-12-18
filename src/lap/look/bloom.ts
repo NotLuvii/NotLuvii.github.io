@@ -69,6 +69,8 @@ const material = (fragmentShader: string, defines: Record<string, string> = {}) 
   });
 
 export type Bloom = {
+  /** Its materials, to compile them before the first frame. */
+  readonly materials: readonly ShaderMaterial[];
   /** Runs the chain on `input` (its size in pixels); the result is `texture`. `draw` renders a material
       into a target, clearing it first unless `add` (then it blends onto what's there). */
   render(input: Texture, inputSize: Vector2, draw: (m: ShaderMaterial, target: WebGLRenderTarget, add?: boolean) => void): void;
@@ -88,6 +90,7 @@ export function createBloom(levels: number): Bloom {
   prefilter.blending = down.blending = NoBlending;
 
   return {
+    materials: [prefilter, down, up],
     get texture() {
       return targets[0].texture;
     },

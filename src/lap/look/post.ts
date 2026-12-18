@@ -32,6 +32,11 @@ export type Post = {
   /** In drawing-buffer pixels. */
   resize(width: number, height: number): void;
   add(pass: LazyPass): void;
+  /** Compiles every shader a frame draws with (the scene's into the look's target, then each pass's for
+      the target it draws into), in parallel where the browser allows, so the next frame compiles none. A
+      program is keyed by its target's colour space and tone mapping, so each is compiled against the
+      target it really draws into; against another, it would be built again at its first draw. */
+  compile(scene: Scene, camera: PerspectiveCamera): Promise<void>;
   /** The lens dirt, which arrives with the streaks' chunk: it brightens the bloom and streaks where it lies. */
   setDirt(texture: Texture): void;
   dispose(): void;
@@ -130,6 +135,26 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
       composite.uniforms.uCA.value = caScale(width, height);
       for (const p of lazy) p.resize(width, height);
     },
+    compile(scene, camera) {
+      const was = renderer.getRenderTarget();
+      const pending: Promise<unknown>[] = [];
+      try {
+        renderer.setRenderTarget(sceneTarget);
+        pending.push(renderer.compileAsync(scene, camera));
+        // Bloom's passes draw into its half-float levels: any target that isn't the screen compiles alike.
+        for (const m of bloom?.materials ?? []) {
+          quad.material = m;
+          pending.push(renderer.compileAsync(quadScene, quadCamera));
+        }
+        renderer.setRenderTarget(null);
+        quad.material = composite;
+        pending.push(renderer.compileAsync(quadScene, quadCamera));
+      } finally {
+        quad.material = composite;
+        renderer.setRenderTarget(was);
+      }
+      return Promise.all(pending).then(() => undefined);
+    },
     add(pass) {
       // Only a pass this tier (and ?fx) asked for.
       if (!wanted.includes(pass.name) || lazy.some((p) => p.name === pass.name)) return pass.dispose();
@@ -166,6 +191,15 @@ function plain(renderer: WebGLRenderer): Post {
       renderer.render(scene, camera);
     },
     resize() {},
+    compile(scene, camera) {
+      const was = renderer.getRenderTarget();
+      renderer.setRenderTarget(null);
+      try {
+        return renderer.compileAsync(scene, camera).then(() => undefined);
+      } finally {
+        renderer.setRenderTarget(was);
+      }
+    },
     add(pass) {
       pass.dispose();
     },

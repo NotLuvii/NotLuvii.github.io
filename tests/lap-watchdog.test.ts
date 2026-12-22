@@ -50,7 +50,19 @@ describe("the watchdog", () => {
 
   it("a pause is not a frame", () => {
     const dog = createWatchdog("high");
-    expect([...feed(dog, 59, 30), ...feed(dog, 100, 300)]).toEqual(keeps(159));
+    expect([...feed(dog, 59, 30), ...feed(dog, 100, 3000)]).toEqual(keeps(159));
     expect(dog.sample(30)).toEqual({ drop: "med" });
+  });
+
+  it("a device that draws only two or three frames a second gets the lighter tier too, and soon", () => {
+    const dog = createWatchdog("med");
+    const said = feed(dog, 20, 400);
+    expect(said).toContainEqual({ drop: "low" });
+    expect(said.findIndex((v) => v !== "keep") * 400).toBeLessThanOrEqual(5000);
+  });
+
+  it("one long hitch among quick frames doesn't cut the look short", () => {
+    const dog = createWatchdog("high");
+    expect([...feed(dog, 11, 16.7), ...feed(dog, 2, 1900), ...feed(dog, 100, 16.7)]).toEqual(keeps(113));
   });
 });

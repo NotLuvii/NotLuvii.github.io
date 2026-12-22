@@ -108,6 +108,7 @@ test.describe("the sound choice", () => {
   });
 
   test("scrolling past the grid without choosing hides the card but doesn't remember", async ({ page }) => {
+    test.slow(); // the lap loads twice, and its camera settles twice, in software
     await page.goto(LAP);
     await running(page);
     await expect(page.locator("[data-entry]")).toBeVisible();

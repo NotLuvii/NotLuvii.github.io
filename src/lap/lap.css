@@ -109,7 +109,7 @@ html[data-scene="ready"] .veil {
   position: absolute;
   inset: 0 0 -2.5rem;
   z-index: -1;
-  background: linear-gradient(rgba(var(--shade), 0.5), rgba(var(--shade), 0));
+  background: linear-gradient(rgba(var(--shade), 0.62), rgba(var(--shade), 0.5) 45%, rgba(var(--shade), 0));
 }
 .hud a,
 .hud button,
@@ -189,7 +189,7 @@ html[data-scene="ready"] .veil {
   position: absolute;
   inset: -2rem 0 0;
   z-index: -1;
-  background: linear-gradient(0deg, rgba(var(--shade), 0.55), rgba(var(--shade), 0));
+  background: linear-gradient(0deg, rgba(var(--shade), 0.62), rgba(var(--shade), 0.5) 55%, rgba(var(--shade), 0));
 }
 .map ol {
   flex: 1;
@@ -385,14 +385,15 @@ html[data-live] .panel[data-on] :is(a, button, .words > *) {
 .panel[data-side="right"] .words {
   margin-left: auto;
 }
-/* The set darkens a little behind the words, from their own side of the screen. */
+/* The set darkens a little behind the words, from their own side of the screen: as wide as they are, and gone
+   a little past them. */
 .panel::before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background: linear-gradient(90deg, rgba(var(--shade), 0.74), rgba(var(--shade), 0.56) 28%, rgba(var(--shade), 0) 56%);
+  background: linear-gradient(90deg, rgba(var(--shade), 0.74), rgba(var(--shade), 0.6) calc(var(--gutter) + 28rem), rgba(var(--shade), 0) calc(var(--gutter) + 46rem));
 }
 .panel[data-side="right"]::before {
   scale: -1 1;
@@ -718,7 +719,7 @@ html[data-live] .panel[data-on] :is(a, button, .words > *) {
   .panel[data-side="whole"]::before {
     content: "";
     scale: none;
-    background: linear-gradient(0deg, rgba(var(--shade), 0.72), rgba(var(--shade), 0.6) 38%, rgba(var(--shade), 0) 68%);
+    background: linear-gradient(0deg, rgba(var(--shade), 0.74), rgba(var(--shade), 0.66) 40%, rgba(var(--shade), 0) 70%);
   }
   .words {
     gap: 0.75rem;

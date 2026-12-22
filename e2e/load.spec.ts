@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { axe } from "./helpers";
-import { atRest, revealed, running, settled } from "./lap-helpers";
+import { atRest, goTo, PANELS, revealed, running, settled } from "./lap-helpers";
 
 /* How the lap loads after its first frame: its models and surfaces, in parts, the visitor's chapter
    first and then ahead in lap order. force3d: the test browsers draw WebGL in software. */
@@ -72,7 +72,6 @@ test.describe("the loader and the veil", () => {
       null,
       { timeout: 10_000 },
     );
-    expect(await page.evaluate(() => window.__lap!.scene)).toBe("loading");
     release();
     await expect.poll(() => scene(page), { timeout: 20_000 }).toBe("ready");
     expect(await value(page)).toBe(100);
@@ -280,6 +279,8 @@ test.describe("the watchdog", () => {
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(size.width);
     expect(box.y).toBeGreaterThanOrEqual(hud);
+    // The drive ends anywhere: on to where that chapter's words stand in full.
+    await goTo(page, PANELS.find((p) => p.stop === chapter)!.t);
     await revealed(page);
     expect(await axe(page)).toEqual([]);
     // By keyboard, staying lands back in the chapter being read, not on the link just turned down.

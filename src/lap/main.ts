@@ -132,7 +132,9 @@ function boot() {
   let bounds = measure();
   let trackHeight = track.offsetHeight;
   // The words: each panel stands still while its shot is on, and is gone while the light passes.
-  const panels = createPanels(track);
+  // Set when the keyboard has moved the focus: "near" within the panel on screen, "far" to another.
+  let arrived: false | "near" | "far" = false;
+  const panels = createPanels(track, (elsewhere) => (arrived = elsewhere ? "far" : "near"));
 
   const progress = new Progress();
   // A jump (a deep link, ?s, the page settling at load) puts the camera straight there,
@@ -444,14 +446,19 @@ function boot() {
     drew = false;
     const target = tFromBounds(scrollY, bounds);
     // A jump across two or more chapter lines (a map link, "Another lap", Home, End) cuts there inside a
-    // full warp instead of flying the lap between; never at boot, where a deep link lands without one.
-    if (!first && !jumped && isCut(progress.target, target)) {
+    // full warp instead of flying the lap between; never at boot, where a deep link lands without one. So
+    // does the keyboard's focus going to another panel; within one, its words only roll there at once.
+    const far = isCut(progress.target, target) || arrived === "far";
+    if (!first && !jumped && (far || arrived)) {
       progress.target = target;
       progress.snap();
-      jumped = true;
-      warp.kick();
-      debug.cuts++;
+      if (far) {
+        jumped = true;
+        warp.kick();
+        debug.cuts++;
+      }
     } else progress.target = target;
+    arrived = false;
     progress.step(dt);
     sway.step(px, py, dt);
     debug.t = progress.value;

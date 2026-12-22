@@ -1,4 +1,4 @@
-import { BoxGeometry, Color, CylinderGeometry, EdgesGeometry, Group, InstancedMesh, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, Quaternion, Vector3 } from "three";
+import { BoxGeometry, type CanvasTexture, Color, CylinderGeometry, EdgesGeometry, Group, InstancedMesh, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, Quaternion, Vector3 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { StopId } from "../chapters";
 import type { Vec3 } from "../keyframes";
@@ -14,6 +14,8 @@ import { HUES, lightsLit } from "./sets";
 export type SetProps = { group: Group; trails?: Trails; update(local: number, time: number, started: number): void };
 
 const METAL = new MeshStandardMaterial({ name: "set:metal", color: 0x17171a, roughness: 0.42, metalness: 0.7 });
+/** Painted matt: what stands by a strong lamp, and would only catch it as a smear. */
+const MATT = new MeshStandardMaterial({ name: "set:matt", color: 0x0b0b0d, roughness: 0.95, metalness: 0 });
 const color = (stop: StopId) => new Color(...HUES[stop]);
 
 function box(size: Vec3, at: Vec3, m = METAL): Mesh {
@@ -58,19 +60,40 @@ function fuse(group: Group): Group {
   return group;
 }
 
+/** A start light's face: rows of small red lamps behind a lens, brightest at its middle. */
+function lampFace(): CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const x = c.getContext("2d")!;
+  x.fillStyle = "#3a3a3a";
+  x.fillRect(0, 0, 128, 128);
+  for (let r = 0; r < 11; r++)
+    for (let q = 0; q < 11; q++) {
+      const [px, py] = [q * 12 + 4 + (r % 2) * 6, r * 12 + 4];
+      const far = Math.hypot(px - 64, py - 64) / 64;
+      const v = Math.round(255 * Math.max(0.35, 1 - 0.55 * far * far));
+      x.fillStyle = `rgb(${v},${v},${v})`;
+      x.beginPath();
+      x.arc(px, py, 4.6, 0, Math.PI * 2);
+      x.fill();
+    }
+  return panelTexture(c, "start-light");
+}
+
 /** The five start lights, over the grid: each a black box of four lamps in two rows. */
 function grid(): SetProps {
   const group = new Group();
   const Z = -1.75;
   const lens = new CylinderGeometry(0.115, 0.115, 0.05, 32).rotateX(Math.PI / 2);
   const hood = new CylinderGeometry(0.135, 0.135, 0.16, 32, 1, true, -Math.PI / 2 - 0.35, Math.PI + 0.7).rotateX(Math.PI / 2);
-  const hoods = METAL.clone();
+  const hoods = MATT.clone();
+  const face = lampFace();
   hoods.side = 2;
   const lamps: MeshBasicMaterial[] = [];
   for (let i = 0; i < 5; i++) {
     const x = (i - 2) * 0.78;
-    group.add(box([0.62, 1.12, 0.16], [x, 1.98, Z]));
-    const m = new MeshBasicMaterial({ name: "set:lamp" });
+    group.add(box([0.62, 1.12, 0.16], [x, 1.98, Z], MATT));
+    const m = new MeshBasicMaterial({ name: "set:lamp", map: face });
     lamps.push(m);
     for (const [dx, dy] of [[-0.14, 0.3], [0.14, 0.3], [-0.14, -0.1], [0.14, -0.1]]) {
       const l = new Mesh(lens, m);
@@ -89,7 +112,7 @@ function grid(): SetProps {
   for (const x of [-3.4, 3.4]) group.add(box([0.16, 3, 0.3], [x, 1.5, Z]));
   const trails = buildTrails([[-1.5, 0.16, -9], [-1.3, 0.12, -2], [-1.32, 0.1, 1.2], [-0.95, 0.12, 3.4], [-0.2, 0.3, 6.5]]);
   group.add(trails.group);
-  const lit = new Color(3.6, 0.17, 0.02);
+  const lit = new Color(9.5, 0.4, 0.045);
   const off = new Color(0.05, 0.004, 0.003);
   return {
     group,

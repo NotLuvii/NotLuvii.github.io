@@ -28,7 +28,9 @@ export function rolled(s: number, length: number, o: Parameters<typeof shown>[2]
 
 type Panel = { el: HTMLElement; words: HTMLElement; top: number; length: number; over: number; at: number; roll: number; edge: Parameters<typeof shown>[2] };
 
-export function createPanels(track: HTMLElement) {
+/** `arrive` is told when the focus has moved the page to a control, and whether that is on another panel: the
+    lap goes straight there, so that what has the focus is never still on its way. */
+export function createPanels(track: HTMLElement, arrive: (elsewhere: boolean) => void) {
   const html = document.documentElement;
   const panels: Panel[] = [...track.querySelectorAll<HTMLElement>(".stick")].map((stick, i, all) => {
     const stop = stick.parentElement!;
@@ -83,6 +85,7 @@ export function createPanels(track: HTMLElement) {
     const style = getComputedStyle(p.el);
     if (p.at > 0.9 && r.top >= parseFloat(style.paddingTop) - 1 && r.bottom <= vh - parseFloat(style.paddingBottom) + 1) return;
     scrollTo({ top: settled(p, el), behavior: "instant" });
+    arrive(p.at <= 0.9);
   });
 
   return {

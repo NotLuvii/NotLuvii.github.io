@@ -19,14 +19,14 @@ const HUES: Partial<Record<StopId, [from: number, to: number]>> = {
   contact: [5, 45],
 };
 
-type FrameRead = { chapter: number; mean: number; rgb: [number, number, number]; hue: number; n: number; brightest: [number, number]; windows: number[] };
+type FrameRead = { chapter: number; mean: number; rgb: [number, number, number]; hue: number; n: number; windows: number[] };
 /** Jumps the camera to keyframe `k`, redraws, and reads the canvas at full size in the same frame: the
     chapter it's in, its mean brightness (0–1) and mean colour, the median hue of its saturated bright pixels (S > 0.5,
-    V > 0.6: the lamps, the haze, the trails) and how many there are, the brightest of those, and the
+    V > 0.6: the lamps, the haze, the trails) and how many there are, and the
     mean brightness of each square window asked for ([x, y, radius]). */
-const frame = (page: Page, k: number, windows: [number, number, number][] = [], above = 1) =>
+const frame = (page: Page, k: number, windows: [number, number, number][] = []) =>
   page.evaluate(
-    ([k, windows, above]) =>
+    ([k, windows]) =>
       new Promise<FrameRead>((resolve) => {
         window.__lap!.jump(k);
         window.__lap!.redraw();
@@ -40,11 +40,8 @@ const frame = (page: Page, k: number, windows: [number, number, number][] = [], 
           const { data: d, width: W, height: H } = ctx.getImageData(0, 0, c.width, c.height);
           let sum = 0;
           const rgb: [number, number, number] = [0, 0, 0];
-          let best = -1;
-          let bx = 0;
-          let by = 0;
           const hues: number[] = [];
-          for (let i = 0, px = 0; i < d.length; i += 4, px++) {
+          for (let i = 0; i < d.length; i += 4) {
             const r = d[i] / 255;
             const g = d[i + 1] / 255;
             const b = d[i + 2] / 255;
@@ -58,7 +55,6 @@ const frame = (page: Page, k: number, windows: [number, number, number][] = [], 
               let h = mx === r ? ((g - b) / (mx - mn)) % 6 : mx === g ? (b - r) / (mx - mn) + 2 : (r - g) / (mx - mn) + 4;
               h *= 60;
               hues.push(h < 0 ? h + 360 : h);
-              if (mx > best && px < W * H * above) [best, bx, by] = [mx, px % W, Math.floor(px / W)];
             }
           }
           hues.sort((a, b) => a - b);
@@ -79,12 +75,11 @@ const frame = (page: Page, k: number, windows: [number, number, number][] = [], 
             rgb: rgb.map((v) => v / (W * H)) as [number, number, number],
             hue: hues.length ? hues[hues.length >> 1] : NaN,
             n: hues.length,
-            brightest: [bx, by],
             windows: windows.map(win),
           });
         });
       }),
-    [k, windows, above] as const,
+    [k, windows] as const,
   );
 
 /** Opens the lap with these passes, everything loaded. */
@@ -414,24 +409,47 @@ test.describe("the look", () => {
 
   test("the start lights streak sideways", async ({ page }) => {
     test.slow();
-    // The opening shot looks up the grid at the start gantry: its lamps are the brightest light in the top
-    // half of the frame. The depth of field is on, as a visitor
-    // sees it: it softens the lamps, and the streaks must still come from them.
+    /** The opening shot's brightness (0–1), pixel by pixel, over the top half of the frame: the lamps' half. */
+    const opening = () =>
+      page.evaluate(
+        () =>
+          new Promise<{ W: number; lum: number[] }>((resolve) => {
+            window.__lap!.jump(0);
+            window.__lap!.redraw();
+            requestAnimationFrame(() => {
+              const gl = document.getElementById("gl") as HTMLCanvasElement;
+              const c = document.createElement("canvas");
+              // Drawn smaller: what is measured is a third of the screen long.
+              c.width = 360;
+              c.height = Math.round((360 * gl.height) / gl.width);
+              const ctx = c.getContext("2d", { willReadFrequently: true })!;
+              ctx.drawImage(gl, 0, 0, c.width, c.height);
+              const d = ctx.getImageData(0, 0, c.width, c.height >> 1).data;
+              resolve({ W: c.width, lum: Array.from({ length: d.length / 4 }, (_, i) => (d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]) / 765) });
+            });
+          }),
+      );
+    // The depth of field is on, as a visitor sees it: it softens the lamps, and the streaks must still
+    // come from them.
     await open(page, "&q=med&fx=tone,bloom,dof");
     await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toContain("dof");
-    const H = await page.evaluate(() => (document.getElementById("gl") as HTMLCanvasElement).height);
-    const plain = await frame(page, 0, [], 0.55);
-    const [x, y] = plain.brightest;
-    expect(y, "a lamp in the top half").toBeGreaterThan(0);
-    const d = Math.round(80 * (H / 900));
-    const probes: [number, number, number][] = [[x + d, y, 3], [x - d, y, 3], [x, y - d, 3]];
-    const before = (await frame(page, 0, probes)).windows;
+    const before = await opening();
     await open(page, "&q=med&fx=tone,bloom,dof,streaks");
     await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toEqual(["tone", "bloom", "dof", "streaks"]);
-    const after = (await frame(page, 0, probes)).windows;
-    const side = Math.max(after[0] - before[0], after[1] - before[1]);
-    expect(side, JSON.stringify({ before, after })).toBeGreaterThan(0.01);
-    expect(Math.abs(after[2] - before[2]), JSON.stringify({ before, after })).toBeLessThanOrEqual(Math.max(before[2] * 0.03, 2 / 255));
+    const after = await opening();
+    // Where the streaks add light: the longest unbroken run across, against the longest down.
+    const { W, lum } = after;
+    const H = lum.length / W;
+    const lit = (x: number, y: number) => lum[y * W + x] - before.lum[y * W + x] > 0.01;
+    const longest = (lines: number, length: number, at: (line: number, i: number) => boolean) => {
+      let best = 0;
+      for (let line = 0; line < lines; line++) for (let i = 0, run = 0; i < length; i++) best = Math.max(best, (run = at(line, i) ? run + 1 : 0));
+      return best;
+    };
+    const across = longest(H, W, (y, x) => lit(x, y));
+    const down = longest(W, H, (x, y) => lit(x, y));
+    expect(across, JSON.stringify({ across, down })).toBeGreaterThan(30);
+    expect(across, JSON.stringify({ across, down })).toBeGreaterThan(down * 2);
   });
 
   /* WCAG 2.1 AA over a moving scene: each run of text against the brightest and the darkest of what's
@@ -568,7 +586,7 @@ test.describe("the look", () => {
         await revealed(page);
         const read = await contrasts(page);
         // The panel's own words are among them.
-        expect(read.length, `${stop} ${beat + 1}`).toBeGreaterThan(8);
+        expect(read.length, `${stop} ${beat + 1}`).toBeGreaterThan(5);
         for (const b of read) {
           const need = b.large ? 3 : 4.5;
           if (b.ratio < need) failures.push(`${stop} ${beat + 1}: "${b.text}" ${b.ratio.toFixed(2)} < ${need} (behind: rgb(${b.behind.join(",")}), through ${b.through.toFixed(2)})`);

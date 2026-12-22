@@ -65,8 +65,8 @@ export const canvasStats = (page: Page) =>
       })
   );
 export const canvasSpread = async (page: Page) => (await canvasStats(page)).spread;
-/** Waits until no panel is partway through coming or going (src/lap/panels.ts): its contrast is measured
-    at full strength. */
+/** Waits until no panel is partway through coming or going (src/lap/panels.ts), nor any label of the strip:
+    their contrast is measured at full strength. */
 export const revealed = (page: Page) =>
   expect
     .poll(
@@ -76,7 +76,7 @@ export const revealed = (page: Page) =>
             [...document.querySelectorAll<HTMLElement>("html[data-live] .panel")].filter((p) => {
               const at = Number(p.style.getPropertyValue("--at"));
               return at > 0 && at < 1;
-            }).length,
+            }).length + document.getAnimations().filter((a) => (a.effect as KeyframeEffect | null)?.target?.closest(".map")).length,
         ),
       { timeout: 10_000 },
     )

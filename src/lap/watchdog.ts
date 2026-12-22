@@ -7,8 +7,10 @@ import { isLight, type Tier } from "./tier";
 
 /** The moving frames each decision is made on: a second of them at 60 a second. */
 const WINDOW = 60;
+/** Or fewer, on a device so slow that they take this long, in ms: it shouldn't have to wait for all of them. */
+const PATIENCE = { ms: 4500, frames: 10 };
 /** Longer than this between two frames is a pause (another tab, a sleeping laptop), not a frame. */
-const PAUSE_MS = 250;
+const PAUSE_MS = 2000;
 /** High and med draw every refresh: under 45 a second is a struggle. */
 const SLOW_MS = 1000 / 45;
 /** The light tiers draw 30 a second at most: more than this between frames, and they aren't managing them. */
@@ -42,8 +44,9 @@ export function createWatchdog(start: Tier): Watchdog {
     sample(intervalMs, refreshMs = 1000 / 60) {
       if (offered || !(intervalMs <= PAUSE_MS)) return "keep";
       recent.push(intervalMs);
-      if (recent.length < WINDOW) return "keep";
-      const median = recent.sort((a, b) => a - b)[WINDOW / 2];
+      const tired = recent.length >= PATIENCE.frames && recent.reduce((a, b) => a + b, 0) >= PATIENCE.ms;
+      if (recent.length < WINDOW && !tired) return "keep";
+      const median = recent.sort((a, b) => a - b)[recent.length >> 1];
       recent = [];
       const below = BELOW[tier];
       if (median <= (isLight(tier) ? Math.max(LOW_SLOW_MS, lowBest(refreshMs) * 1.08) : SLOW_MS)) return "keep";

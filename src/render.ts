@@ -151,6 +151,7 @@ function threadSection(id: string, from: string[], to: string[], line: string, k
 function alsoBuilt() {
   return `
 <section class="section" id="more" aria-labelledby="more-title">
+  <span id="pit-lane"></span>
   <h2 id="more-title" class="section-title">${esc(labels.alsoBuilt)}</h2>
   <ul class="more-list">${more
     .map(
@@ -183,6 +184,7 @@ function experience() {
     .join("");
   return `
 <section class="section" id="experience" aria-labelledby="experience-title">
+  <span id="paddock"></span>
   <h2 id="experience-title" class="section-title">${esc(labels.experience)}</h2>
   <ol class="entries">${role}
     <li class="entry">

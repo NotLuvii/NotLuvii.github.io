@@ -74,7 +74,6 @@ export function ledPanel(w: number, h: number, hue: Color, name: string, o: { po
   face.name = name;
   const box = new Mesh(new BoxGeometry(w + 0.08, h + 0.08, 0.1), HOUSING);
   box.position.z = -0.055;
-  box.castShadow = true;
   group.add(face, box);
   return { group, face };
 }

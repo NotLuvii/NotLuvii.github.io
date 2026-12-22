@@ -12,7 +12,7 @@ const STOP_IDS: readonly string[] = lap.stops.map((s) => s.id);
 /** Read the flags from a query string; values it doesn't know are left out. */
 export function parseFlags(search: string): Flags {
   const p = new URLSearchParams(search);
-  // ?still: time stands still (no grain, dust, mist or breathing between frames), for stills and comparisons.
+  // ?still: time stands still (no grain, dust, haze or breathing between frames), for stills and comparisons.
   const flags: Flags = { clean: p.has("clean"), perf: p.has("perf"), force3d: p.has("force3d"), still: p.has("still") };
   const q = p.get("q");
   if (q && TIER_NAMES.includes(q)) flags.q = q as Tier;
@@ -24,7 +24,7 @@ export function parseFlags(search: string): Flags {
   const fx = p.get("fx");
   if (fx === "none") flags.fx = "none";
   else if (fx) flags.fx = fx.split(",").filter((n): n is FxName => (ALL_FX as readonly string[]).includes(n));
-  // ?grade=none: every chapter in the grid's neutral night (for comparing what the grades do).
+  // ?grade=none: every chapter without its grade (for comparing what the grades do).
   if (p.get("grade") === "none") flags.grade = "none";
   // ?time=12.5: the clock starts at 12.5 s (with ?still, it stays there): stills of a later moment.
   const time = Number(p.get("time") ?? NaN);

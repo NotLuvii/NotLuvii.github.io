@@ -21,8 +21,6 @@ const color = (stop: StopId) => new Color(...HUES[stop]);
 function box(size: Vec3, at: Vec3, m = METAL): Mesh {
   const b = new Mesh(new BoxGeometry(...size), m);
   b.position.set(...at);
-  b.castShadow = true;
-  b.receiveShadow = true;
   return b;
 }
 function pole(from: Vec3, to: Vec3, r: number, m = METAL): Mesh {
@@ -31,7 +29,6 @@ function pole(from: Vec3, to: Vec3, r: number, m = METAL): Mesh {
   const c = new Mesh(new CylinderGeometry(r, r, d.length(), 12), m);
   c.position.copy(a).addScaledVector(d, 0.5);
   c.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), d.normalize());
-  c.castShadow = true;
   return c;
 }
 function put(o: Object3D, at: Vec3, turn: number, tilt = 0): Object3D {
@@ -52,8 +49,6 @@ function fuse(group: Group): Group {
     if (meshes.length < 2) continue;
     const parts = meshes.map((m) => (m.updateMatrix(), m.geometry.clone().applyMatrix4(m.matrix)));
     const one = new Mesh(mergeGeometries(parts), material);
-    one.castShadow = meshes.some((m) => m.castShadow);
-    one.receiveShadow = meshes.some((m) => m.receiveShadow);
     group.remove(...meshes);
     group.add(one);
   }

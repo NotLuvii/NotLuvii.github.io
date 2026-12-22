@@ -52,8 +52,8 @@ const PREP = /* glsl */ `
   }`;
 
 /* Half size: a gather over the disc. A tap spreads onto this pixel only as far as its own blur reaches,
-   and a tap behind this pixel no further than this pixel's own blur, so the sharp landmark doesn't
-   bleed into the soft distance, nor the distance onto the landmark. */
+   and a tap behind this pixel no further than this pixel's own blur, so the sharp car doesn't
+   bleed into the soft distance, nor the distance onto the car. */
 const BLUR = /* glsl */ `
   uniform sampler2D tPrep;
   uniform vec2 uTexel;
@@ -119,6 +119,7 @@ export function createDof(renderer: WebGLRenderer, scale = 0.5): LazyPass {
 
   return {
     name: "dof",
+    materials: [prep, blur, mix],
     render({ camera: view, color, depth, frame }) {
       for (const m of [prep, mix]) {
         const u = m.uniforms;

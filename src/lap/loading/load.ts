@@ -33,8 +33,9 @@ export async function loadPart(part: Part, ctx: LoadContext, progress: (url: str
     // Without its shadow the car floats a little; it still comes.
     part.id === "car" ? new TextureLoader().loadAsync(url(part.files[1])).catch(() => undefined) : undefined,
   ]);
-  if (part.id === "car") ctx.world.car(model, shadow);
-  else ctx.world.camera(model);
-  await ctx.compile(ctx.world.group);
+  // Shaders that don't compile ahead are compiled as it first draws: it still comes. Only the model itself
+  // is compiled: the whole world would bring its lamps a second time, and shaders for twice as many.
+  const ready = (o: Object3D) => ctx.compile(o).catch((e: unknown) => console.warn(`The lap couldn't compile the ${part.id}'s shaders ahead of its first frame:`, e));
+  await (part.id === "car" ? ctx.world.car(model, shadow, ready) : ctx.world.camera(model, ready));
   return true;
 }

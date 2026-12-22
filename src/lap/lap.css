@@ -80,6 +80,9 @@ html[data-dialog] {
   background: radial-gradient(120% 90% at 70% 60%, #3a0806, var(--bg) 70%);
   pointer-events: none;
 }
+html[data-at="paddock"] .veil {
+  background: #e4e3e0;
+}
 html[data-scene="ready"] .veil {
   opacity: 0;
   transition: opacity 0.9s var(--ease);
@@ -212,7 +215,7 @@ html[data-scene="ready"] .veil {
   inset: auto 0 0.375rem;
   height: 3px;
   background:
-    linear-gradient(var(--hue), var(--hue)) 0 0 / calc(var(--fill, 0) * 100%) 100% no-repeat,
+    linear-gradient(var(--hue), var(--hue)) 0 0 / calc(var(--driven, 0) * 100%) 100% no-repeat,
     color-mix(in srgb, currentColor 28%, transparent);
   transition: height 0.2s var(--ease);
 }
@@ -276,7 +279,7 @@ html[data-scene="ready"] .loader {
 .loader-bar {
   flex: 1;
   height: 3px;
-  background: linear-gradient(var(--hue), var(--hue)) 0 0 / calc(var(--loaded, 0) * 100%) 100% no-repeat rgba(244, 241, 234, 0.25);
+  background: linear-gradient(var(--hue), var(--hue)) 0 0 / calc(var(--loaded, 0) * 100%) 100% no-repeat color-mix(in srgb, currentColor 25%, transparent);
 }
 .loader-value {
   min-width: 2.75rem;
@@ -826,4 +829,47 @@ html[data-dialog] .cursor {
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
   pointer-events: none;
+}
+
+.credit {
+  margin-top: 1.5rem;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+.credit a {
+  color: inherit;
+}
+
+/* ── On paper: the words, one after another, without the scene ── */
+@media print {
+  html[data-live] .panel {
+    --text: #000;
+    --text-2: #000;
+    --text-3: #000;
+    position: static;
+    height: auto;
+    padding: 1rem 0;
+    overflow: visible;
+    opacity: 1;
+    break-inside: avoid;
+  }
+  html[data-live] .words {
+    transform: none !important;
+  }
+  .stop,
+  .stick {
+    min-height: 0;
+  }
+  #gl,
+  .veil,
+  .hud,
+  .map,
+  .leaders {
+    display: none !important;
+  }
+  html,
+  body {
+    background: #fff;
+  }
 }

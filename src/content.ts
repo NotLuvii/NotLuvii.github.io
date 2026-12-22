@@ -398,7 +398,6 @@ export const lap = {
   basic: "Basic portfolio",
   emailMe: "Email me",
   skip: "Skip to the basic portfolio",
-  speed: "Your scroll speed",
   map: "The lap",
   version3d: "3D version",
   kmh: "km/h",
@@ -407,6 +406,16 @@ export const lap = {
   details: "How it works",
   history: "Full experience",
   moreAbout: "More about me",
+  /** The car's model, credited where it is seen (CC BY 4.0). */
+  car: {
+    label: "Car model:",
+    title: "2004 Ferrari F2004",
+    source: "https://sketchfab.com/3d-models/2004-ferrari-f2004-827e64acecba4f008759ae30a5bfeecc",
+    by: "by Dave Love SketchFab,",
+    licence: "CC BY 4.0",
+    licenceUrl: "https://creativecommons.org/licenses/by/4.0/",
+    changed: "repainted and cut into parts.",
+  },
   /** The timing tower's rows: a skill the resume shares, or one it's missing. */
   tower: { shared: "Shared", missing: "Missing" },
   /** Sound is off until the visitor chooses it at the grid; the header's toggle changes it later. */

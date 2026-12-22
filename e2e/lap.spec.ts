@@ -453,7 +453,8 @@ test.describe("the running lap", () => {
       // Every keyframe, each a software-rendered frame with the whole look and world: slow, and it is the
       // counts that matter here, not the time.
       test.setTimeout(180_000);
-      const cap = q === "low" ? { calls: 60, triangles: 250_000 } : { calls: 90, triangles: 600_000 };
+      // With the floor's mirror, which draws the scene once more: the car alone is 30 calls, twice.
+      const cap = q === "low" ? { calls: 110, triangles: 250_000 } : { calls: 120, triangles: 400_000 };
       await page.goto(`/?force3d&still&q=${q}`);
       await running(page);
       await settled(page);
@@ -624,6 +625,83 @@ test.describe("the running lap", () => {
       expect(await page.evaluate(() => window.__lap!.firstCompiles)).toBe(0);
     });
   }
+
+  for (const url of [LAP, "/?force3d&q=med&still"]) {
+    test(`no frame of the lap compiles a shader or makes a reflection (${url})`, async ({ page }) => {
+      test.setTimeout(180_000);
+      await page.goto(url);
+      await running(page);
+      await settled(page);
+      await screensIn(page);
+      if (url !== LAP) await expect.poll(() => page.evaluate(() => window.__lap!.look().passes), { timeout: 20_000 }).toEqual(expect.arrayContaining(["dof", "streaks"]));
+      await expect.poll(() => page.evaluate(() => window.__lap!.set().studios), { timeout: 20_000 }).toBe(lap.stops.length);
+      const keys = await page.evaluate(() => window.__lap!.keys.length);
+      for (let k = 0; k < keys; k++) {
+        await page.evaluate((k) => window.__lap!.jump(k), k);
+        await canvasStats(page);
+      }
+      expect(await page.evaluate(() => window.__lap!.lateCompiles)).toEqual([]);
+    });
+  }
+
+  test("a click on a button partly under the strip still opens its sheet", async ({ page }) => {
+    test.setTimeout(150_000);
+    // Short enough that the panel rolls, and its button starts half covered.
+    await page.setViewportSize({ width: 1000, height: 420 });
+    await page.goto(LAP);
+    await running(page);
+    await goTo(page, PANELS.find((p) => p.stop === "scam-detection")!.t);
+    await revealed(page);
+    const at = await page.evaluate(async () => {
+      const strip = document.querySelector(".map")!;
+      // Every panel in turn, rolled bit by bit, until one of its buttons straddles the strip's top.
+      for (let t = 0; t <= 1; t += 0.004) {
+        window.__lap!.to(t);
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const top = strip.getBoundingClientRect().top;
+        for (const b of document.querySelectorAll<HTMLElement>(".panel[data-tall][data-on] button[data-opens]")) {
+          const r = b.getBoundingClientRect();
+          const x = r.left + r.width / 2;
+          const p = parseFloat(getComputedStyle(b.closest(".panel")!).paddingBottom);
+          if (r.bottom > innerHeight - p + 6 && r.top + 6 < top && document.elementFromPoint(x, r.top + 4) === b) return { x, y: r.top + 4, opens: b.dataset.opens! };
+        }
+      }
+      return null;
+    });
+    expect(at).not.toBeNull();
+    await page.mouse.move(at!.x, at!.y);
+    await page.mouse.down();
+    await page.waitForTimeout(300);
+    await page.mouse.up();
+    await expect(page.locator(`dialog#${at!.opens}`)).toBeVisible();
+  });
+
+  test("words found by the browser's own search bring the lap to them", async ({ page }) => {
+    await page.goto(LAP);
+    await running(page);
+    // What closing the find bar does: the match becomes the selection.
+    await page.evaluate(() => {
+      const range = document.createRange();
+      range.selectNodeContents(document.querySelector("[data-skill] dd")!);
+      getSelection()!.removeAllRanges();
+      getSelection()!.addRange(range);
+    });
+    await expect(page.locator(".panel:has([data-skill])")).toHaveAttribute("data-on", "", { timeout: 20_000 });
+  });
+
+  test("printed, every panel's words are on the page", async ({ page }) => {
+    await page.goto(LAP);
+    await running(page);
+    await page.emulateMedia({ media: "print" });
+    const panels = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>(".panel")].map((p) => ({ position: getComputedStyle(p).position, opacity: getComputedStyle(p).opacity, top: p.getBoundingClientRect().top, bottom: p.getBoundingClientRect().bottom })),
+    );
+    for (const [i, p] of panels.entries()) {
+      expect(p).toMatchObject({ position: "static", opacity: "1" });
+      if (i) expect(p.top).toBeGreaterThanOrEqual(panels[i - 1].bottom - 1);
+    }
+    await expect(page.locator("#gl")).toBeHidden();
+  });
 
   test("?time starts the clock there, and ?still holds it", async ({ page }) => {
     await page.goto(`${LAP}&time=12.5`);

@@ -34,13 +34,14 @@ export type LookFrame = {
 export type PassContext = { renderer: WebGLRenderer; camera: PerspectiveCamera; color: Texture; depth: DepthTexture; frame: LookFrame };
 /** A pass that arrives later. "dof" returns the blurred colour, which replaces `color` for the rest of
     the chain; "streaks" returns its streak texture, which the composite adds. */
-export type LazyPass = { name: "dof" | "streaks"; render(ctx: PassContext): Texture; resize(width: number, height: number): void; dispose(): void };
+export type LazyPass = { name: "dof" | "streaks"; materials: ShaderMaterial[]; render(ctx: PassContext): Texture; resize(width: number, height: number): void; dispose(): void };
 
 export type Post = {
   render(scene: Scene, camera: PerspectiveCamera, f: LookFrame): void;
   /** In drawing-buffer pixels. */
   resize(width: number, height: number): void;
-  add(pass: LazyPass): void;
+  /** Joins the picture once its shaders are compiled, or it has waited long enough for them. */
+  add(pass: LazyPass): Promise<void>;
   /** Compiles every shader a frame draws with (the scene's into the look's target, then each pass's for
       the target it draws into), in parallel where the browser allows, so the next frame compiles none. A
       program is keyed by its target's colour space and tone mapping, so each is compiled against the
@@ -59,6 +60,8 @@ export type Post = {
 const BUILT: readonly FxName[] = ["tone", "bloom", "grain", "vignette", "ca", "warp"];
 /** The ones that arrive after the first frame, in a chunk of their own: the composite has a place for the
     streaks and the dirt from the start, unlit until they arrive. */
+/** How long a pass that comes later waits for its shaders, in ms. */
+const PASS_MS = 3000;
 const LATER: readonly FxName[] = ["dof", "streaks", "dirt"];
 
 /** A float colour buffer to draw into: WebGL2 needs one of these extensions to render to half floats. */
@@ -92,6 +95,8 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
   quadScene.add(quad);
   const quadCamera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const lazy: LazyPass[] = [];
+  const coming = new Set<string>();
+  let disposed = false;
   const bloom = passes.includes("bloom") ? createBloom(BLOOM.levels[tier]) : undefined;
   const size = new Vector2(1, 1);
 
@@ -110,7 +115,6 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
       return ALL_FX.filter((n) => passes.includes(n) || lazy.some((p) => p.name === n) || (n === "dirt" && dirt !== undefined));
     },
     render(scene, camera, f) {
-      renderer.info.reset();
       renderer.setRenderTarget(sceneTarget);
       renderer.render(scene, camera);
       let color: Texture = sceneTarget.texture;
@@ -171,9 +175,26 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
       }
       return Promise.all(pending).then(() => undefined);
     },
-    add(pass) {
+    async add(pass) {
       // Only a pass this tier (and ?fx) asked for.
-      if (!wanted.includes(pass.name) || lazy.some((p) => p.name === pass.name)) return pass.dispose();
+      if (!wanted.includes(pass.name) || coming.has(pass.name)) return pass.dispose();
+      coming.add(pass.name);
+      const was = renderer.getRenderTarget();
+      const pending: Promise<unknown>[] = [];
+      try {
+        renderer.setRenderTarget(sceneTarget);
+        for (const m of pass.materials) {
+          quad.material = m;
+          pending.push(renderer.compileAsync(quadScene, quadCamera));
+        }
+      } catch (e) {
+        console.warn(`The lap couldn't compile its ${pass.name} ahead of its first frame:`, e);
+      } finally {
+        quad.material = composite;
+        renderer.setRenderTarget(was);
+      }
+      await Promise.race([Promise.allSettled(pending), new Promise((r) => setTimeout(r, PASS_MS))]);
+      if (disposed) return pass.dispose();
       pass.resize(size.x, size.y);
       lazy.push(pass);
       if (pass.name === "streaks") composite.uniforms.uStreaks.value = LENS.streaks;
@@ -185,6 +206,7 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
       composite.uniforms.uDirt.value = 1;
     },
     dispose() {
+      disposed = true;
       sceneTarget.depthTexture?.dispose();
       sceneTarget.dispose();
       composite.dispose();
@@ -202,7 +224,6 @@ function plain(renderer: WebGLRenderer): Post {
     passes: [],
     target: null,
     render(scene, camera) {
-      renderer.info.reset();
       renderer.setRenderTarget(null);
       renderer.render(scene, camera);
     },
@@ -216,7 +237,7 @@ function plain(renderer: WebGLRenderer): Post {
         renderer.setRenderTarget(was);
       }
     },
-    add(pass) {
+    async add(pass) {
       pass.dispose();
     },
     setDirt(texture) {

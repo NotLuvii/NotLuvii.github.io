@@ -569,7 +569,7 @@ test.describe("the look", () => {
 
   // Every project at both tiers; on the desktop project also a 1024×768 laptop and an iPad held upright
   // (where the map sits beside the text, closest to it). Time held at the start, and at med once more a
-  // little later, with the mist, the drizzle, the clouds and the flicker moved on.
+  // little later, with the haze, the dust and the lamps moved on.
   for (const [q, size, time] of [["med"], ["low"], ["med", [1024, 768]], ["med", [820, 1180]], ["med", undefined, 41.3]] as [string, [number, number]?, number?][]) {
     test(`every text block keeps 4.5:1 against the frame behind it (q=${q}${size ? `, ${size.join("×")}` : ""}${time ? `, ${time} s in` : ""})`, async ({ page }, info) => {
       test.skip(!!size && info.project.name !== "desktop", "window sizes are set on the desktop project");

@@ -36,7 +36,7 @@ async function settled(page) {
   await page.waitForSelector("html[data-lap=running]", { timeout: 30_000 });
   // The veil over the scene has gone.
   await page.waitForFunction(() => document.querySelector("[data-veil]").hidden, null, { timeout: 30_000 });
-  await page.waitForFunction(() => window.__lap.photos >= 0 && window.__lap.surfaces !== "loading", null, { timeout: 60_000 });
+  await page.waitForFunction(() => window.__lap.props !== "loading" && window.__lap.surfaces !== "loading", null, { timeout: 60_000 });
   // The passes have stopped arriving: the same list for a whole second.
   await page.waitForFunction(
     () => {

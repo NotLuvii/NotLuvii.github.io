@@ -48,12 +48,13 @@ function find() {
 }
 
 /** Draws the lines for the camera as the lap has just drawn it, while the skills are on show. */
-export function updatePins(camera: Camera, world: World): void {
+export function updatePins(camera: Camera, world: World, canvas: HTMLElement): void {
   if (found === undefined) found = find();
   if (!found) return;
   live = !found.panel.hasAttribute("data-off") && found.svg.getClientRects().length > 0;
   if (!live) return;
-  const [w, h] = [innerWidth, innerHeight];
+  // The canvas's own size: the window's takes in the scrollbar.
+  const [w, h] = [canvas.clientWidth, canvas.clientHeight];
   const boxes = found.pins.map((p) => p.label.getBoundingClientRect());
   found.pins.forEach((p, i) => {
     const at = world.part(PARTS[i]);

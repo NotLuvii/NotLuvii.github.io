@@ -92,7 +92,11 @@ export function createScreens(world: Group, tier: Tier, base: string) {
           raiseTower();
         }
       })
-      .catch((e: unknown) => console.warn(`The ${s.name} recording didn't load, so its screen stays dark.`, e));
+      .catch((e: unknown) => {
+        console.warn(`The ${s.name} recording didn't load, so its screen stays dark for now.`, e);
+        // The next time its chapter comes near, it is asked for again.
+        s.manifest = undefined;
+      });
     return s.manifest;
   }
 
@@ -152,8 +156,6 @@ export function createScreens(world: Group, tier: Tier, base: string) {
   }
 
   return {
-    /** Call when more models have joined the scene: their screens light up. */
-    attach,
     /** Moves the screens to lap progress t: loads or lets go of frames by distance, and draws a frame that
         changed. True when a texture changed, so the lap draws. */
     update(t: number): boolean {

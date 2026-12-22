@@ -28,7 +28,7 @@ afterEach(() => void vi.useRealTimers());
 describe("loading in lap order", () => {
   it("the start chapter's parts first, then ahead in lap order", () => {
     expect(priority(LAP, 0).map((x) => x.id)).toEqual(["a", "s", "b", "c", "d", "e", "pit", "f", "g"]);
-    // From the paddock: its parts (and the surfaces, seen everywhere), the finish's gantry, then round again.
+    // From the paddock: its parts (and the surfaces, seen everywhere), the finish's, then round again.
     expect(priority(LAP, 5).map((x) => x.id)).toEqual(["f", "g", "s", "a", "b", "c", "d", "e", "pit"]);
   });
 

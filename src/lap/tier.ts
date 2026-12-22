@@ -3,7 +3,7 @@ import type { Flags } from "./flags";
 /** Quality tiers (spec 6.5). "low" is where phones start; "min" is the same with fewer pixels, for one that
     can't hold 30 frames a second. */
 export type Tier = "min" | "low" | "med" | "high";
-/** The two light tiers: smaller files and pictures, fewer passes, no moving shadows, 30 frames a second. */
+/** The two light tiers: smaller files and pictures, fewer passes, 30 frames a second. */
 export const isLight = (tier: Tier) => tier === "low" || tier === "min";
 
 /** maxDpr caps the pixel ratio, and renderScale draws below it. */

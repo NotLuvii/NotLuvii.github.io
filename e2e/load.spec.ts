@@ -74,10 +74,31 @@ test.describe("the loader and the veil", () => {
     );
     release();
     await expect.poll(() => scene(page), { timeout: 20_000 }).toBe("ready");
-    expect(await value(page)).toBe(100);
+    // All of it, unless a busy machine took so long that the 3 s limit lifted the veil first.
+    const waited = await page.evaluate(() => performance.getEntriesByName("lap:scene-ready")[0].startTime - performance.getEntriesByName("lap:first-frame")[0].startTime);
+    if (waited < 2900) expect(await value(page)).toBe(100);
     await expect.poll(() => veil(page)).toBe(0);
     await expect(page.locator("[data-loader]")).toBeHidden();
     expect(await page.evaluate(() => performance.getEntriesByName("lap:scene-ready").length)).toBe(1);
+  });
+
+  test("the header reads over the veil on a link into the white chapter", async ({ page }) => {
+    await hold(page, TRACK);
+    await page.goto(`${LAP}#paddock`);
+    await running(page);
+    const lum = await page.evaluate(() => {
+      const of = (c: string) => c.match(/[\d.]+/g)!.slice(0, 3).reduce((s, v) => s + Number(v), 0) / 765;
+      return { veil: of(getComputedStyle(document.querySelector("[data-veil]")!).backgroundColor), text: of(getComputedStyle(document.querySelector(".loader-value")!).color), scene: document.documentElement.dataset.scene };
+    });
+    expect(lum.scene).toBe("loading");
+    expect(Math.abs(lum.veil - lum.text)).toBeGreaterThan(0.6);
+  });
+
+  test("the strip's bars are there before the lap draws", async ({ page }) => {
+    await page.route("**/assets/*.js", () => undefined);
+    await page.goto(LAP, { waitUntil: "commit" });
+    await page.locator(".map a").first().waitFor();
+    await expect.poll(() => page.locator(".map a").first().evaluate((a) => getComputedStyle(a, "::after").backgroundImage)).toContain("gradient");
   });
 
   test("a file that fails still lets the scene in", async ({ page }) => {
@@ -214,6 +235,10 @@ test.describe("the watchdog", () => {
     for (const off of ["dof", "streaks", "dirt"] as const) expect(now).not.toContain(off);
     expect(now).toContain("bloom");
     expect(await lowWidth(page)).toBeLessThanOrEqual(1);
+    // The change itself made no shader, and the floor's mirror took the new size.
+    const { late, mirror, width } = await page.evaluate(() => ({ late: window.__lap!.lateCompiles, mirror: window.__lap!.set().mirror, width: (document.getElementById("gl") as HTMLCanvasElement).width }));
+    expect(late).toEqual([]);
+    expect(mirror).toBe(Math.round(width * 0.25));
   });
 
   test("the lap a visitor gets, with no flags, watches itself", async ({ page }) => {

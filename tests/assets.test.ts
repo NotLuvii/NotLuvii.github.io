@@ -40,6 +40,14 @@ describe("asset credits", () => {
     for (const folder of ASSET_FOLDERS) expect(text, folder).toContain(`\`${folder}/\``);
   });
 
+  it("carries the car's credit inside its files", () => {
+    for (const f of ["car.glb", "car-light.glb"]) {
+      const glb = readFileSync(`public/models/${f}`);
+      const json = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString("utf8"));
+      expect(json.asset.copyright, f).toMatch(/2004 Ferrari F2004.*Dave Love SketchFab.*CC BY 4\.0/);
+    }
+  });
+
   it("credits the traffic footage to its author, with its licence", () => {
     const text = credits();
     expect(text).toContain("Thomas1313");

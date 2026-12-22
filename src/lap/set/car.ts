@@ -148,8 +148,6 @@ export function buildCar(model: Object3D): Car {
     const kind = o instanceof Mesh ? (String(o.userData.name ?? "").split(":")[1] ?? "").split(".")[0] : "";
     if (!(o instanceof Mesh) || !mats[kind]) return;
     o.material = mats[kind];
-    o.castShadow = kind !== "lamp";
-    o.receiveShadow = true;
     let part: Object3D = o;
     while (part.parent && part.parent !== model && !(part.name in OPEN || part.name === "tub" || part.name === "suspension")) part = part.parent;
     if (kind === "paint" || kind === "tyre") {

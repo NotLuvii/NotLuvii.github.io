@@ -251,7 +251,7 @@ export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promis
   doc.addEventListener(
     "click",
     (e) => {
-      if ((e.target as Element | null)?.closest?.(".hud a, .hud button, .map a, .pill, .pin")) ui("click");
+      if ((e.target as Element | null)?.closest?.(".hud a, .hud button, .map a, .pill")) ui("click");
     },
     true,
   );

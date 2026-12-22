@@ -1,5 +1,5 @@
 import {
-  Color, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, type Scene, type Texture,
+  Color, DataTexture, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, type Scene, type Texture,
   Vector3, type WebGLRenderer, WebGLRenderTarget,
 } from "three";
 import type { Tier } from "../tier";
@@ -21,10 +21,19 @@ export type Floor = {
   reflect(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, hide: { visible: boolean }[]): void;
   resize(width: number, height: number): void;
   retier(tier: Tier): void;
+  /** The mirror's width, in pixels. */
+  width(): number;
   dispose(): void;
 };
 
-export function buildFloor(tier: Tier, shadow?: Texture): Floor {
+/** One texel, standing in for a map that isn't in yet: the floor's shader is then the same before and after. */
+function texel(r: number, g: number, b: number): Texture {
+  const t = new DataTexture(new Uint8Array([r, g, b, 255]), 1, 1);
+  t.needsUpdate = true;
+  return t;
+}
+
+export function buildFloor(tier: Tier): Floor {
   const target = new WebGLRenderTarget(4, 4, { type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter });
   const eye = new PerspectiveCamera();
   const toMirror = new Matrix4();
@@ -34,11 +43,12 @@ export function buildFloor(tier: Tier, shadow?: Texture): Floor {
     uWet: { value: 0.5 },
     uShine: { value: 1 },
     uFade: { value: [8, 26] },
-    tShadow: { value: shadow ?? null },
+    tShadow: { value: texel(255, 255, 255) },
     /** The car on the floor: x, z, turn, and how dark its shadow is. */
     uCar: { value: [0, 0, 0, 0] },
   };
-  const material = new MeshStandardMaterial({ color: new Color(0.02, 0.02, 0.022), roughness: 0.75, metalness: 0, transparent: true });
+  const material = new MeshStandardMaterial({ color: new Color(0.02, 0.02, 0.022), roughness: 1, metalness: 0, transparent: true, normalMap: texel(128, 128, 255), roughnessMap: texel(255, 191, 255) });
+  material.normalScale.set(0.9, 0.9);
   material.name = "set:floor";
   material.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
@@ -76,27 +86,22 @@ export function buildFloor(tier: Tier, shadow?: Texture): Floor {
         float blur = mix(3.6, 0.4, pool);
         vec3 seen = textureLod(tMirror, muv, blur).rgb * 0.5 + (textureLod(tMirror, muv + vec2(0.0, 0.018), blur + 0.8).rgb + textureLod(tMirror, muv - vec2(0.0, 0.018), blur + 0.8).rgb) * 0.25;
         outgoingLight += min(seen, vec3(12.0)) * uShine * mix(0.1, 0.36, pool) * (0.3 + 1.5 * graze);
-        #ifdef CAR_SHADOW
           vec2 rel = vAt.xz - uCar.xy;
           float cs = cos(uCar.z), sn = sin(uCar.z);
           rel = vec2(cs * rel.x - sn * rel.y, sn * rel.x + cs * rel.y);
           vec2 suv = vec2(rel.x / 3.2, -rel.y / 6.4) + 0.5;
           float sky = all(greaterThan(suv, vec2(0.01))) && all(lessThan(suv, vec2(0.99))) ? texture2D(tShadow, suv).r : 1.0;
           outgoingLight *= mix(1.0, sky, uCar.w);
-        #endif
         diffuseColor.a = 1.0 - smoothstep(uFade.x, uFade.y, length(vAt.xz - cameraPosition.xz));
         #include <opaque_fragment>`,
       );
   };
   const mesh = new Mesh(new PlaneGeometry(90, 90).rotateX(-Math.PI / 2), material);
   mesh.name = "floor";
-  mesh.receiveShadow = true;
   mesh.renderOrder = -1;
   mesh.userData.car = uniforms.uCar.value;
   mesh.userData.shadow = (t: Texture) => {
     uniforms.tShadow.value = t;
-    material.defines = { ...material.defines, CAR_SHADOW: "" };
-    material.needsUpdate = true;
   };
 
   let share = MIRROR[tier];
@@ -104,14 +109,15 @@ export function buildFloor(tier: Tier, shadow?: Texture): Floor {
   const at = new Vector3();
   const to = new Vector3();
   const up = new Vector3();
+  const resize = (width: number, height: number) => {
+    size = [width, height];
+    target.setSize(Math.max(4, Math.round(width * share)), Math.max(4, Math.round(height * share)));
+  };
   return {
     mesh,
     dress({ normal, rough }) {
       material.normalMap = normal;
       material.roughnessMap = rough;
-      material.normalScale.set(0.9, 0.9);
-      material.roughness = 1;
-      material.needsUpdate = true;
     },
     set(l) {
       material.color.setRGB(...l.color);
@@ -137,25 +143,20 @@ export function buildFloor(tier: Tier, shadow?: Texture): Floor {
       eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert();
       toMirror.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(eye.projectionMatrix).multiply(eye.matrixWorldInverse);
       const was = [mesh, ...hide].map((o) => o.visible);
-      const shadows = renderer.shadowMap.autoUpdate;
       const old = renderer.getRenderTarget();
       for (const o of [mesh, ...hide]) o.visible = false;
-      renderer.shadowMap.autoUpdate = false;
       renderer.setRenderTarget(target);
       renderer.clear();
       renderer.render(scene, eye);
       renderer.setRenderTarget(old);
-      renderer.shadowMap.autoUpdate = shadows;
       [mesh, ...hide].forEach((o, i) => (o.visible = was[i]));
     },
-    resize(width, height) {
-      size = [width, height];
-      target.setSize(Math.max(4, Math.round(width * share)), Math.max(4, Math.round(height * share)));
-    },
+    resize,
     retier(next) {
       share = MIRROR[next];
-      this.resize(...size);
+      resize(...size);
     },
+    width: () => target.width,
     dispose() {
       target.dispose();
       mesh.geometry.dispose();

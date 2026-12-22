@@ -67,6 +67,7 @@ export function createStreaks(renderer: WebGLRenderer): LazyPass {
 
   return {
     name: "streaks",
+    materials: [bright, smear],
     render({ color }) {
       bright.uniforms.tColor.value = color;
       draw(bright, ping);

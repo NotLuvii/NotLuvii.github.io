@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chapters, roles, site } from "../src/content";
+import { chapters, lap, roles, site } from "../src/content";
 import { esc, renderBody, renderHead, setTotals } from "../src/render";
 import { counter } from "../src/content";
 
@@ -76,5 +76,9 @@ describe("the page as written at build time", () => {
     const head = renderHead();
     expect(head).toContain("<title>Luvneet Bamrah: Software that shows its work</title>");
     expect(head).toContain(esc(site.description));
+  });
+
+  it("has a place for every stop of the lap, so a link to one lands there too", () => {
+    for (const s of lap.stops.slice(1)) expect(body.match(new RegExp(`id="${s.id}"`, "g")), s.id).toHaveLength(1);
   });
 });

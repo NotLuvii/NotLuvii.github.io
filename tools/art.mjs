@@ -47,9 +47,12 @@ export function findBlender(
   return "blender";
 }
 
+/** Written into the car's files, so its credit goes wherever they do. */
+const CAR_CREDIT = '"2004 Ferrari F2004" by Dave Love SketchFab (https://sketchfab.com/3d-models/2004-ferrari-f2004-827e64acecba4f008759ae30a5bfeecc), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); repainted and cut into parts';
+
 /** Weld, prune and Meshopt-compress one GLB. Named parts stay separate meshes: nothing is joined here, and
     every vertex attribute stays, UVs included: the site puts its own pictures on the parts that have them. */
-export async function compress(input, output) {
+export async function compress(input, output, copyright) {
   const { NodeIO } = await import("@gltf-transform/core");
   const { ALL_EXTENSIONS } = await import("@gltf-transform/extensions");
   const { dedup, meshopt, prune, weld } = await import("@gltf-transform/functions");
@@ -60,6 +63,7 @@ export async function compress(input, output) {
     .registerDependencies({ "meshopt.encoder": MeshoptEncoder, "meshopt.decoder": MeshoptDecoder });
   const doc = await io.read(input);
   await doc.transform(dedup(), weld(), prune({ keepAttributes: true }), meshopt({ encoder: MeshoptEncoder, level: "high" }));
+  if (copyright) doc.getRoot().getAsset().copyright = copyright;
   await io.write(output, doc);
 }
 
@@ -81,7 +85,7 @@ async function main() {
   const kb = (f) => `${(statSync(f).size / 1024).toFixed(1)} KB`;
   for (const name of ["car.glb", "car-light.glb", "camera.glb"]) {
     const dest = join("public/models", name);
-    await compress(file(name), dest);
+    await compress(file(name), dest, name.startsWith("car") ? CAR_CREDIT : undefined);
     console.log(`${name.padEnd(16)} ${kb(file(name)).padStart(10)} → ${kb(dest)}`);
   }
   await sharp(file("car-shadow.png")).webp({ quality: 82 }).toFile("public/models/car-shadow.webp");

@@ -20,20 +20,22 @@ export type World = {
   set(t: number, time: number, camera: Vec3): void;
   /** The floor's mirror, just before the scene draws. */
   before(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera): void;
-  /** The car's model has come, with its shadow. */
-  car(model: Object3D, shadow?: Texture): void;
-  /** The vehicle counter's camera has. */
-  camera(model: Object3D): void;
+  /** The car's model has come, with its shadow. It shows once `ready` has compiled its shaders. */
+  car(model: Object3D, shadow: Texture | undefined, ready: (o: Object3D) => Promise<void>): Promise<void>;
+  /** The vehicle counter's camera has, the same way. */
+  camera(model: Object3D, ready: (o: Object3D) => Promise<void>): Promise<void>;
   /** The asphalt's grain has. */
   dress(maps: Parameters<Floor["dress"]>[0]): void;
   resize(width: number, height: number): void;
   retier(tier: Tier): void;
   /** Draws every set once more than it shows, so their shaders are known before their chapters come. */
   all(show: boolean): void;
+  /** Makes one more set's reflections ahead of its chapter: false when all are made. */
+  ahead(): boolean;
   /** After a lost GPU context: the studios' reflections are made again. */
   refresh(): void;
   /** What is on show (for the tests). */
-  state(): { stop: StopId; car: boolean; open: number; lights: number };
+  state(): { stop: StopId; car: boolean; open: number; studios: number; mirror: number };
   /** A car part's middle, in the world. */
   part(name: string): Vec3 | null;
 };
@@ -47,7 +49,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
   group.name = "world";
   const haze = buildHaze();
   const floor = buildFloor(tier);
-  const rig = buildRig(!isLight(tier));
+  const rig = buildRig();
   const dust = buildDust(isLight(tier) ? 160 : 420);
   group.add(haze.mesh, floor.mesh, rig.group, dust.points);
   const sets = new Map<StopId, SetProps>(ids.map((id) => [id, buildSet(id, tier)]));
@@ -104,29 +106,33 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
     before(r, s, c) {
       if (LOOKS[showing].floor.shine > 0) floor.reflect(r, s, c, [dust.points]);
     },
-    car(model, shadow) {
-      car = buildCar(model);
-      group.add(car.group);
+    async car(model, shadow, ready) {
+      const built = buildCar(model);
+      built.group.visible = false;
+      group.add(built.group);
+      await ready(built.group);
+      built.group.visible = true;
+      car = built;
       if (shadow) (floor.mesh.userData.shadow as (t: Texture) => void)(shadow);
     },
-    camera(model) {
+    async camera(model, ready) {
       const mount = group.getObjectByName("camera-mount");
       model.scale.setScalar(1.55);
       model.rotation.set(0.3, 2.75, 0, "YXZ");
-      model.traverse((o) => (o.castShadow = true));
+      model.visible = false;
       mount?.add(model);
+      await ready(model);
+      model.visible = true;
     },
     dress: floor.dress,
     resize: (w, h) => floor.resize(w, h),
-    retier(next) {
-      floor.retier(next);
-      rig.shadows(!isLight(next));
-    },
+    retier: floor.retier,
     all(show) {
       for (const [id, s] of sets) s.group.visible = show || id === showing;
     },
+    ahead: () => studios.next(ids.map((id) => LOOKS[id].studio)),
     refresh: () => studios.clear(),
-    state: () => ({ stop: showing, car: !!car, open, lights: 0 }),
+    state: () => ({ stop: showing, car: !!car, open, studios: studios.count(), mirror: floor.width() }),
     part(name) {
       if (!car) return null;
       const v = car.where(name);

@@ -23,6 +23,8 @@ export type Stage = {
   render(pose: Pose, sway?: { x: number; y: number }, look?: LookFrame): void;
   /** Runs just before the scene draws, the camera in place (the floor's mirror). */
   before?: (renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera) => void;
+  /** Runs whenever the picture's size in pixels has changed: the window, the screen, or the tier. */
+  resized?: (width: number, height: number) => void;
   resize(): void;
   dispose(): void;
   /** Compiles the shaders an object needs before it joins the scene, off the main thread where the
@@ -63,6 +65,7 @@ export function createStage(canvas: HTMLCanvasElement, tier: Tier, fx: readonly 
   const camera = new PerspectiveCamera(50, 1, 0.1, 1000);
   let post = createPost(renderer, tier, fx);
   const buffer = new Vector2();
+  let onSize: Stage["resized"];
 
   let lost = false;
   const onLost = (e: Event) => {
@@ -84,6 +87,7 @@ export function createStage(canvas: HTMLCanvasElement, tier: Tier, fx: readonly 
     renderer.setSize(w, h, false);
     renderer.getDrawingBufferSize(buffer);
     post.resize(buffer.x, buffer.y);
+    onSize?.(buffer.x, buffer.y);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     stale = true;
@@ -118,6 +122,8 @@ export function createStage(canvas: HTMLCanvasElement, tier: Tier, fx: readonly 
     camera.projectionMatrix.elements[8] -= sx;
     camera.projectionMatrix.elements[9] -= sy;
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+    // Every pass counts, the mirror's too.
+    renderer.info.reset();
     stage.before?.(renderer, scene, camera);
     post.render(scene, camera, look);
     stale = false;
@@ -187,6 +193,9 @@ export function createStage(canvas: HTMLCanvasElement, tier: Tier, fx: readonly 
       return post;
     },
     prepareTier,
+    set resized(f: Stage["resized"]) {
+      onSize = f;
+    },
     render,
     resize,
     dispose,

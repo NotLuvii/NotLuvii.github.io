@@ -55,6 +55,8 @@ type LapDebug = {
   /** Shaders compiled while drawing the very first frame (−1 until it is drawn): none, when they were all
       compiled before it. */
   firstCompiles: number;
+  /** Shaders compiled inside a later frame, which stalls it, by name (only with ?force3d): none, either. */
+  lateCompiles: string[];
   /** The last frame's draw calls and triangles (every pass counted), and the geometries and textures on the GPU. */
   info(): { calls: number; triangles: number; geometries: number; textures: number };
   /** The look: the passes running, the light between chapters (how much, and how far it has turned from one
@@ -115,13 +117,10 @@ function boot() {
   const world = buildWorld(tier, stage.renderer, stage.scene);
   stage.scene.add(world.group);
   stage.before = world.before;
-  const resize = () => {
-    stage.resize();
-    world.resize(canvas.width, canvas.height);
-  };
-  resize();
+  stage.resized = world.resize;
+  stage.resize();
   performance.mark("lap:stage");
-  new ResizeObserver(resize).observe(canvas);
+  new ResizeObserver(() => stage.resize()).observe(canvas);
 
   const track = document.getElementById("track") as HTMLElement;
   const stops = [...track.querySelectorAll<HTMLElement>(".stop")];
@@ -237,6 +236,8 @@ function boot() {
   });
   // Sound is off until the visitor chooses it; its code loads only once they do.
   const sound = mountSound(document, { tier, load: () => import("./sound/sound"), ask: loader.gone });
+  // Read as each frame ends: a reflection made between frames is no part of either.
+  let drawn = { calls: 0, triangles: 0 };
   const debug: LapDebug = {
     t: 0,
     target: 0,
@@ -251,9 +252,10 @@ function boot() {
     parts: () => queue?.state() ?? {},
     set: () => world.state(),
     firstCompiles: -1,
+    lateCompiles: [],
     info: () => {
-      const { render, memory } = stage.renderer.info;
-      return { calls: render.calls, triangles: render.triangles, geometries: memory.geometries, textures: memory.textures };
+      const { memory } = stage.renderer.info;
+      return { ...drawn, geometries: memory.geometries, textures: memory.textures };
     },
     look: () => ({ passes: [...stage.post.passes], ...passageAt(progress.value), warp: warpStrength }),
     screens: () => screens?.state() ?? null,
@@ -284,7 +286,9 @@ function boot() {
     fx.includes("dof")
       ? import("./look/dof")
           .then(({ createDof }) => {
-            stage.post.add(createDof(stage.renderer, tier === "high" ? 1 : 0.5));
+            return stage.post.add(createDof(stage.renderer, tier === "high" ? 1 : 0.5));
+          })
+          .then(() => {
             stage.stale = true;
           })
           .catch((e: unknown) => console.warn("The depth of field didn't load, so the lap draws without it.", e))
@@ -294,8 +298,8 @@ function boot() {
   const loadStreaksLater = () =>
     fx.includes("streaks") || fx.includes("dirt")
       ? import("./look/streaks")
-          .then(({ createStreaks, lensDirt }) => {
-            if (fx.includes("streaks")) stage.post.add(createStreaks(stage.renderer));
+          .then(async ({ createStreaks, lensDirt }) => {
+            if (fx.includes("streaks")) await stage.post.add(createStreaks(stage.renderer));
             if (fx.includes("dirt")) stage.post.setDirt(lensDirt());
             stage.stale = true;
           })
@@ -317,9 +321,17 @@ function boot() {
   // After a lost GPU context, the screens draw their pictures again.
   canvas.addEventListener("webglcontextrestored", () => {
     world.refresh();
+    if (firstIn) reflectAhead();
     screens?.refresh();
   });
-  const programs = () => (stage.renderer.info.programs ?? []) as { id: number }[];
+  const programs = () => (stage.renderer.info.programs ?? []) as { id: number; name: string }[];
+
+  /** The other sets' reflections, one at a time while the page is idle, so no chapter line stalls for its own. */
+  const idle = window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 200));
+  const reflectAhead = () =>
+    void idle(() => {
+      if (!stage.lost && world.ahead()) reflectAhead();
+    });
 
   /** Everything after the first frame, in parts (the car, the asphalt's grain, the camera), the visitor's
       chapter first, then ahead in lap order, re-ordered as they move. */
@@ -358,6 +370,7 @@ function boot() {
     void queue.first.then(() => {
       firstIn = true;
       chapterIn();
+      reflectAhead();
     });
     // The heavier passes and the recordings leave the start chapter the connection, but not for ever: a file
     // of its that never answers mustn't keep the screens dark.
@@ -494,7 +507,7 @@ function boot() {
       const passage = passageAt(progress.value);
       const b = flags.still ? { x: 0, y: 0 } : breath(time);
       const began = performance.now();
-      const programsBefore = first ? new Set(programs().map((p) => p.id)) : undefined;
+      const programsBefore = first || flags.force3d ? new Set(programs().map((p) => p.id)) : undefined;
       stage.render(pose, { x: sway.x + b.x, y: sway.y + b.y }, {
         grade: gradeFor(progress.value, flags.grade),
         warp: warpStrength,
@@ -503,8 +516,15 @@ function boot() {
         time,
         tunnel: { flood: passage.flood, turn: passage.turn, from: HUES[passage.from], to: HUES[passage.to], travel: progress.value * TRAVEL },
       });
+      const { calls, triangles } = stage.renderer.info.render;
+      drawn = { calls, triangles };
+      if (programsBefore) {
+        const made = programs().filter((p) => !programsBefore.has(p.id));
+        if (first) debug.firstCompiles = made.length;
+        else debug.lateCompiles.push(...made.map((p) => p.name));
+      }
       // The skills on the open car follow the camera as drawn.
-      updatePins(stage.camera, world);
+      updatePins(stage.camera, world, canvas);
       cpuMs = performance.now() - began;
       drew = true;
       watch(now, moved);
@@ -512,7 +532,6 @@ function boot() {
       drawnX = sway.x;
       drawnY = sway.y;
       debug.frames++;
-      if (programsBefore) debug.firstCompiles = programs().filter((p) => !programsBefore.has(p.id)).length;
       if (first) {
         first = false;
         firstAt = now;

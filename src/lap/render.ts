@@ -207,7 +207,8 @@ function finish() {
       <p class="title contact-line">${esc(site.availability)}</p>
       <p class="contact-email"><a href="mailto:${esc(site.email)}">${esc(site.email)}</a></p>
       <p class="links">${link(labels.linkedin, site.linkedin)}${link(labels.github, site.github)}<a class="text-link" href="${esc(site.resume)}" download>${esc(labels.resumePdf)}</a></p>
-      <p class="actions"><a class="pill" href="#grid">${esc(lap.again)}</a></p>`,
+      <p class="actions"><a class="pill" href="#grid">${esc(lap.again)}</a></p>
+      <p class="credit">${esc(lap.car.label)} <a href="${esc(lap.car.source)}">${esc(lap.car.title)}</a> ${esc(lap.car.by)} <a href="${esc(lap.car.licenceUrl)}">${esc(lap.car.licence)}</a>, ${esc(lap.car.changed)}</p>`,
     },
   ]);
 }

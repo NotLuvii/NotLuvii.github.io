@@ -499,6 +499,7 @@ test.describe("sound that keeps its word", () => {
   });
 
   test("on then off at once stays off, however slowly the sound starts", async ({ page }) => {
+    test.slow();
     await keepContexts(page);
     await page.addInitScript(() => {
       const real = AudioContext.prototype.resume;

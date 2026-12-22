@@ -6,7 +6,7 @@ The site is a racing car, taken apart to show how it works, seen over one lap th
 scrolling. Each chapter is a close, lit set round the car: the start lights, then three tools I built that
 explain each answer they give (a scam detector that names every warning sign behind its score, a resume
 analyzer that shows which of a posting's skills are missing, and a vehicle counter that boxes and numbers
-what it counted). Then come the pit lane (more projects, an F1 season simulator first), the paddock, where the
+what it counted). Then come the pit lane (more projects, an F1 race simulator first), the paddock, where the
 car comes apart beside my experience and my skills are pinned to its parts, and the finish. Real recordings of
 the tools play on the screens beside the car, and the scam detector's own rules run on the page.
 
@@ -181,12 +181,12 @@ node tools/record-f1.mjs ../F1-Driver-Performance-Indicator/docs
 |---|---|---|---|
 | `public/sequences/scam/`, `public/sequences/resume/` | Recordings of the scam detector and the resume analyzer at work | Luvneet Bamrah's own tools | Luvneet's own |
 | `public/sequences/traffic/` | The vehicle counter's annotated frames of a third-party clip (below) | Thomas1313, annotated by the vehicle counter | CC BY-SA 4.0 |
-| `public/sequences/f1/` | A recording of the F1 season simulator's race replay | Luvneet Bamrah's own project | Luvneet's own |
+| `public/sequences/f1/` | A recording of the F1 race simulator's replay | Luvneet Bamrah's own project | Luvneet's own |
 | `public/models/`: `car.glb`, `car-light.glb` and `car-shadow.webp` | The race car: every texture, sponsor and maker's mark removed, repainted, cut into parts that come apart, and compressed by `art/car.py` | "2004 Ferrari F2004" by Dave Love SketchFab (below) | CC BY 4.0 |
 | `public/models/`: `camera.glb` | The vehicle counter's camera, "Security Camera 01", trimmed and compressed by `art/camera.py` | Alexander Otterbeck and Yann Kervran, [Poly Haven](https://polyhaven.com/a/security_camera_01) | CC0 |
 | `public/textures/` | The asphalt's grain (`asphalt_track`: normal and roughness), resized and compressed by `npm run textures` | Dimitrios Savva, [Poly Haven](https://polyhaven.com/a/asphalt_track) | CC0 |
 | `assets/archivo-*` in the build | The typeface, [Archivo](https://github.com/Omnibus-Type/Archivo), bundled from Fontsource | Archivo by Omnibus-Type | OFL-1.1 |
-| `public/favicon.*`, `public/apple-touch-icon.png`, `public/og.jpg` | The icon and the image link previews show: a racing line, and a frame of the lap (`npm run brand`) | Made for this site | Luvneet's own |
+| `public/favicon.*`, `public/apple-touch-icon.png`, `public/og.jpg` | The icon and the image link previews show: a racing line, and a frame of the lap (`npm run brand`) | Made for this site; the frame, like the screenshots in `docs/screenshots/`, shows the race car above | Luvneet's own; the car CC BY 4.0 |
 | `assets/basis_transcoder-*` in the build | The Basis Universal transcoder that decodes the KTX2 surfaces, bundled from three.js by the build | Binomial LLC | Apache-2.0 |
 
 Libraries: [three.js](https://threejs.org) (MIT) and [GSAP](https://gsap.com) (GSAP's standard

@@ -33,7 +33,7 @@ export function updateHud(state: { index: number; t: number; velocity: number },
     hud.links.forEach((a, i) => (i === state.index ? a.setAttribute("aria-current", "step") : a.removeAttribute("aria-current")));
   }
   const filled = fills(state.t);
-  hud.links.forEach((a, i) => filled[i] !== hud!.filled[i] && a.style.setProperty("--fill", String(filled[i])));
+  hud.links.forEach((a, i) => filled[i] !== hud!.filled[i] && a.style.setProperty("--driven", String(filled[i])));
   hud.filled = filled;
   const k = kmh(state.velocity);
   if (k !== hud.kmh && now - hud.wrote >= 100) {

@@ -218,4 +218,11 @@ describe("the lap page as written at build time", () => {
       `<div role="status"><div class="slow" data-slow hidden><p>${esc(lap.slow.note)}</p><a href="basic.html">${esc(lap.slow.basic)}</a><button type="button" data-stay>${esc(lap.slow.stay)}</button></div></div>`,
     );
   });
+
+  it("credits the car's maker where the car is seen, with the source, the licence and what changed", () => {
+    const finish = body.slice(body.indexOf('id="contact"'));
+    expect(finish).toContain(`href="${lap.car.source}"`);
+    expect(finish).toContain('href="https://creativecommons.org/licenses/by/4.0/"');
+    for (const word of ["2004 Ferrari F2004", "Dave Love SketchFab", "CC BY 4.0", "repainted"]) expect(text).toContain(word);
+  });
 });

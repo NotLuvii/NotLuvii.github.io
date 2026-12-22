@@ -78,6 +78,8 @@ export function createPanels(track: HTMLElement, arrive: (elsewhere: boolean) =>
     const el = e.target as HTMLElement;
     // Focus going back to what opened a sheet (dialog.ts) stays where the reader left the page.
     if (html.dataset.returning !== undefined || el.closest("dialog")) return;
+    // Nor does one just pressed with the mouse or a finger move: it must still be there when it is let go.
+    if (!el.matches(":focus-visible")) return;
     const p = panels.find((p) => p.el.contains(el));
     if (!p) return;
     const r = el.getBoundingClientRect();
@@ -86,6 +88,17 @@ export function createPanels(track: HTMLElement, arrive: (elsewhere: boolean) =>
     if (p.at > 0.9 && r.top >= parseFloat(style.paddingTop) - 1 && r.bottom <= vh - parseFloat(style.paddingBottom) + 1) return;
     scrollTo({ top: settled(p, el), behavior: "instant" });
     arrive(p.at <= 0.9);
+  });
+
+  // So do words selected in a panel that isn't on show: the browser's search leaves its match selected when it closes.
+  document.addEventListener("selectionchange", () => {
+    const s = getSelection();
+    if (!s || s.isCollapsed || !s.anchorNode || !s.focusNode) return;
+    const p = panels.find((p) => p.el.contains(s.anchorNode) && p.el.contains(s.focusNode));
+    const el = s.anchorNode instanceof HTMLElement ? s.anchorNode : s.anchorNode.parentElement;
+    if (!p || !el || p.at > 0.5) return;
+    scrollTo({ top: settled(p, el), behavior: "instant" });
+    arrive(true);
   });
 
   return {

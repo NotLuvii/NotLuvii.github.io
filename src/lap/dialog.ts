@@ -57,8 +57,8 @@ export function openDialog(dialog: HTMLDialogElement, opener: HTMLElement | null
     "close",
     () => {
       delete html.dataset.dialog;
-      // Back to the button that opened it, without moving the page: keepFocusInView (panels.ts) leaves this
-      // one alone, or a sheet opened from a pin would scroll the page (and the camera) back to the list.
+      // Back to the button that opened it, without moving the page: the focus handler in panels.ts leaves
+      // this one alone, so the reader stays where they were.
       html.dataset.returning = "";
       opener?.focus({ preventScroll: true });
       delete html.dataset.returning;
@@ -80,6 +80,3 @@ export function bindDialogs(root: ParentNode = document): string[] {
   return ids;
 }
 
-export function dialogOpen(): boolean {
-  return document.documentElement.dataset.dialog !== undefined;
-}

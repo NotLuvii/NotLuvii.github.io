@@ -617,6 +617,8 @@ test.describe("the look", () => {
     test.slow();
     await open(page, "&q=med");
     await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toContain("streaks");
+    // Every set's reflections are in, so no texture is still to come.
+    await expect.poll(() => page.evaluate(() => window.__lap!.set().studios), { timeout: 30_000 }).toBe(7);
     const textures = () => page.evaluate(() => window.__lap!.info().textures);
     const frames = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 100)))));
     await page.setViewportSize({ width: 1440, height: 900 });

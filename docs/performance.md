@@ -44,7 +44,7 @@ Measured 2026-12-22, the same way on the same machine, on the lap rebuilt round 
 | desktop-high | 0.11 s | 0.27 s | 0.41 s | 2,334 | 0.43 s | 2,341 | 143.3 | 6.9 / 7.1 ms |
 
 No frame of the lap compiles a shader once everything is in, and the other sets' reflections are made one at a
-time while the page is idle: 9–37 ms each on a Radeon 780M. The floor's mirror draws the scene a second time:
+time while the lap rests and the page is idle: 14–16 ms each at the phone's size on a Radeon 780M. The floor's mirror draws the scene a second time:
 with it, a frame is 72–102 draw calls on the low tier and 84–114 on the medium one.
 
 The GPU's own time a frame, by chapter, at 1440×900 (med) and a Pixel 7's size (low, min):

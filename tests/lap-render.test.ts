@@ -209,4 +209,12 @@ describe("the lap page as written at build time", () => {
     expect(veil).toBeGreaterThan(body.indexOf('id="gl"'));
     expect(veil).toBeLessThan(body.indexOf('<main id="track">'));
   });
+
+  it("has the slow-device notice in the header, hidden inside a status that's always there to announce it", () => {
+    expect(lap.slow).toEqual({ note: "The 3D lap is running slowly on this device.", basic: "Open the basic portfolio", stay: "Stay on the lap" });
+    const header = body.slice(body.indexOf('<header class="hud"'), body.indexOf("</header>"));
+    expect(header).toContain(
+      `<div role="status"><div class="slow" data-slow hidden><p>${esc(lap.slow.note)}</p><a href="basic.html">${esc(lap.slow.basic)}</a><button type="button" data-stay>${esc(lap.slow.stay)}</button></div></div>`,
+    );
+  });
 });

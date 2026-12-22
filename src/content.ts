@@ -403,4 +403,6 @@ export const lap = {
   sound: { toggle: "Sound", on: "Start with sound", off: "Start muted", group: "Sound for the lap" },
   /** The progress bar's name while the visitor's first chapter loads. */
   loading: "Loading the lap",
+  /** Offered once a visit when even the lowest quality can't keep up. */
+  slow: { note: "The 3D lap is running slowly on this device.", basic: "Open the basic portfolio", stay: "Stay on the lap" },
 } as const;

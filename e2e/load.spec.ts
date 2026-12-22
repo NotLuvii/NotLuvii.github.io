@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { axe } from "./helpers";
-import { revealed, running } from "./lap-helpers";
+import { atRest, revealed, running, settled } from "./lap-helpers";
 
 /* How the lap loads after its first frame: its models, photos and surfaces, in parts, the visitor's chapter
    first and then ahead in lap order. force3d: the test browsers draw WebGL in software. */
@@ -122,5 +122,148 @@ test.describe("the loader and the veil", () => {
     expect(await scene(page)).toBe("loading");
     release();
     await expect.poll(() => scene(page), { timeout: 20_000 }).toBe("ready");
+  });
+});
+
+/** Scrolls half a screen a second, up and down the lap (or its first `screens`), until `done` holds in the
+    page (or time runs out). */
+const driveUntil = (page: Page, done: string, seconds: number, screens = Infinity) =>
+  page.evaluate(
+    ([done, seconds, screens]) =>
+      new Promise<boolean>((resolve) => {
+        const ok = new Function(`return (${done});`) as () => boolean;
+        const start = performance.now();
+        let last = start;
+        let way = 1;
+        const step = (now: number) => {
+          if (ok()) return resolve(true);
+          if (now - start > seconds * 1000) return resolve(false);
+          const max = Math.min(document.documentElement.scrollHeight - innerHeight, (screens ?? Infinity) * innerHeight);
+          if (scrollY >= max - 1) way = -1;
+          else if (scrollY <= 1) way = 1;
+          scrollBy({ top: way * Math.max(1, (0.5 * innerHeight * (now - last)) / 1000), behavior: "instant" });
+          last = now;
+          requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+      }),
+    [done, seconds, Number.isFinite(screens) ? screens : null] as const,
+  );
+const sceneIn = (page: Page) => expect.poll(() => scene(page), { timeout: 20_000 }).toBe("ready");
+const passes = (page: Page) => page.evaluate(() => window.__lap!.look().passes);
+/** The canvas's drawing-buffer width against what the low tier draws at. */
+const lowWidth = (page: Page) =>
+  page.evaluate(() => {
+    const gl = document.getElementById("gl") as HTMLCanvasElement;
+    return Math.abs(gl.width - gl.clientWidth * Math.min(devicePixelRatio, 1) * 0.75);
+  });
+
+test.describe("the watchdog", () => {
+  const AUTO = "/?force3d&still&watchdog";
+  const onDesktop = () => test.skip(test.info().project.name !== "desktop", "the desktop starts at the med tier");
+  // It judges 60 moving frames at a time: in a small window, the software renderer here draws them sooner.
+  const SMALL = { width: 640, height: 400 };
+  test.beforeEach(() => test.slow());
+
+  test("a struggling device drops to the low tier", async ({ page }) => {
+    onDesktop();
+    await page.setViewportSize(SMALL);
+    await page.goto(`${AUTO}=40`);
+    await running(page);
+    await sceneIn(page);
+    expect(await driveUntil(page, '__lap.tier === "low"', 60)).toBe(true);
+    const now = await passes(page);
+    for (const off of ["dof", "streaks", "dirt"] as const) expect(now).not.toContain(off);
+    expect(now).toContain("bloom");
+    expect(await lowWidth(page)).toBeLessThanOrEqual(1);
+  });
+
+  test("a drop from high keeps the depth of field", async ({ page }) => {
+    onDesktop();
+    await page.setViewportSize(SMALL);
+    await page.goto(`${AUTO}=30&q=high`);
+    await running(page);
+    await expect.poll(() => passes(page), { timeout: 30_000 }).toContain("streaks");
+    expect(await driveUntil(page, '__lap.tier === "med"', 60)).toBe(true);
+    await expect.poll(() => passes(page), { timeout: 10_000 }).toEqual(expect.arrayContaining(["dof", "streaks", "dirt"]));
+  });
+
+  test("the low tier failing offers the basic page, once a visit", async ({ page }) => {
+    const size = page.viewportSize()!;
+    await page.setViewportSize(SMALL);
+    await page.goto(`${AUTO}=60&q=low`);
+    await running(page);
+    await sceneIn(page);
+    const notice = page.locator("[data-slow]");
+    await expect(notice).toBeHidden();
+    expect(await driveUntil(page, '!document.querySelector("[data-slow]").hidden', 60)).toBe(true);
+    await page.setViewportSize(size);
+    await expect(notice).toBeVisible();
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+    const chapter = await page.evaluate(() => document.querySelectorAll("#track > section.stop")[window.__lap!.chapter].id);
+    await expect(notice.locator("a")).toHaveAttribute("href", `basic.html#${chapter}`);
+    // On screen, clear of the header's own controls.
+    const box = (await notice.boundingBox())!;
+    const hud = await page.locator(".hud").evaluate((h) => h.getBoundingClientRect().bottom);
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(size.width);
+    expect(box.y).toBeGreaterThanOrEqual(hud);
+    await revealed(page);
+    expect(await axe(page)).toEqual([]);
+    await notice.locator("[data-stay]").click();
+    await expect(notice).toBeHidden();
+    await page.setViewportSize(SMALL);
+    await page.reload();
+    await running(page);
+    await sceneIn(page);
+    // Its window filled and judged again, this visit has had the offer: 60 more moving frames show nothing.
+    await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+    await driveUntil(page, "(window.__from ??= __lap.frames, __lap.frames - window.__from > 200)", 40);
+    await expect(notice).toBeHidden();
+  });
+
+  test("without the flag, a test's own tier is left alone", async ({ page }) => {
+    onDesktop();
+    await page.setViewportSize(SMALL);
+    await page.goto("/?force3d&still");
+    await running(page);
+    await sceneIn(page);
+    await driveUntil(page, "(window.__from ??= __lap.frames, __lap.frames - window.__from > 90)", 40);
+    expect(await page.evaluate(() => window.__lap!.tier)).toBe("med");
+  });
+
+  test("a drop frees what it replaces, and a lost context comes back at the dropped tier", async ({ page }) => {
+    onDesktop();
+    await page.setViewportSize(SMALL);
+    await page.goto(`${AUTO}=40`);
+    await running(page);
+    await settled(page);
+    await expect.poll(() => passes(page), { timeout: 30_000 }).toContain("dirt");
+    // The same view before and after: the low tier's chain has fewer targets than the one it replaces, so
+    // anything the old one left behind would show as more.
+    const atGrid = async () => {
+      await page.evaluate(() => (scrollTo({ top: 0, behavior: "instant" }), window.__lap!.redraw()));
+      await atRest(page);
+      return page.evaluate(() => ({ tier: window.__lap!.tier, ...window.__lap!.info() }));
+    };
+    await driveUntil(page, "scrollY > innerHeight / 3", 20, 0.4);
+    const before = await atGrid();
+    expect(before.tier).toBe("med");
+    expect(await driveUntil(page, '__lap.tier === "low"', 60, 0.4)).toBe(true);
+    const after = await atGrid();
+    expect(after.textures).toBeLessThan(before.textures);
+    expect(after.geometries).toBeLessThanOrEqual(before.geometries);
+
+    await page.evaluate(() => {
+      const ext = (document.getElementById("gl") as HTMLCanvasElement).getContext("webgl2")!.getExtension("WEBGL_lose_context")!;
+      (window as unknown as { __lose: WEBGL_lose_context }).__lose = ext;
+      ext.loseContext();
+    });
+    await page.waitForTimeout(300);
+    const frames = await page.evaluate(() => window.__lap!.frames);
+    await page.evaluate(() => (window as unknown as { __lose: WEBGL_lose_context }).__lose.restoreContext());
+    await expect.poll(() => page.evaluate(() => window.__lap!.frames), { timeout: 15_000 }).toBeGreaterThan(frames);
+    expect(await page.evaluate(() => window.__lap!.tier)).toBe("low");
+    expect(await lowWidth(page)).toBeLessThanOrEqual(1);
   });
 });

@@ -17,7 +17,8 @@ import { mountSound, type SoundDebug } from "./sound/switch";
 import { KEYFRAMES, PATH } from "./path";
 import { Progress, Spring2 } from "./progress";
 import { createStage, type Stage } from "./stage";
-import { chooseTier } from "./tier";
+import { chooseTier, type Tier } from "./tier";
+import { createWatchdog } from "./watchdog";
 import { mountLoader } from "./loading/loader";
 import { lapParts, readPhotos, readSizes, type Part } from "./loading/parts";
 import { createQueue, type PartState, type Queue } from "./loading/queue";
@@ -89,6 +90,8 @@ type LapDebug = {
   redraw(): void;
   /** The sound: off until the visitor chooses it. */
   sound: SoundDebug;
+  /** The quality tier the lap draws at now: the one it started at, or lower once the watchdog has stepped in. */
+  tier: Tier;
   /** Whether the scene is still behind its veil, or in: once the first chapter is, or 3 s after the first frame. */
   scene: "loading" | "ready";
 };
@@ -118,11 +121,12 @@ function boot() {
   const html = document.documentElement;
   const flags = parseFlags(location.search);
   performance.mark("lap:flags");
-  const tier = chooseTier(flags, { coarse: matchMedia("(pointer: coarse)").matches, minDim: Math.min(innerWidth, innerHeight) });
+  // The watchdog may lower both while the lap runs.
+  let tier = chooseTier(flags, { coarse: matchMedia("(pointer: coarse)").matches, minDim: Math.min(innerWidth, innerHeight) });
   if (flags.clean) html.classList.add("clean");
 
   const canvas = document.getElementById("gl") as HTMLCanvasElement;
-  const fx = fxFor(tier, flags.fx);
+  let fx = fxFor(tier, flags.fx);
   let stage: Stage;
   try {
     stage = createStage(canvas, tier, fx);
@@ -285,6 +289,9 @@ function boot() {
     jump,
     redraw: () => (stage.stale = true),
     sound: sound.debug,
+    get tier() {
+      return tier;
+    },
     get scene() {
       return html.dataset.scene === "ready" ? ("ready" as const) : ("loading" as const);
     },
@@ -316,6 +323,9 @@ function boot() {
           })
           .catch((e: unknown) => console.warn("The streaks didn't load, so the lap draws without them.", e))
       : undefined;
+
+  /** The passes that come in chunks of their own, one after the other. */
+  const loadPassesLater = () => void Promise.resolve(loadDofLater()).finally(loadStreaksLater);
 
   /** The recordings on the screens, in a chunk of their own once the start chapter's parts are in. */
   let screens: Screens | undefined;
@@ -418,7 +428,7 @@ function boot() {
     void queue.first.then(() => {
       firstIn = true;
       chapterIn();
-      void Promise.resolve(loadDofLater()).finally(loadStreaksLater);
+      loadPassesLater();
       void loadScreensLater();
     });
     void queue.drained.then(() => ktx2().then(({ releaseKtx2 }) => releaseKtx2()));
@@ -431,7 +441,28 @@ function boot() {
   // At rest the lap still draws, at most 30 frames a second (the grain, the dust, the mist, the breathing);
   // while something moves, every frame the screen gives (the low tier: 30 at most). Nothing with ?still,
   // and nothing at all in a hidden tab.
-  const gate = frameGate(tier);
+  let gate = frameGate(tier);
+  // Slow frames while the lap moves lower its tier, and at the lowest offer the basic page: only where the
+  // lap chose its own tier, or ?watchdog asks for it. It starts once the scene has been in for 2 s.
+  const watched = flags.watchdog !== undefined || (!flags.q && !flags.force3d);
+  let watchdog: ReturnType<typeof createWatchdog> | undefined;
+  if (watched) void loader.ready.then(() => setTimeout(() => (watchdog = createWatchdog(tier)), 2000));
+  // When the last drawn frame came, if the camera had moved in it.
+  let movedAt = NaN;
+  const offer = slowNotice();
+  const watch = (now: number, moved: boolean) => {
+    const since = moved ? now - movedAt : NaN;
+    movedAt = moved ? now : NaN;
+    if (!watchdog || Number.isNaN(since)) return;
+    const verdict = watchdog.sample(typeof flags.watchdog === "number" ? flags.watchdog : since, refreshMs);
+    if (verdict === "keep") return;
+    if (verdict === "offer") return offer.show(stops[debug.chapter].id);
+    tier = verdict.drop;
+    fx = fxFor(tier, flags.fx);
+    stage.setTier(tier, fx);
+    gate = frameGate(tier);
+    if (firstIn) loadPassesLater();
+  };
   let time = flags.time ?? 0;
   // A drawn frame's cost is known at the next frame: its CPU time, or how late the next frame came past the
   // screen's refresh, learnt from the frames that drew nothing.
@@ -503,6 +534,7 @@ function boot() {
     if (debug.chapter !== focused) {
       focused = debug.chapter;
       queue?.focus(focused);
+      offer.at(stops[focused].id);
     }
     markGarage(progress.value);
     sound.update({ t: progress.value, velocity: progress.velocity, chapter: debug.chapter });
@@ -542,6 +574,7 @@ function boot() {
       updateThread(stage.camera, view, progress.value);
       cpuMs = performance.now() - began;
       drew = true;
+      watch(now, moved);
       drawnT = progress.value;
       drawnX = sway.x;
       drawnY = sway.y;
@@ -568,6 +601,41 @@ function boot() {
   // Every shader the first frame needs, compiled first and in parallel where the browser allows: compiled
   // one by one inside the first draw, they held a phone's main thread for half a second.
   void stage.compileAll().then(() => requestAnimationFrame(frame));
+}
+
+/** The notice that the lap runs slowly here, with the way to the basic page (at the chapter the visitor is
+    in) and the way to stay: shown at most once a visit, and never taking the focus. */
+function slowNotice() {
+  const el = document.querySelector<HTMLElement>("[data-slow]");
+  const link = el?.querySelector("a");
+  const KEY = "lap-slow";
+  const seen = () => {
+    try {
+      return sessionStorage.getItem(KEY) === "seen";
+    } catch {
+      return false;
+    }
+  };
+  el?.querySelector("[data-stay]")?.addEventListener("click", () => {
+    const focused = el.contains(document.activeElement);
+    el.hidden = true;
+    // A keyboard user lands on the header's own way to the basic page, not back at the top.
+    if (focused) document.querySelector<HTMLElement>(".basic-link")?.focus({ preventScroll: true });
+  });
+  const at = (chapter: string) => link?.setAttribute("href", `basic.html#${chapter}`);
+  return {
+    at,
+    show(chapter: string) {
+      if (!el || seen()) return;
+      at(chapter);
+      el.hidden = false;
+      try {
+        sessionStorage.setItem(KEY, "seen");
+      } catch {
+        // Blocked storage: it may show again on the next page load.
+      }
+    },
+  };
 }
 
 /** ?perf: how long each boot step took, in the console. */

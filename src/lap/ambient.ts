@@ -7,7 +7,7 @@ import type { Tier } from "./tier";
 /** Frames a second when nothing moves, on every tier; and the low tier's cap on every frame. */
 export const AMBIENT_FPS = 30;
 /** A frame this close to the interval counts: screens tick a little early or late. */
-const SLACK_MS = 1;
+export const SLACK_MS = 1;
 
 /** At rest, drawing takes at most this share of the time: a device that holds 30 frames a second while
     moving (a frame every two 60 Hz refreshes) keeps them at rest; one that takes 80 ms a frame draws every

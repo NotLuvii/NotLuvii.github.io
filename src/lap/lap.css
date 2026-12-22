@@ -232,6 +232,47 @@ html[data-scene="ready"] .loader {
 .entry .pill {
   white-space: nowrap;
 }
+/* When even the lowest quality can't keep up: a word about it under the header, clear of the text's side on
+   a wide screen, with the way out and the way to stay. */
+.slow {
+  position: fixed;
+  z-index: 21;
+  top: calc(var(--hud-h) + 0.5rem);
+  right: var(--gutter);
+  max-width: min(24rem, 100vw - 2 * var(--gutter));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1.25rem;
+  padding: 0.75rem 1rem 0.375rem;
+  border: 1px solid rgba(239, 236, 228, 0.14);
+  border-radius: 0.875rem;
+  background: rgba(5, 5, 5, 0.92);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  pointer-events: auto;
+}
+.slow[hidden] {
+  display: none;
+}
+.slow p {
+  flex-basis: 100%;
+}
+.slow a,
+.slow button {
+  min-height: 2.75rem;
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: rgba(239, 236, 228, 0.35);
+  text-underline-offset: 0.25em;
+}
 .hud-link {
   min-height: 2.75rem;
   display: inline-flex;

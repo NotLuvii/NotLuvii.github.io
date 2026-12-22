@@ -87,3 +87,12 @@ describe("old addresses", () => {
     expect(startId("#50%")).toBe("50%");
   });
 });
+
+describe("?watchdog", () => {
+  it("turns the watchdog on where it would be off, or has it take every frame as that slow", () => {
+    expect(parseFlags("?watchdog").watchdog).toBe(true);
+    expect(parseFlags("?watchdog=40").watchdog).toBe(40);
+    for (const odd of ["x", "0", "-5", "Infinity"]) expect(parseFlags(`?watchdog=${odd}`).watchdog, odd).toBe(true);
+    expect(parseFlags("").watchdog).toBeUndefined();
+  });
+});

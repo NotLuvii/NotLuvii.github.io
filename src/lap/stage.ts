@@ -12,8 +12,11 @@ export type Stage = {
   readonly camera: PerspectiveCamera;
   /** The renderer, for loaders that must know what the GPU supports (KTX2). */
   readonly renderer: WebGLRenderer;
-  /** The look's pass chain the scene draws through. */
+  /** The look's pass chain the scene draws through: a new one after setTier. */
   readonly post: Post;
+  /** Draws at another tier from the next frame: its pixel ratio and render scale, and the look's chain made
+      again for it (the old one freed). Passes that arrive later must be added again. */
+  setTier(tier: Tier, fx: readonly FxName[]): void;
   /** Draw the scene from a pose, swayed by the pointer parallax (each axis −1…1), through the look. */
   render(pose: Pose, sway?: { x: number; y: number }, look?: LookFrame): void;
   resize(): void;
@@ -41,7 +44,7 @@ const SWAY = MathUtils.degToRad(1.5);
     another screen), and a lost GPU context (a phone backgrounding the tab, a driver reset) pauses
     rendering until three.js restores it; the page's text never depends on it. */
 export function createStage(canvas: HTMLCanvasElement, tier: Tier, fx: readonly FxName[] = []): Stage {
-  const { maxDpr, renderScale } = TIERS[tier];
+  let { maxDpr, renderScale } = TIERS[tier];
   // No antialiasing on the screen itself: the scene draws into the look's target, which is multisampled
   // where the tier antialiases.
   const renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
@@ -53,7 +56,7 @@ export function createStage(canvas: HTMLCanvasElement, tier: Tier, fx: readonly 
   scene.background = new Color(BG);
   scene.fog = new Fog(BG, FOG.near, FOG.far);
   const camera = new PerspectiveCamera(50, 1, 0.1, 1000);
-  const post = createPost(renderer, tier, fx);
+  let post = createPost(renderer, tier, fx);
   const buffer = new Vector2();
 
   let lost = false;
@@ -148,11 +151,24 @@ export function createStage(canvas: HTMLCanvasElement, tier: Tier, fx: readonly 
     }
   };
 
+  function setTier(next: Tier, nextFx: readonly FxName[]) {
+    ({ maxDpr, renderScale } = TIERS[next]);
+    const old = post;
+    post = createPost(renderer, next, nextFx);
+    resize();
+    // Compiled before the old chain goes, so the shaders both use are kept, not made again.
+    void compileAll();
+    old.dispose();
+  }
+
   return {
     scene,
     camera,
     renderer,
-    post,
+    get post() {
+      return post;
+    },
+    setTier,
     render,
     resize,
     dispose,

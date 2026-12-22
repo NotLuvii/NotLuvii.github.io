@@ -59,8 +59,9 @@ function activates(e: Event): boolean {
     off until the visitor turns it on; their choice is kept on the device. The AudioContext is made and
     resumed inside the visitor's gesture (Safari and Chrome start it nowhere else); the audio code itself
     loads only then, or ahead of time for a visitor who chose sound before. Nothing in the sound can stop
-    the lap: any fault turns sound off and says so. */
-export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promise<SoundModule> }): SoundSwitch {
+    the lap: any fault turns sound off and says so. A first visit's card waits for `ask` (the loader, whose
+    place it takes). */
+export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promise<SoundModule>; ask: Promise<void> }): SoundSwitch {
   const debug: SoundDebug = { choice: "unset", state: "none", contexts: 0, pads: 0, cutoff: 0, chord: [], cues: {}, level: 0, peak: 0, peakMax: 0, voices: 0 };
   const toggle = doc.querySelector<HTMLButtonElement>("[data-sound]");
   const card = doc.querySelector<HTMLElement>("[data-entry]");
@@ -183,6 +184,8 @@ export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promis
   }
 
   let asking = false;
+  // The lap has been past the grid: the card has had its chance this visit.
+  let left = false;
   const hideCard = () => {
     if (!card || !asking) return;
     asking = false;
@@ -211,8 +214,12 @@ export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promis
     debug.choice = stored;
     pressed(stored === "on");
   } else if (card) {
-    asking = true;
-    card.hidden = false;
+    void opts.ask.then(() => {
+      // Chosen on the header's toggle meanwhile, or already past the grid: nothing to ask.
+      if (debug.choice !== "unset" || left) return;
+      asking = true;
+      card.hidden = false;
+    });
   }
   if (stored === "on") {
     // A visitor who chose sound before: it starts at their first click, tap or key (the browser allows
@@ -302,7 +309,10 @@ export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promis
   return {
     update({ t, velocity, chapter }) {
       // Past the grid without choosing: the card goes, unremembered, and the next visit asks again.
-      if (asking && chapter >= 1) hideCard();
+      if (chapter >= 1) {
+        left = true;
+        hideCard();
+      }
       seen = { t, velocity };
       direct(seen);
       // The debug readings, at most ten a second (the lap calls this every frame while the tab shows).

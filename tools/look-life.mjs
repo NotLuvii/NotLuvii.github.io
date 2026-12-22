@@ -30,6 +30,8 @@ const url = (query = "", hash = "") => `${baseURL.replace(/\/$/, "")}/?force3d&q
 /** Waits for the lap to draw with everything loaded: props, photos, surfaces, and every pass. */
 async function ready(page) {
   await page.waitForSelector("html[data-lap=running]", { timeout: 30_000 });
+  // The veil over the scene has gone.
+  await page.waitForFunction(() => document.querySelector("[data-veil]").hidden, null, { timeout: 30_000 });
   await page.waitForFunction(() => window.__lap.photos >= 0 && window.__lap.surfaces !== "loading", null, { timeout: 60_000 });
   await page.waitForFunction(
     () => {

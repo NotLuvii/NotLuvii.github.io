@@ -190,6 +190,7 @@ export function renderLapBody() {
   <button type="button" class="hud-link sound-toggle" data-sound aria-pressed="false"><span class="sound-label">${esc(lap.sound.toggle)}</span></button>
   <a class="hud-link basic-link" href="basic.html">${esc(lap.basic)}</a>
   <a class="hud-link email" href="mailto:${esc(site.email)}">${esc(lap.emailMe)}</a>
+  <div class="loader" data-loader role="progressbar" aria-label="${esc(lap.loading)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span class="loader-bar"></span><span class="loader-value" aria-hidden="true">0%</span></div>
   <div class="entry" data-entry role="group" aria-label="${esc(lap.sound.group)}" hidden><button type="button" class="pill" data-enter="on">${esc(lap.sound.on)}</button><button type="button" class="pill" data-enter="off">${esc(lap.sound.off)}</button></div>
 </header>
 <nav class="map" aria-label="${esc(lap.map)}">
@@ -199,6 +200,7 @@ export function renderLapBody() {
 <canvas id="gl" aria-hidden="true"></canvas>
 <script type="application/json" id="lap-sizes">${inlineJson(assetSizes_)}</script>
 <script type="application/json" id="lap-photos">${inlineJson(photoList)}</script>
+<div class="veil" data-veil aria-hidden="true"></div>
 <div class="carry" aria-hidden="true">${[...Array(Math.max(thread.phrases.length, thread.skills.length)).keys()].map((i) => `<span class="carried" data-carried="${i}"></span>`).join("")}</div>
 <div class="pins" aria-hidden="true">${more.map((p, i) => `<button type="button" class="pin" tabindex="-1" data-pin="${i}" data-opens="${sheetId(p.title)}">${esc(p.title)}</button>`).join("")}</div>
 <main id="track">${grid()}${sector(scam, thread.toResume)}${sector(resume, thread.toTraffic)}${sector(traffic)}${pitLane()}${paddock()}${finish()}

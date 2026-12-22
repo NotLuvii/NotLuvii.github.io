@@ -401,4 +401,6 @@ export const lap = {
   tower: { shared: "Shared", missing: "Missing" },
   /** Sound is off until the visitor chooses it at the grid; the header's toggle changes it later. */
   sound: { toggle: "Sound", on: "Start with sound", off: "Start muted", group: "Sound for the lap" },
+  /** The progress bar's name while the visitor's first chapter loads. */
+  loading: "Loading the lap",
 } as const;

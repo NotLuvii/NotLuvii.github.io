@@ -74,6 +74,22 @@ test.describe("the sound choice", () => {
     await expect(page.locator('link[rel=modulepreload][href*="/sound-"]')).toHaveCount(0);
   });
 
+  test("the card comes after the loader", async ({ page }) => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    await page.route("**/asphalt_track-color.ktx2", async (r) => {
+      await gate;
+      await r.continue();
+    });
+    await page.goto(LAP);
+    await running(page);
+    // Read together: while the scene is still loading, the card isn't there.
+    expect(await page.evaluate(() => ({ scene: document.documentElement.dataset.scene, hidden: document.querySelector<HTMLElement>("[data-entry]")!.hidden }))).toEqual({ scene: "loading", hidden: true });
+    release();
+    await expect(page.locator("html[data-scene=ready]")).toHaveCount(1, { timeout: 20_000 });
+    await expect(page.locator("[data-entry]")).toBeVisible();
+  });
+
   test("Start muted hides the card and is remembered", async ({ page }) => {
     await countContexts(page);
     await page.goto(LAP);
@@ -601,6 +617,8 @@ test.describe("sound that keeps its word", () => {
   test("choosing on the card by keyboard leaves focus on the toggle", async ({ page }) => {
     await page.goto(LAP);
     await running(page);
+    // The card comes after the loader; until then there's nothing to focus.
+    await expect(page.locator("[data-entry]")).toBeVisible({ timeout: 20_000 });
     await page.locator("[data-enter=off]").focus();
     await page.keyboard.press("Enter");
     await expect(page.locator("[data-entry]")).toBeHidden();

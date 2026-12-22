@@ -386,6 +386,8 @@ test.describe("the look", () => {
   });
 
   test("streaks and dirt arrive after the first frame on med, never on low", async ({ page }) => {
+    // The whole lap loads twice, in software.
+    test.slow();
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(String(e)));
     await open(page, "&q=med");
@@ -554,7 +556,8 @@ test.describe("the look", () => {
   for (const [q, size, time] of [["med"], ["low"], ["med", [1024, 768]], ["med", [820, 1180]], ["med", undefined, 41.3]] as [string, [number, number]?, number?][]) {
     test(`every text block keeps 4.5:1 against the frame behind it (q=${q}${size ? `, ${size.join("×")}` : ""}${time ? `, ${time} s in` : ""})`, async ({ page }, info) => {
       test.skip(!!size && info.project.name !== "desktop", "window sizes are set on the desktop project");
-      test.slow();
+      // Every chapter twice, three software-drawn screenshots each: a minute alone, more beside other tests.
+      test.setTimeout(180_000);
       if (size) await page.setViewportSize({ width: size[0], height: size[1] });
       await open(page, `&q=${q}${time ? `&time=${time}` : ""}`);
       if (time) expect(await page.evaluate(() => window.__lap!.time)).toBe(time);

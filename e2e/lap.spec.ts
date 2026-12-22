@@ -780,7 +780,7 @@ test.describe("phones open each chapter on the scene", () => {
     await toLocal(page, "scam-detection", 0);
     await revealed(page);
     // The scrim alone, over white: the scene, the bars and the words out of the way.
-    await page.addStyleTag({ content: "#gl, .hud, .map, .panel > * { visibility: hidden !important; } html, body, #track { background: #fff !important; } #track::before { content: none !important; }" });
+    await page.addStyleTag({ content: "#gl, .veil, .hud, .map, .panel > * { visibility: hidden !important; } html, body, #track { background: #fff !important; } #track::before { content: none !important; }" });
     const png = (await page.screenshot()).toString("base64");
     const lum = await page.evaluate(async (png) => {
       const img = new Image();

@@ -10,10 +10,17 @@ export const lapState = (page: Page) => page.evaluate(() => {
 });
 export const running = (page: Page) => expect(page.locator("html[data-lap=running]")).toHaveCount(1, { timeout: 15_000 });
 /** Waits until the props, the photos and the surfaces have all arrived (or failed): they load in lap order
-    from the visitor's chapter, so any of them may be last. */
+    from the visitor's chapter, so any of them may be last. And until the veil has gone, so a screenshot
+    shows the scene, not the page's background over it. */
 export const settled = (page: Page) =>
   expect
-    .poll(() => page.evaluate(() => window.__lap!.props !== "loading" && window.__lap!.photos >= 0 && window.__lap!.surfaces !== "loading"), { timeout: 30_000 })
+    .poll(
+      () =>
+        page.evaluate(
+          () => window.__lap!.props !== "loading" && window.__lap!.photos >= 0 && window.__lap!.surfaces !== "loading" && document.querySelector<HTMLElement>("[data-veil]")!.hidden,
+        ),
+      { timeout: 30_000 },
+    )
     .toBe(true);
 /** Waits until the camera has come to rest where the scroll put it. */
 export const atRest = (page: Page) =>

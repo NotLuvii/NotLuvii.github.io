@@ -198,4 +198,15 @@ describe("the lap page as written at build time", () => {
     expect(renderLapBody()).not.toContain('{"id":"</script>');
     setPhotoList([]);
   });
+
+  it("has the loader in the header, before the sound card, and the veil right over the canvas", () => {
+    expect(lap.loading).toBe("Loading the lap");
+    const loader = `<div class="loader" data-loader role="progressbar" aria-label="${esc(lap.loading)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span class="loader-bar"></span><span class="loader-value" aria-hidden="true">0%</span></div>`;
+    const header = body.slice(body.indexOf('<header class="hud"'), body.indexOf("</header>"));
+    expect(header).toContain(loader);
+    expect(header.indexOf("data-loader")).toBeLessThan(header.indexOf("data-entry"));
+    const veil = body.indexOf('<div class="veil" data-veil aria-hidden="true"></div>');
+    expect(veil).toBeGreaterThan(body.indexOf('id="gl"'));
+    expect(veil).toBeLessThan(body.indexOf('<main id="track">'));
+  });
 });

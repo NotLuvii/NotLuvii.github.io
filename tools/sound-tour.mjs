@@ -52,6 +52,8 @@ await page.addInitScript(() => {
 
 await page.goto(`${baseURL.replace(/\/$/, "")}/?force3d${query}`, { waitUntil: "networkidle" });
 await page.waitForSelector("html[data-lap=running]", { timeout: 30_000 });
+// The veil over the scene has gone.
+await page.waitForFunction(() => document.querySelector("[data-veil]").hidden, null, { timeout: 30_000 });
 await page.waitForFunction(() => window.__lap.t === window.__lap.target && window.__lap.velocity === 0, null, { timeout: 30_000 });
 // Start with sound, as a visitor does: the card's button, a real click.
 await page.locator("[data-enter=on]").click();

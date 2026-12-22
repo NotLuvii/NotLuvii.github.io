@@ -32,6 +32,8 @@ const page = await (await browser.newContext({ viewport: VIEWPORT, deviceScaleFa
 async function open(query) {
   await page.goto(`${baseURL.replace(/\/$/, "")}/?force3d&clean&q=med${query}`, { waitUntil: "networkidle" });
   await page.waitForSelector("html[data-lap=running]", { timeout: 30_000 });
+  // The veil over the scene has gone.
+  await page.waitForFunction(() => document.querySelector("[data-veil]").hidden, null, { timeout: 30_000 });
   await page.waitForFunction(() => window.__lap.photos >= 0 && window.__lap.surfaces !== "loading", null, { timeout: 60_000 });
   await page.waitForFunction(
     () => {

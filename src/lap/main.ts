@@ -18,6 +18,7 @@ import { KEYFRAMES, PATH } from "./path";
 import { Progress, Spring2 } from "./progress";
 import { createStage, type Stage } from "./stage";
 import { chooseTier } from "./tier";
+import { mountLoader } from "./loading/loader";
 import { lapParts, readPhotos, readSizes, type Part } from "./loading/parts";
 import { createQueue, type PartState, type Queue } from "./loading/queue";
 import { buildWorld } from "./world";
@@ -88,6 +89,8 @@ type LapDebug = {
   redraw(): void;
   /** The sound: off until the visitor chooses it. */
   sound: SoundDebug;
+  /** Whether the scene is still behind its veil, or in: once the first chapter is, or 3 s after the first frame. */
+  scene: "loading" | "ready";
 };
 declare global {
   interface Window {
@@ -233,8 +236,16 @@ function boot() {
     html.addEventListener("pointerleave", () => (px = py = 0));
   }
 
+  // The scene stays behind its veil until the visitor's first chapter is in (or a while), a bar counting it.
+  let firstFrame!: () => void;
+  let chapterIn!: () => void;
+  const loader = mountLoader(document, {
+    progress: () => queue?.progress().first ?? 0,
+    settled: new Promise((r) => (chapterIn = r)),
+    firstFrame: new Promise((r) => (firstFrame = r)),
+  });
   // Sound is off until the visitor chooses it; its code loads only once they do.
-  const sound = mountSound(document, { tier, load: () => import("./sound/sound") });
+  const sound = mountSound(document, { tier, load: () => import("./sound/sound"), ask: loader.gone });
   const debug: LapDebug = {
     t: 0,
     target: 0,
@@ -274,6 +285,9 @@ function boot() {
     jump,
     redraw: () => (stage.stale = true),
     sound: sound.debug,
+    get scene() {
+      return html.dataset.scene === "ready" ? ("ready" as const) : ("loading" as const);
+    },
   };
   window.__lap = debug;
   const meter = flags.perf ? perfMeter() : undefined;
@@ -403,6 +417,7 @@ function boot() {
     report();
     void queue.first.then(() => {
       firstIn = true;
+      chapterIn();
       void Promise.resolve(loadDofLater()).finally(loadStreaksLater);
       void loadScreensLater();
     });
@@ -542,6 +557,7 @@ function boot() {
         firstAt = now;
         html.dataset.lap = "running";
         performance.mark("lap:first-frame");
+        firstFrame();
         if (flags.perf) reportBoot(flags);
         void loadLater().catch((e: unknown) => console.warn("The lap couldn't start loading its models, photos and surfaces.", e));
       }

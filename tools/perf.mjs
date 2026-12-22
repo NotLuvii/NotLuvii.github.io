@@ -9,9 +9,10 @@
  *   phone         Pixel 7, CPU slowed 4×, no network throttling
  *   desktop-med   1440×900, no throttling
  *   desktop-high  the same at ?q=high
- * For each it records first contentful paint, the first frame (`lap:first-frame`), when the scene is ready
- * (`lap:scene-ready`, or else when the props, photos and surfaces have all settled), the KB transferred up to
- * then, and the frames drawn during 6 s of steady scrolling (0.6 screen heights a second, driven in the page).
+ * For each it records first contentful paint, the first frame (`lap:first-frame`, behind the veil), when the
+ * scene comes in (`lap:scene-ready`), when the whole lap has loaded (the props, photos and surfaces all
+ * settled), the KB transferred up to each, and the frames drawn during 6 s of steady scrolling after that
+ * (0.6 screen heights a second, driven in the page).
  * A desktop CPU slowed 4× stands in for a mid-range phone's CPU; its GPU does not.
  */
 import { writeFileSync } from "node:fs";
@@ -73,11 +74,13 @@ async function measure(browser, p) {
     await page.waitForFunction(() => document.documentElement?.dataset.lap === "running" || location.pathname.endsWith("basic.html"), null, { timeout: 90_000 });
     if (page.url().includes("basic.html")) return { profile: p.profile, basic: true };
 
+    // The scene comes in (its veil lifts), then the rest of the lap finishes loading behind it.
+    await page.waitForFunction(() => performance.getEntriesByName("lap:scene-ready").length > 0, null, { timeout: 180_000 });
+    const kbScene = Math.round(bytes / 1024);
     await page.waitForFunction(
       () => {
-        if (performance.getEntriesByName("lap:scene-ready").length) return true;
         const l = window.__lap;
-        return !!l && l.props !== "loading" && l.photos >= 0 && l.surfaces !== "loading";
+        return l.props !== "loading" && l.photos >= 0 && l.surfaces !== "loading";
       },
       null,
       { timeout: 180_000 },
@@ -96,7 +99,8 @@ async function measure(browser, p) {
         renderer: info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : "unknown",
         fcp: fcp ? Math.round(fcp.startTime) : null,
         firstFrame: at("lap:first-frame"),
-        ready: at("lap:scene-ready") ?? Math.round(performance.now()),
+        scene: at("lap:scene-ready"),
+        loaded: Math.round(performance.now()),
       };
     });
 
@@ -118,7 +122,7 @@ async function measure(browser, p) {
         }),
     );
 
-    return { profile: p.profile, ...marks, kb: Math.round(bytes / 1024), scroll: summarize(intervals) };
+    return { profile: p.profile, ...marks, kbScene, kb: Math.round(bytes / 1024), scroll: summarize(intervals) };
   } finally {
     await ctx.close();
   }

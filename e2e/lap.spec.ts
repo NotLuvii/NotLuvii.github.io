@@ -859,6 +859,38 @@ test.describe("phones open each chapter on the scene", () => {
   });
 });
 
+test("on a wide screen, the scrim fades out at its top and bottom", async ({ page }) => {
+  test.skip(isPhone(page), "phones have their own fade, above");
+  await page.goto(LAP);
+  await running(page);
+  // The scrims alone, over white, with panels let go of the screen so both edges of one can be seen.
+  await page.addStyleTag({ content: "#gl, .veil, .hud, .map, .pins, .panel > *, .thread-line { visibility: hidden !important; } html, body, #track { background: #fff !important; } #track::before { content: none !important; } .panel { position: relative !important; top: 0 !important; }" });
+  for (const id of ["scam-detection", "contact"]) {
+    for (const edge of ["top", "bottom"] as const) {
+      await page.evaluate(([id, edge]) => {
+        const r = document.querySelector(`#${id} .panel`)!.getBoundingClientRect();
+        scrollTo({ top: scrollY + r[edge as "top" | "bottom"] - innerHeight / 2, behavior: "instant" });
+      }, [id, edge]);
+      await page.waitForTimeout(200);
+      const png = (await page.screenshot()).toString("base64");
+      const jump = await page.evaluate(async (png) => {
+        const img = new Image();
+        img.src = `data:image/png;base64,${png}`;
+        await img.decode();
+        const c = document.createElement("canvas");
+        [c.width, c.height] = [img.width, img.height];
+        const ctx = c.getContext("2d", { willReadFrequently: true })!;
+        ctx.drawImage(img, 0, 0);
+        const g = ctx.getImageData(300, 0, 1, img.height).data;
+        const rows = Array.from({ length: img.height }, (_, y) => g[y * 4 + 1]);
+        return { step: Math.max(...rows.slice(1).map((v, y) => Math.abs(v - rows[y]))), range: Math.max(...rows) - Math.min(...rows) };
+      }, png);
+      expect(jump.range, `${id}: the ${edge} edge is on the screen`).toBeGreaterThan(100);
+      expect(jump.step, `${id}: its ${edge} edge is a fade, not a line`).toBeLessThan(12);
+    }
+  }
+});
+
 test.describe("reveals and the cursor", () => {
   /** Every Web Animation started on the page, recorded as it starts (finished ones leave getAnimations()). */
   const recordAnimations = (page: Page) =>

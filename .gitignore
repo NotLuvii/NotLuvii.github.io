@@ -6,3 +6,7 @@ playwright-report/
 
 # Blender output before compression (npm run art writes the compressed copies to public/models/)
 art/export/
+
+# Downloaded models, as they came: the built copies are in public/models/ (credits in the README)
+art/*.zip
+art/source/

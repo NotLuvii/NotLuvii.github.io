@@ -7,8 +7,10 @@ export default defineConfig({
   testDir: "e2e",
   fullyParallel: true,
   // Each lap page draws with the software renderer, which is itself multi-threaded: past 4 at once they
-  // starve each other and the run gets slower, not faster. CI keeps Playwright's default.
-  workers: process.env.CI ? undefined : 4,
+  // starve each other and the run gets slower, not faster. CI's machines are small, so one at a time there
+  // (the workflow spreads the tests over ten of them), with more time for each.
+  workers: process.env.CI ? 1 : 4,
+  timeout: process.env.CI ? 90_000 : 30_000,
   retries: process.env.CI ? 1 : 0,
   reporter: [["list"]],
   use: {

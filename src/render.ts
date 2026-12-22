@@ -283,9 +283,17 @@ export function renderHead() {
 <meta name="description" content="${esc(site.description)}">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#000000">
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="canonical" href="${esc(site.url)}/">
 <meta property="og:title" content="${esc(site.name)}: ${esc(site.title)}">
 <meta property="og:description" content="${esc(site.description)}">
 <meta property="og:type" content="website">
-<meta property="og:url" content="${esc(site.url)}/">`;
+<meta property="og:url" content="${esc(site.url)}/">
+<meta property="og:image" content="${esc(site.url)}/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="${esc(site.shareAlt)}">
+<meta name="twitter:card" content="summary_large_image">`;
 }

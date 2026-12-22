@@ -357,14 +357,17 @@ html[data-scene="ready"] .loader {
   gap: 1rem;
 }
 /* The scrim: as dark as the text needs across the whole column, whatever glows behind it (the racing line,
-   the start lights, a photo wall), then a soft fade into the scene past the text's edge. Not a box. */
+   the start lights, a photo wall), then a soft fade into the scene past the text's edge, and at its top
+   (in the panel's padding) and bottom (from the last line to 4rem below the panel). Not a box. */
 .panel::before {
   content: "";
   position: absolute;
-  inset: 0 calc(-1 * var(--scrim-fade)) 0 0;
+  inset: 0 calc(-1 * var(--scrim-fade)) -4rem 0;
   z-index: -1;
   pointer-events: none;
   background: linear-gradient(90deg, var(--scrim) calc(100% - var(--scrim-fade)), rgba(5, 5, 5, 0));
+  -webkit-mask-image: linear-gradient(transparent, #000 3rem, #000 calc(100% - 6rem), transparent);
+  mask-image: linear-gradient(transparent, #000 3rem, #000 calc(100% - 6rem), transparent);
 }
 @media (min-width: 60rem) and (min-height: 45rem) {
   .panel {
@@ -472,6 +475,9 @@ html[data-scene="ready"] .loader {
   font-size: clamp(1.25rem, 1rem + 1vw, 1.75rem);
   font-weight: 600;
   background: linear-gradient(90deg, var(--scrim), rgba(5, 5, 5, 0));
+  /* Its top and bottom fade within its padding: the words are never faded. */
+  -webkit-mask-image: linear-gradient(transparent, #000 1rem, #000 calc(100% - 1rem), transparent);
+  mask-image: linear-gradient(transparent, #000 1rem, #000 calc(100% - 1rem), transparent);
 }
 /* Where the map sits beside the text: the thread line stops short of it too. */
 @media (min-width: 48rem) and (min-height: 30rem) {
@@ -705,6 +711,8 @@ li[data-now] .garage {
   /* The scrim fades in over 3rem above the text and out over 3rem below it: no hard black edge. */
   .panel::before {
     inset: 0;
+    -webkit-mask-image: none;
+    mask-image: none;
     background: linear-gradient(180deg, rgba(5, 5, 5, 0), var(--scrim) 3rem, var(--scrim) calc(100% - 3rem), rgba(5, 5, 5, 0));
   }
   .skills div {

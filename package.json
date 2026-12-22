@@ -14,6 +14,7 @@
     "check": "tsc --noEmit && vitest run",
     "budget": "node tools/budget.mjs",
     "art": "node tools/art.mjs",
+    "brand": "node tools/brand.mjs",
     "photos": "node tools/photos.mjs",
     "textures": "node tools/textures.mjs"
   },

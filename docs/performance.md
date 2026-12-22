@@ -73,5 +73,5 @@ Lighthouse's own performance score.
 | Initial JavaScript under 300 KB compressed | Met: 189.9 KB |
 | First frame under 3 s on a mid-range phone | Met by the first frame (2.47 s on phone-slow). On that connection the scene itself is only uncovered at 5.5 s, and some of its surfaces still arrive after that; the text reads from 0.95 s |
 | 60 fps on desktop | Met: 144 fps, this screen's refresh |
-| At least 30 fps on a mid-range Android phone, low tier | Not proven: the low tier's cap gave 28.4–28.8 fps here (every fifth refresh of a 144 Hz screen is 34.7 ms; a 60 Hz phone's cap falls on 33.3 ms), and no phone's GPU has been measured |
+| At least 30 fps on a mid-range Android phone, low tier | Not measured on a phone: the low tier's cap gave 28.4–28.8 fps here (every fifth refresh of a 144 Hz screen is 34.7 ms; a 60 Hz phone's cap falls on 33.3 ms). On Luvneet's own phone, over home Wi-Fi on 2026-12-22, they reported the lap ran smoothly; no model or frame figures were taken |
 | Lighthouse accessibility at least 95 | Met: 100 |

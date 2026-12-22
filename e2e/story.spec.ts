@@ -187,6 +187,9 @@ test.describe("the story", () => {
         els.filter((e) => getComputedStyle(e).display !== "none" && e.getBoundingClientRect().right > innerWidth).map((e) => e.className)
       );
       expect(over, `${width}`).toEqual([]);
+      // And keeps a margin at the screen's edge.
+      const margin = await page.locator(".bar-inner > *").evaluateAll((els) => innerWidth - Math.max(...els.map((e) => e.getBoundingClientRect().right)));
+      expect(margin, `${width}: the margin on the right`).toBeGreaterThanOrEqual(12);
       await ctx.close();
     }
   });

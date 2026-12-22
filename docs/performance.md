@@ -20,9 +20,11 @@ on Direct3D 11. Each profile runs in a fresh context with the cache disabled, at
 
 - **First contentful paint:** the browser's paint timing (the page's text).
 - **First frame:** the `lap:first-frame` mark, when the 3D view first draws.
-- **Scene ready:** the `lap:scene-ready` mark once the loader exists (Phase 7), before that when the props,
-  photos and surfaces have all settled.
-- **KB:** bytes transferred (compressed, as sent) up to scene ready.
+- **Scene in:** the `lap:scene-ready` mark, when the veil lifts: the visitor's first chapter has arrived, or
+  3 s have passed since the first frame. Until then the text reads over a dark page with a loading bar. (Before
+  Phase 7 there was no veil: the first frame was the scene, in grey boxes.)
+- **All loaded:** when the props, photos and surfaces have all settled.
+- **KB:** bytes transferred (compressed, as sent) up to each of those moments.
 - **While scrolling:** 6 s of steady scrolling at 0.6 screen heights a second, driven inside the page. Frames
   are the lap's drawn frames; p50 and p95 are the intervals between them.
 
@@ -34,7 +36,7 @@ and the low tier caps drawing at 30 fps, so their scroll rate shows the cap held
 
 Build `a595f6c`, measured 2026-12-17.
 
-| Profile | First contentful paint | First frame | Scene ready | KB to ready | Scrolling fps | p50 / p95 interval |
+| Profile | First contentful paint | First frame | All loaded | KB to all loaded | Scrolling fps | p50 / p95 interval |
 |---|---|---|---|---|---|---|
 | phone-slow | 0.90 s | 2.79 s | 25.5 s | 4,161 | 28.3 | 34.7 / 35.2 ms |
 | phone | 0.39 s | 1.66 s | 3.03 s | 4,161 | 28.4 | 34.7 / 35.0 ms |
@@ -44,3 +46,32 @@ Build `a595f6c`, measured 2026-12-17.
 A CPU profile of the phone-like first frame showed about 0.7 s building the world (sampling the curve and the
 scenery's clearance search) and 0.8 s drawing the first frame, 0.53 s of it blocked on shaders compiled and
 linked one at a time.
+
+## After Phase 7
+
+Build `d778b09`, measured 2026-12-22, the same way on the same machine.
+
+| Profile | First contentful paint | First frame | Scene in | KB to scene in | All loaded | KB to all loaded | Scrolling fps | p50 / p95 interval |
+|---|---|---|---|---|---|---|---|---|
+| phone-slow | 0.95 s | 2.47 s | 5.50 s | 372 | 35.0 s | 6,366 | 28.8 | 34.7 / 34.9 ms |
+| phone | 0.43 s | 1.46 s | 1.99 s | 2,421 | 2.72 s | 6,553 | 28.4 | 34.7 / 41.6 ms |
+| desktop-med | 0.10 s | 0.35 s | 0.56 s | 2,505 | 0.78 s | 5,400 | 144.0 | 6.9 / 7.1 ms |
+| desktop-high | 0.10 s | 0.34 s | 0.56 s | 2,421 | 0.72 s | 5,199 | 144.0 | 6.9 / 7.1 ms |
+
+"All loaded" isn't like for like with the table above. The next chapter's recording (about 2.7 MB) used to
+start only once everything else was in, so it wasn't counted; now it starts after the first chapter, or 8 s
+after the first frame, and shares the connection. Without it the lap's parts are about the same 3.6 MB.
+
+Lighthouse, on both `/` and `/basic.html`, mobile and desktop (build `c8bbdbb`): accessibility 100, best
+practices 96, SEO 100. The one audit that fails is a missing `/favicon.ico`. The tool used leaves out
+Lighthouse's own performance score.
+
+### Against the budgets
+
+| Budget | Result |
+|---|---|
+| Initial JavaScript under 300 KB compressed | Met: 189.9 KB |
+| First frame under 3 s on a mid-range phone | Met by the first frame (2.47 s on phone-slow). On that connection the scene itself is only uncovered at 5.5 s, and some of its surfaces still arrive after that; the text reads from 0.95 s |
+| 60 fps on desktop | Met: 144 fps, this screen's refresh |
+| At least 30 fps on a mid-range Android phone, low tier | Not proven: the low tier's cap gave 28.4–28.8 fps here (every fifth refresh of a 144 Hz screen is 34.7 ms; a 60 Hz phone's cap falls on 33.3 ms), and no phone's GPU has been measured |
+| Lighthouse accessibility at least 95 | Met: 100 |

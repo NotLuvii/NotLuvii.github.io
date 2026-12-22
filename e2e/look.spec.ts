@@ -281,6 +281,8 @@ test.describe("the look", () => {
   });
 
   test("depth of field arrives after the first frame on med, never on low", async ({ page }) => {
+    // The whole lap loads twice, in software.
+    test.slow();
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(String(e)));
     await open(page, "&q=med");

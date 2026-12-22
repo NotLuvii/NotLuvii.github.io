@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { assetSizes } from "../src/build/asset-sizes";
-import { lapParts, readSizes, type Part } from "../src/lap/loading/parts";
+import { lapParts, readPhotos, readSizes, type Part } from "../src/lap/loading/parts";
 
 const sizes = assetSizes();
 const photos = (JSON.parse(readFileSync("public/photos/photos.json", "utf8")) as { id: string; file: string }[]).map((p) => ({
@@ -55,5 +55,11 @@ describe("what the lap loads, in parts", () => {
     expect(readSizes(doc(null))).toEqual({});
     expect(readSizes(doc("{not json"))).toEqual({});
     expect(readSizes(doc("[1,2]"))).toEqual({});
+  });
+
+  it("reads the photo list the build wrote into the page: whole entries only, and none when it's missing or broken", () => {
+    const doc = (text: string | null) => ({ getElementById: (id: string) => (text === null || id !== "lap-photos" ? null : { textContent: text }) }) as unknown as Document;
+    expect(readPhotos(doc('[{"id":"A","file":"A.ktx2","slot":0},{"id":"B"},null]'))).toEqual([{ id: "A", file: "A.ktx2", slot: 0 }]);
+    for (const bad of [null, "{not json", '{"id":"A"}']) expect(readPhotos(doc(bad))).toEqual([]);
   });
 });

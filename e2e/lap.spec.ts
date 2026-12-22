@@ -691,18 +691,22 @@ test.describe("the running lap", () => {
     expect(b - a).toBeLessThanOrEqual(2 * 30 + 2);
   });
 
-  test("waits for its props, photos and surfaces before drawing at rest", async ({ page }) => {
-    await page.route("**/photos/**", async (route) => {
-      await new Promise((r) => setTimeout(r, 4000));
+  test("waits for its first chapter before drawing at rest", async ({ page }) => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    // Every model, photo and texture is held: none lands, so none asks for a redraw of its own.
+    await page.route(/\/(models|photos|textures)\//, async (route) => {
+      await gate;
       await route.continue();
     });
     await page.goto(LIVE);
     await running(page);
-    await page.waitForTimeout(800);
+    await page.waitForTimeout(500);
     const a = (await lapState(page)).frames;
     await page.waitForTimeout(1000);
     expect(await page.evaluate(() => window.__lap!.photos)).toBe(-1);
     expect((await lapState(page)).frames).toBe(a);
+    release();
     await settled(page);
     const b = (await lapState(page)).frames;
     await expect.poll(async () => (await lapState(page)).frames, { timeout: 10_000 }).toBeGreaterThan(b);

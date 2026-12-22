@@ -1,6 +1,7 @@
 import { about, chapters, checkerCopy, education, greeting, labels, lap, more, roles, site, thread, type Chapter } from "../content";
 import { checkerCard, esc, link, renderHead, totals } from "../render";
 import { SPANS, type StopId } from "./chapters";
+import type { PhotoSlot } from "./loading/parts";
 
 /* The 3D lap's HTML, written from src/content.ts at build time. Every word and figure is real text in the
    page, placed in the scroll track where its chapter plays: reading order is scroll order. The canvas
@@ -12,6 +13,13 @@ let assetSizes_: Record<string, number> = {};
 export const setAssetSizes = (s: Record<string, number>) => {
   assetSizes_ = s;
 };
+/** The photos on the lap and their slots (from public/photos/photos.json, at build time). */
+let photoList: PhotoSlot[] = [];
+export const setPhotoList = (list: PhotoSlot[]) => {
+  photoList = list.map(({ id, file, slot }) => ({ id, file, slot }));
+};
+/** JSON for a script element: no `<` in it can close the script. */
+const inlineJson = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 const stopLabel = (id: StopId) => lap.stops.find((s) => s.id === id)!.label;
 const stopIndex = (id: StopId) => lap.stops.findIndex((s) => s.id === id);
@@ -189,7 +197,8 @@ export function renderLapBody() {
   <ol>${lap.stops.map((s, i) => `<li><a href="#${s.id}" data-stop-link="${i}"><span class="map-n" aria-hidden="true">${i + 1}</span><span class="map-label">${esc(s.label)}</span></a></li>`).join("")}</ol>
 </nav>
 <canvas id="gl" aria-hidden="true"></canvas>
-<script type="application/json" id="lap-sizes">${JSON.stringify(assetSizes_).replace(/</g, "\\u003c")}</script>
+<script type="application/json" id="lap-sizes">${inlineJson(assetSizes_)}</script>
+<script type="application/json" id="lap-photos">${inlineJson(photoList)}</script>
 <div class="carry" aria-hidden="true">${[...Array(Math.max(thread.phrases.length, thread.skills.length)).keys()].map((i) => `<span class="carried" data-carried="${i}"></span>`).join("")}</div>
 <div class="pins" aria-hidden="true">${more.map((p, i) => `<button type="button" class="pin" tabindex="-1" data-pin="${i}" data-opens="${sheetId(p.title)}">${esc(p.title)}</button>`).join("")}</div>
 <main id="track">${grid()}${sector(scam, thread.toResume)}${sector(resume, thread.toTraffic)}${sector(traffic)}${pitLane()}${paddock()}${finish()}

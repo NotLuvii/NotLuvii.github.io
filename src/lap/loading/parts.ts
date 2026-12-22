@@ -59,12 +59,26 @@ export function lapParts(input: { photos: { id: string; file: string; at: Vec3 }
   ];
 }
 
+const readJson = (doc: Document, id: string): unknown => {
+  try {
+    return JSON.parse(doc.getElementById(id)?.textContent ?? "");
+  } catch {
+    return undefined;
+  }
+};
+
 /** The sizes the build wrote into the page (`#lap-sizes`): nothing when they're missing or malformed. */
 export function readSizes(doc: Document): Record<string, number> {
-  try {
-    const v: unknown = JSON.parse(doc.getElementById("lap-sizes")?.textContent ?? "");
-    return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, number>) : {};
-  } catch {
-    return {};
-  }
+  const v = readJson(doc, "lap-sizes");
+  return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, number>) : {};
+}
+
+/** A photo and the slot it hangs on: 0–11 the hoarding boards, then the paddock's walls, left to right. */
+export type PhotoSlot = { id: string; file: string; slot: number };
+
+/** The photos the build wrote into the page (`#lap-photos`): nothing when they're missing or malformed. */
+export function readPhotos(doc: Document): PhotoSlot[] {
+  const v = readJson(doc, "lap-photos");
+  if (!Array.isArray(v)) return [];
+  return v.filter((p): p is PhotoSlot => typeof p?.id === "string" && typeof p.file === "string" && Number.isInteger(p.slot));
 }

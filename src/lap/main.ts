@@ -1,3 +1,4 @@
+import { Vector3 } from "three";
 import { breath, frameCost, frameGate, restReady } from "./ambient";
 import { chapterAt, chapterFromScroll, scrollFromT, tFromBounds, type Bounds } from "./chapters";
 import { bindDialogs } from "./dialog";
@@ -17,6 +18,8 @@ import { KEYFRAMES, PATH } from "./path";
 import { Progress, Spring2 } from "./progress";
 import { createStage, type Stage } from "./stage";
 import { chooseTier } from "./tier";
+import { lapParts, readPhotos, readSizes, type Part } from "./loading/parts";
+import { createQueue, type PartState, type Queue } from "./loading/queue";
 import { buildWorld } from "./world";
 import type { ScreenState, Screens } from "./world/screens";
 import type { ToolStop } from "./screens";
@@ -44,6 +47,9 @@ type LapDebug = {
   trace(): { head: number; drawn: number; pen: number };
   /** The modelled props: loading after the first frame, then all loaded or some missing (their boxes stay). */
   props: "loading" | "loaded" | "partial";
+  /** Each part the lap loads after its first frame (a prop file, a photo, a set of surfaces) and how it
+      stands: the visitor's chapter loads first, then ahead in lap order. */
+  parts(): Record<string, PartState>;
   /** The photos placed on the boards, once they have all settled (−1 until then). */
   photos: number;
   /** The scanned surfaces and the night sky's light: loading after the photos, then all loaded or some
@@ -240,6 +246,7 @@ function boot() {
     time: 0,
     trace: () => world.trace(),
     props: "loading",
+    parts: () => queue?.state() ?? {},
     photos: -1,
     surfaces: "loading",
     surfaceMaps: () => {
@@ -271,23 +278,9 @@ function boot() {
   window.__lap = debug;
   const meter = flags.perf ? perfMeter() : undefined;
 
-  /** The modelled props, in a chunk of their own after the first frame: each replaces its grey box. */
   const base = import.meta.env.BASE_URL;
-  const loadPropsLater = () =>
-    import("./world/props")
-      .then(({ loadProps }) => loadProps(world.group, `${base}models/`, undefined, stage.compile))
-      .then(({ failed }) => (debug.props = failed.length ? "partial" : "loaded"))
-      .catch((e: unknown) => {
-        console.warn("The props didn't load, so the grey boxes stay.", e);
-        debug.props = "partial";
-      })
-      .finally(() => {
-        stage.stale = true;
-        void loadPhotosLater();
-        void Promise.resolve(loadDofLater()).finally(loadStreaksLater);
-      });
 
-  /** The depth of field, in a chunk of its own once the props are in (spec 9): never on the low tier. */
+  /** The depth of field, in a chunk of its own once the start chapter's parts are in (spec 9): never on the low tier. */
   const loadDofLater = () =>
     fx.includes("dof")
       ? import("./look/dof")
@@ -310,22 +303,7 @@ function boot() {
           .catch((e: unknown) => console.warn("The streaks didn't load, so the lap draws without them.", e))
       : undefined;
 
-  /** The scanned surfaces, in a chunk of their own once the photos are in. */
-  const loadSurfacesLater = () =>
-    import("./world/surfaces")
-      .then(({ loadSurfaces }) => loadSurfaces(stage.renderer, world, base, stage.compile))
-      .catch((e: unknown) => {
-        console.warn("The surfaces didn't load, so the track stays as it was.", e);
-        return "partial" as const;
-      })
-      .then((s) => {
-        debug.surfaces = s;
-        surfacePrograms = new Set(programs().map((p) => p.id));
-        stage.stale = true;
-        void loadScreensLater();
-      });
-
-  /** The recordings on the screens, in a chunk of their own once the surfaces are in. */
+  /** The recordings on the screens, in a chunk of their own once the start chapter's parts are in. */
   let screens: Screens | undefined;
   const loadScreensLater = () =>
     import("./world/screens")
@@ -336,26 +314,105 @@ function boot() {
       .catch((e: unknown) => console.warn("The screens didn't load, so they stay dark.", e));
   // After a lost GPU context, the screens draw their pictures again.
   canvas.addEventListener("webglcontextrestored", () => screens?.refresh());
-  // The shaders there were when the surfaces swapped in, to count those the next frame compiles.
+  // The shaders there were when surfaces swapped in, to count those the next frame compiles.
   let surfacePrograms: Set<number> | undefined;
   const programs = () => (stage.renderer.info.programs ?? []) as { id: number }[];
 
-  /** Luvneet's photos, in a chunk of their own once the props are in: the paddock's walls are among the slots. */
-  const loadPhotosLater = () =>
-    import("./world/photos")
-      .then(({ loadPhotos }) => loadPhotos(stage.renderer, [...world.slots.hoardings, ...world.slots.walls], base))
-      .catch((e: unknown) => {
-        console.warn("The photos didn't load, so the boards stay plain.", e);
-        return 0;
-      })
-      .then((n) => {
-        debug.photos = n;
+  /** Everything after the first frame, in parts (the props, Luvneet's photos, the scanned surfaces), each in
+      its chunk: the visitor's chapter first, then ahead in lap order, re-ordered as they move. */
+  let queue: Queue | undefined;
+  let firstIn = false;
+  const loadLater = async () => {
+    // The hoardings are there from the start; the paddock's walls come with its model.
+    const slots = () => [...world.slots.hoardings, ...world.slots.walls];
+    const onWall = (slot: number) => slot >= world.slots.hoardings.length;
+    let paddockIn!: () => void;
+    const paddock = new Promise<void>((r) => (paddockIn = r));
+    const ktx2 = () => import("./loading/ktx2");
+    const entries = readPhotos(document);
+    let placer: Promise<ReturnType<(typeof import("./world/photos"))["createPhotoPlacer"]>> | undefined;
+    const photoPlacer = () =>
+      (placer ??= Promise.all([import("./world/photos"), ktx2()]).then(([{ createPhotoPlacer, ktx2Photos }, { sharedKtx2 }]) =>
+        createPhotoPlacer(slots, base, ktx2Photos(stage.renderer, sharedKtx2(stage.renderer))),
+      ));
+    world.group.updateMatrixWorld();
+    // Where each photo hangs: its hoarding, or for the walls, the paddock's place.
+    const paddockBox = world.group.children.find((o) => o.name.startsWith("landmark:paddock:"));
+    const where = (slot: number): [number, number, number] => {
+      const p = (onWall(slot) ? paddockBox : slots()[slot])?.getWorldPosition(new Vector3());
+      return p ? [p.x, p.y, p.z] : [0, 0, 0];
+    };
+    const parts = lapParts({ photos: entries.map((p) => ({ id: p.id, file: p.file, at: where(p.slot) })), sizes: readSizes(document) });
+    const byPhoto = new Map(entries.map((p) => [`photo:${p.id}`, p]));
+    const kind = (k: Part["kind"]) => parts.filter((p) => p.kind === k);
+
+    // Each part's downloads report their bytes as they come, file by file.
+    const reporter = (bytes: (n: number) => void) => {
+      const seen = new Map<string, number>();
+      return (url: string, e: ProgressEvent) => {
+        const was = seen.get(url) ?? 0;
+        seen.set(url, e.loaded);
+        bytes(e.loaded - was);
+      };
+    };
+    const loadPart = async (part: Part, bytes: (n: number) => void): Promise<boolean> => {
+      const progress = reporter(bytes);
+      if (part.kind === "prop") {
+        const { loadProps } = await import("./world/props");
+        const files = part.files.map((f) => f.replace(/^models\//, ""));
+        const r = await loadProps(world.group, `${base}models/`, undefined, stage.compile, files, progress);
+        return r.failed.length === 0 && r.loaded.length > 0;
+      }
+      if (part.kind === "photo") {
+        const entry = byPhoto.get(part.id);
+        if (!entry) return false;
+        // A wall's photo waits for the paddock's model, which loads just ahead of it in the same chapter.
+        if (onWall(entry.slot)) await paddock;
+        return (await photoPlacer()).place(entry, (e) => progress(part.files[0], e));
+      }
+      const { loadSurfaces } = await import("./world/surfaces");
+      const r = await loadSurfaces(stage.renderer, world, base, stage.compile, part.id === "surfaces:pit" ? "pit" : "lap", progress);
+      surfacePrograms = new Set(programs().map((p) => p.id));
+      return r === "loaded";
+    };
+
+    // The debug values settle as each kind's parts all have.
+    const settledAll = (list: Part[]) => list.every((p) => ["loaded", "failed"].includes(queue!.state()[p.id]));
+    const allLoaded = (list: Part[]) => list.every((p) => queue!.state()[p.id] === "loaded");
+    const report = () => {
+      if (debug.props === "loading" && settledAll(kind("prop"))) debug.props = allLoaded(kind("prop")) ? "loaded" : "partial";
+      if (debug.photos < 0 && settledAll(kind("photo"))) debug.photos = kind("photo").filter((p) => queue!.state()[p.id] === "loaded").length;
+      if (debug.surfaces === "loading" && settledAll(kind("surfaces"))) debug.surfaces = allLoaded(kind("surfaces")) ? "loaded" : "partial";
+    };
+    queue = createQueue({
+      parts,
+      start: chapterAt(progress.target).index,
+      load: (part, bytes) =>
+        loadPart(part, bytes).catch((e: unknown) => {
+          console.warn(`The lap couldn't load ${part.id}, so what it replaces stays as it was.`, e);
+          return false;
+        }),
+      onSettle: (part) => {
         stage.stale = true;
-        void loadSurfacesLater();
-      });
+        if (part.id === "prop:paddock") paddockIn();
+        report();
+      },
+    });
+    // No paddock to wait for: its walls' photos skip their missing slots.
+    if (!parts.some((p) => p.id === "prop:paddock")) paddockIn();
+    report();
+    void queue.first.then(() => {
+      firstIn = true;
+      void Promise.resolve(loadDofLater()).finally(loadStreaksLater);
+      void loadScreensLater();
+    });
+    void queue.drained.then(() => ktx2().then(({ releaseKtx2 }) => releaseKtx2()));
+  };
 
   let last = performance.now();
   let first = true;
+  // The chapter the loading last ordered itself from.
+  let focused = -1;
   // At rest the lap still draws, at most 30 frames a second (the grain, the dust, the mist, the breathing);
   // while something moves, every frame the screen gives (the low tier: 30 at most). Nothing with ?still,
   // and nothing at all in a hidden tab.
@@ -366,8 +423,8 @@ function boot() {
   let drew = false;
   let cpuMs = 0;
   let refreshMs = 1000 / 60;
-  // Resting frames wait for the loading to settle (the props, the photos, then the surfaces), or a while.
-  const loaded = () => debug.photos >= 0 && debug.surfaces !== "loading";
+  // Resting frames wait for the start chapter's parts to settle, or a while.
+  const loaded = () => firstIn;
   let firstAt = NaN;
   // What the last drawn frame showed: a frame that changes none of these is an ambient one.
   let drawnT = NaN;
@@ -428,6 +485,10 @@ function boot() {
     debug.target = progress.target;
     debug.velocity = progress.velocity;
     debug.chapter = chapterFromScroll(scrollY, bounds);
+    if (debug.chapter !== focused) {
+      focused = debug.chapter;
+      queue?.focus(focused);
+    }
     markGarage(progress.value);
     sound.update({ t: progress.value, velocity: progress.velocity, chapter: debug.chapter });
     // A screen whose frame changed (the lap moved, or a frame came in) draws the lap.
@@ -482,7 +543,7 @@ function boot() {
         html.dataset.lap = "running";
         performance.mark("lap:first-frame");
         if (flags.perf) reportBoot(flags);
-        void loadPropsLater();
+        void loadLater().catch((e: unknown) => console.warn("The lap couldn't start loading its models, photos and surfaces.", e));
       }
     }
     meter?.(dt);

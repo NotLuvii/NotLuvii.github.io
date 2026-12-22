@@ -8,11 +8,12 @@ import { COVER, coverSpot, place, PROPS } from "./placement";
 /* The modelled props, loaded after the first frame in a chunk of their own. Each replaces the grey box
    of every landmark it stands in for; one that fails to load leaves its boxes, with a warning. */
 
-/** Fetches a prop file and gives its scene. */
-export type PropLoad = (url: string) => Promise<Object3D>;
+/** Fetches a prop file and gives its scene, reporting the download's progress. */
+export type PropLoad = (url: string, onProgress?: (e: ProgressEvent) => void) => Promise<Object3D>;
 
 let loader: GLTFLoader | undefined;
-const fetchGltf: PropLoad = (url) => (loader ??= new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)).loadAsync(url).then((g) => g.scene);
+const fetchGltf: PropLoad = (url, onProgress) =>
+  (loader ??= new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)).loadAsync(url, onProgress).then((g) => g.scene);
 
 /** The finish gantry's lights stay off: the signal colour is the start's alone, and the intro's camera
     starts just in front of them. */
@@ -33,21 +34,25 @@ function put(into: Group, scene: Object3D, name: string, at: { position: Vec3; y
     so their first frame doesn't stall. */
 export type PropPrepare = (staged: Group) => Promise<void>;
 
-/** Loads every prop from `base`, places each at its landmarks and hides their boxes. Never rejects. */
+/** Loads the props from `base` (only the files in `only`, when given), places each at its landmarks and
+    hides their boxes, reporting each download's progress with its URL. Never rejects. */
 export async function loadProps(
   world: Group,
   base: string,
   load: PropLoad = fetchGltf,
   prepare?: PropPrepare,
+  only?: readonly string[],
+  onProgress?: (url: string, e: ProgressEvent) => void,
 ): Promise<{ loaded: string[]; failed: string[] }> {
   const loaded: string[] = [];
   const failed: string[] = [];
   const staged = new Group();
   await Promise.all(
-    [...PROPS, COVER].map(async (spec) => {
+    [...PROPS, COVER].filter((spec) => !only || only.includes(spec.file)).map(async (spec) => {
       let scene: Object3D;
+      const url = `${base}${spec.file}`;
       try {
-        scene = await load(`${base}${spec.file}`);
+        scene = await load(url, onProgress && ((e) => onProgress(url, e)));
       } catch (e) {
         console.warn(`The ${spec.name} prop didn't load, so its grey box stays.`, e);
         failed.push(spec.name);

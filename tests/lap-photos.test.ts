@@ -1,8 +1,8 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { DataTexture, type MeshStandardMaterial, type Texture, Vector3, type WebGLRenderer } from "three";
+import { DataTexture, type MeshStandardMaterial, type Texture, type Mesh, Vector3 } from "three";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { buildWorld } from "../src/lap/world";
-import { loadPhotos, type PhotoEntry } from "../src/lap/world/photos";
+import { createPhotoPlacer, type PhotoEntry, type PhotoLoader } from "../src/lap/world/photos";
 import { loadProps } from "../src/lap/world/props";
 import { fromFiles } from "./support/props";
 
@@ -21,24 +21,20 @@ async function loadedWorld() {
   return world;
 }
 const slotsOf = (w: ReturnType<typeof buildWorld>) => [...w.slots.hoardings, ...w.slots.walls];
-const renderer = {} as WebGLRenderer;
-/** Stands in for the KTX2 loader: a texture that remembers its URL. */
-/** A loader that gives each URL a 1-pixel texture (or a 404 for the missing ones), and counts how
-    often it was freed. */
-const fake = (missing: string[] = []) => {
-  const loader = {
-    disposed: 0,
-    load(url: string): Promise<Texture> {
-      if (missing.some((m) => url.endsWith(m))) return Promise.reject(new Error(`404: ${url}`));
-      const t = new DataTexture(new Uint8Array(4), 1, 1);
-      t.name = url;
-      return Promise.resolve(t);
-    },
-    dispose() {
-      loader.disposed++;
-    },
-  };
-  return loader;
+/** Stands in for the KTX2 loader: each URL gives a 1-pixel texture that remembers it (or a 404 for the
+    missing ones). */
+const fake = (missing: string[] = []): PhotoLoader => ({
+  load(url: string): Promise<Texture> {
+    if (missing.some((m) => url.endsWith(m))) return Promise.reject(new Error(`404: ${url}`));
+    const t = new DataTexture(new Uint8Array(4), 1, 1);
+    t.name = url;
+    return Promise.resolve(t);
+  },
+});
+/** Places every photo; gives how many are up. */
+const placeAll = async (slots: Mesh[], loader: PhotoLoader, list: PhotoEntry[]) => {
+  const placer = createPhotoPlacer(() => slots, "./", loader);
+  return (await Promise.all(list.map((p) => placer.place(p)))).filter(Boolean).length;
 };
 
 describe("the photo manifest", () => {
@@ -114,7 +110,7 @@ describe("the photos on the lap", () => {
     const slots = slotsOf(w);
     const before = slots.map((s) => s.material);
     const m = manifest();
-    expect(await loadPhotos(renderer, slots, "./", fake(), m)).toBe(m.length);
+    expect(await placeAll(slots, fake(), m)).toBe(m.length);
     const taken = new Set(m.map((p) => p.slot));
     slots.forEach((s, i) => {
       if (!taken.has(i)) return expect(s.material, s.name).toBe(before[i]);
@@ -134,29 +130,25 @@ describe("the photos on the lap", () => {
     const board = slotsOf(w)[failing.slot];
     const material = board.material;
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    expect(await loadPhotos(renderer, slotsOf(w), "./", fake([failing.file]), m)).toBe(m.length - 1);
+    expect(await placeAll(slotsOf(w), fake([failing.file]), m)).toBe(m.length - 1);
     expect(warn).toHaveBeenCalledTimes(1);
     expect(board.material).toBe(material);
     // Without the paddock, its walls aren't there to take a photo.
     const bare = buildWorld("low");
     const onWalls = m.filter((p) => p.slot >= bare.slots.hoardings.length).length;
-    expect(await loadPhotos(renderer, slotsOf(bare), "./", fake(), m)).toBe(m.length - onWalls);
+    expect(await placeAll(slotsOf(bare), fake(), m)).toBe(m.length - onWalls);
     expect(warn).toHaveBeenCalledTimes(1);
     warn.mockRestore();
   });
 
-  it("frees the decoder once the photos are in, a failed one included, and when the list can't be read", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const m = manifest();
-    const loaded = fake([m[0].file]);
-    await loadPhotos(renderer, slotsOf(await loadedWorld()), "./", loaded, m);
-    expect(loaded.disposed).toBe(1);
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("offline"));
-    const unread = fake();
-    await loadPhotos(renderer, slotsOf(buildWorld("low")), "./", unread);
-    expect(unread.disposed).toBe(1);
-    fetchSpy.mockRestore();
-    warn.mockRestore();
+  it("puts a photo on a wall whose model came after the placer was made", async () => {
+    const w = buildWorld("low");
+    const placer = createPhotoPlacer(() => slotsOf(w), "./", fake());
+    const onWall = manifest().find((p) => p.slot >= w.slots.hoardings.length)!;
+    expect(await placer.place(onWall)).toBe(false);
+    await loadProps(w.group, "./models/", fromFiles());
+    expect(await placer.place(onWall)).toBe(true);
+    expect((slotsOf(w)[onWall.slot].material as MeshStandardMaterial).map?.name).toBe(`./photos/${onWall.file}`);
   });
 
   it("draws every hoarding photo in front of its board at any distance, before and after its picture", async () => {
@@ -169,16 +161,7 @@ describe("the photos on the lap", () => {
         expect(mat.polygonOffsetUnits, b.name).toBeLessThan(0);
       });
     inFront();
-    await loadPhotos(renderer, slotsOf(w), "./", fake(), manifest());
+    await placeAll(slotsOf(w), fake(), manifest());
     inFront();
-  });
-
-  it("never throws, even when the manifest can't be read", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("offline"));
-    expect(await loadPhotos(renderer, slotsOf(buildWorld("low")), "./", fake())).toBe(0);
-    expect(warn).toHaveBeenCalledTimes(1);
-    fetchSpy.mockRestore();
-    warn.mockRestore();
   });
 });

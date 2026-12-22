@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { about, chapters, checkerCopy, education, greeting, labels, lap, more, roles, site, thread } from "../src/content";
 import { SPANS } from "../src/lap/chapters";
-import { renderLapBody, renderLapHead, setAssetSizes } from "../src/lap/render";
+import { renderLapBody, renderLapHead, setAssetSizes, setPhotoList } from "../src/lap/render";
 import { esc, setTotals } from "../src/render";
 
 setTotals(JSON.parse(readFileSync("public/sequences/traffic/manifest.json", "utf8")).result.final);
@@ -189,5 +189,13 @@ describe("the lap page as written at build time", () => {
     expect(out).toContain('{"\\u003c/script>":1}');
     expect(out).not.toContain('{"</script>');
     setAssetSizes({});
+  });
+
+  it("carries the list of its photos, so nothing waits on a request for it", () => {
+    setPhotoList([{ id: "A", file: "A.ktx2", slot: 3 }]);
+    expect(renderLapBody()).toContain('<script type="application/json" id="lap-photos">[{"id":"A","file":"A.ktx2","slot":3}]</script>');
+    setPhotoList([{ id: "</script>", file: "x", slot: 0 }]);
+    expect(renderLapBody()).not.toContain('{"id":"</script>');
+    setPhotoList([]);
   });
 });

@@ -20,7 +20,7 @@ import {
   type WebGLRenderTarget,
 } from "three";
 import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js";
-import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
+import { sharedKtx2 } from "../loading/ktx2";
 import { circuit } from "../circuit";
 import { NOISE_GLSL } from "./air";
 import type { World } from "./index";
@@ -191,22 +191,47 @@ function standIn(mesh: Mesh, material: Material): Mesh {
   return m;
 }
 
-/** Loads the surfaces and the night sky, compiles every new material, then puts them all on the world at
-    once, so no frame stops to compile a shader. Never rejects: "partial" when anything didn't load (what
-    did is in place). `base` is the site's base URL; `compile` compiles an object's shaders ahead. */
+/** The asphalt's uniforms, one set per world: the road and the pit lane load apart and share them. */
+const asphaltUniforms = new WeakMap<World, AsphaltUniforms>();
+function uniformsFor(world: World): AsphaltUniforms {
+  let u = asphaltUniforms.get(world);
+  if (!u) {
+    const steps = 2048;
+    u = {
+      ...world.surfaces.uniforms,
+      uLine: { value: racingLineTexture(steps) },
+      uLineSteps: { value: steps },
+      uViewLamps: { value: Array.from({ length: GLINT_LAMPS }, () => new Vector3()) },
+    };
+    asphaltUniforms.set(world, u);
+  }
+  return u;
+}
+
+/** Which surfaces to load: those seen all round the lap (the track's asphalt, the walls' concrete, the
+    verges' ground, and the night sky), the pit lane's asphalt, or both. */
+export type SurfaceSet = "lap" | "pit" | "all";
+
+/** Loads surfaces (and with the lap's, the night sky), compiles every new material, then puts them all on
+    the world at once, so no frame stops to compile a shader. Never rejects: "partial" when anything didn't
+    load (what did is in place). `base` is the site's base URL; `compile` compiles an object's shaders
+    ahead; `onProgress` hears each download's progress with its URL. The page's one KTX2 decoder does the
+    decoding; whoever loads last frees it (`releaseKtx2`). */
 export async function loadSurfaces(
   renderer: WebGLRenderer,
   world: World,
   base: string,
   compile: (o: Object3D) => Promise<void>,
+  which: SurfaceSet = "all",
+  onProgress?: (url: string, e: ProgressEvent) => void,
 ): Promise<"loaded" | "partial"> {
-  // One decoding worker: the surfaces arrive while the reader is already scrolling, and four workers
-  // decoding at once take the CPU from the frames (a phone's most of all).
-  const ktx2 = new KTX2Loader().setWorkerLimit(1).detectSupport(renderer);
+  const ktx2 = sharedKtx2(renderer);
   const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const lap = which !== "pit";
+  const pitToo = which !== "lap";
   let failed = 0;
   const load = (url: string, srgb: boolean): Promise<Texture | undefined> =>
-    ktx2.loadAsync(url).then(
+    ktx2.loadAsync(url, onProgress && ((e) => onProgress(url, e))).then(
       (t) => {
         t.wrapS = t.wrapT = RepeatWrapping;
         t.anisotropy = anisotropy;
@@ -227,94 +252,106 @@ export async function loadSurfaces(
     ]);
     return { color, normal, rough };
   };
-  try {
-    const [track, pit, concrete, ground, sky] = await Promise.all([
-      set("asphalt_track"),
-      set("asphalt_pit_lane"),
-      set("brushed_concrete"),
-      set("forest_ground_04"),
-      nightSky(renderer, base).catch((e: unknown) => {
-        failed++;
-        console.warn("The night sky didn't load, so the asphalt reflects nothing.", e);
-        return undefined;
-      }),
-    ]);
+  const none: Maps = {};
+  const [track, pit, concrete, ground] = await Promise.all([
+    lap ? set("asphalt_track") : none,
+    pitToo ? set("asphalt_pit_lane") : none,
+    lap ? set("brushed_concrete") : none,
+    lap ? set("forest_ground_04") : none,
+    lap
+      ? nightSky(renderer, world, base, onProgress).catch((e: unknown) => {
+          failed++;
+          console.warn("The night sky didn't load, so the asphalt reflects nothing.", e);
+        })
+      : undefined,
+  ]);
+  const uniforms = uniformsFor(world);
+  // The asphalt replaces the plain material only when its colour arrived: without it, the road keeps
+  // its own. The concrete and the ground replace theirs on every mesh that shares them.
+  const road = byName(world, "road");
+  const pitLane = byName(world, "pit-lane");
+  const own = new Map<Mesh, MeshStandardMaterial>();
+  if (road && track.color) own.set(road, asphalt(track, 1, true, uniforms));
+  if (pitLane && pit.color) own.set(pitLane, asphalt(pit, 0.85, false, uniforms));
+  // The asphalt reflects the night sky: now if it's in, or when it arrives.
+  reflect(world, [...own.values()]);
+  const shared = new Map<Material, MeshStandardMaterial>();
+  const share = (mesh: Mesh | undefined, next: MeshStandardMaterial | undefined) => {
+    if (mesh && next) shared.set(mesh.material as Material, next);
+  };
+  share(byName(world, "barriers"), dressed(byName(world, "barriers")?.material as Material, concrete, "#d8d9da"));
+  share(byName(world, "ground"), dressed(byName(world, "ground")?.material as Material, ground, "#353a35", 3000 / GROUND_TILE));
 
-    const steps = 2048;
-    const uniforms: AsphaltUniforms = {
-      ...world.surfaces.uniforms,
-      uLine: { value: racingLineTexture(steps) },
-      uLineSteps: { value: steps },
-      uViewLamps: { value: Array.from({ length: GLINT_LAMPS }, () => new Vector3()) },
-    };
-    // The asphalt replaces the plain material only when its colour arrived: without it, the road keeps
-    // its own. The concrete and the ground replace theirs on every mesh that shares them.
-    const road = byName(world, "road");
-    const pitLane = byName(world, "pit-lane");
-    const own = new Map<Mesh, MeshStandardMaterial>();
-    if (road && track.color) own.set(road, asphalt(track, 1, true, uniforms));
-    if (pitLane && pit.color) own.set(pitLane, asphalt(pit, 0.85, false, uniforms));
-    sky?.([...own.values()]);
-    const shared = new Map<Material, MeshStandardMaterial>();
-    const share = (mesh: Mesh | undefined, next: MeshStandardMaterial | undefined) => {
-      if (mesh && next) shared.set(mesh.material as Material, next);
-    };
-    share(byName(world, "barriers"), dressed(byName(world, "barriers")?.material as Material, concrete, "#d8d9da"));
-    share(byName(world, "ground"), dressed(byName(world, "ground")?.material as Material, ground, "#353a35", 3000 / GROUND_TILE));
-
-    // Every shader compiled first, on stand-ins (a lost GPU context compiles nothing; the restore does).
-    const users = new Map<Material, Mesh>();
-    world.group.traverse((o) => {
-      const m = o as Mesh;
-      if (m.isMesh && shared.has(m.material as Material) && !users.has(m.material as Material)) users.set(m.material as Material, m);
-    });
-    const stands = new Group();
-    for (const [mesh, next] of own) stands.add(standIn(mesh, next));
-    for (const [was, next] of shared) {
-      const user = users.get(was);
-      if (user) stands.add(standIn(user, next));
-    }
-    await compile(stands).catch((e: unknown) => console.warn("The surfaces' shaders didn't compile ahead; they compile as they draw.", e));
-
-    // Then all at once.
-    for (const [mesh, next] of own) {
-      (mesh.material as Material).dispose();
-      mesh.material = next;
-      lampsInView(mesh, uniforms);
-    }
-    world.group.traverse((o) => {
-      const m = o as Mesh;
-      const next = m.isMesh ? shared.get(m.material as Material) : undefined;
-      if (next) m.material = next;
-    });
-    for (const was of shared.keys()) was.dispose();
-  } finally {
-    ktx2.dispose();
+  // Every shader compiled first, on stand-ins (a lost GPU context compiles nothing; the restore does).
+  const users = new Map<Material, Mesh>();
+  world.group.traverse((o) => {
+    const m = o as Mesh;
+    if (m.isMesh && shared.has(m.material as Material) && !users.has(m.material as Material)) users.set(m.material as Material, m);
+  });
+  const stands = new Group();
+  for (const [mesh, next] of own) stands.add(standIn(mesh, next));
+  for (const [was, next] of shared) {
+    const user = users.get(was);
+    if (user) stands.add(standIn(user, next));
   }
+  await compile(stands).catch((e: unknown) => console.warn("The surfaces' shaders didn't compile ahead; they compile as they draw.", e));
+
+  // Then all at once.
+  for (const [mesh, next] of own) {
+    (mesh.material as Material).dispose();
+    mesh.material = next;
+    lampsInView(mesh, uniforms);
+  }
+  world.group.traverse((o) => {
+    const m = o as Mesh;
+    const next = m.isMesh ? shared.get(m.material as Material) : undefined;
+    if (next) m.material = next;
+  });
+  for (const was of shared.keys()) was.dispose();
   return failed ? "partial" : "loaded";
 }
 
-/** The night sky, loaded; the function it returns puts it, through PMREM, in the materials given (only the
-    asphalt: lighting every surface with it cost a fifth of a frame for light no one could see), and makes it
-    again when a lost GPU context comes back (the prefiltered map lives only on the GPU). */
-async function nightSky(renderer: WebGLRenderer, base: string): Promise<(materials: MeshStandardMaterial[]) => void> {
-  const sky = await new HDRLoader().loadAsync(`${base}textures/moonless_golf.hdr`);
-  sky.mapping = EquirectangularReflectionMapping;
-  return (materials) => {
-    let target: WebGLRenderTarget | undefined;
-    const make = () => {
-      const pmrem = new PMREMGenerator(renderer);
-      const next = pmrem.fromEquirectangular(sky);
-      pmrem.dispose();
-      target?.dispose();
-      target = next;
-      for (const m of materials) {
-        m.envMap = next.texture;
-        m.envMapIntensity = ENVIRONMENT;
-        m.needsUpdate = true;
-      }
-    };
-    make();
-    renderer.domElement.addEventListener("webglcontextrestored", make);
+/** The night sky the asphalt reflects, per world: the materials waiting for it, and once it's in, its
+    prefiltered map (only the asphalt wears it: lighting every surface with it cost a fifth of a frame for
+    light no one could see). The road and the pit lane load apart, so either may come first. */
+type Sky = { materials: Set<MeshStandardMaterial>; make?: () => void; target?: WebGLRenderTarget };
+const skies = new WeakMap<World, Sky>();
+const skyOf = (world: World): Sky => {
+  let s = skies.get(world);
+  if (!s) skies.set(world, (s = { materials: new Set() }));
+  return s;
+};
+
+const wear = (m: MeshStandardMaterial, target: WebGLRenderTarget) => {
+  m.envMap = target.texture;
+  m.envMapIntensity = ENVIRONMENT;
+  m.needsUpdate = true;
+};
+
+/** These materials reflect the night sky: at once if it's in, otherwise when it arrives. */
+function reflect(world: World, materials: MeshStandardMaterial[]) {
+  const sky = skyOf(world);
+  for (const m of materials) {
+    sky.materials.add(m);
+    if (sky.target) wear(m, sky.target);
+  }
+}
+
+/** Loads the night sky, then puts it, through PMREM, on every material waiting for it, and makes it again
+    when a lost GPU context comes back (the prefiltered map lives only on the GPU). */
+async function nightSky(renderer: WebGLRenderer, world: World, base: string, onProgress?: (url: string, e: ProgressEvent) => void): Promise<void> {
+  const url = `${base}textures/moonless_golf.hdr`;
+  const hdr = await new HDRLoader().loadAsync(url, onProgress && ((e) => onProgress(url, e)));
+  hdr.mapping = EquirectangularReflectionMapping;
+  const sky = skyOf(world);
+  sky.make = () => {
+    const pmrem = new PMREMGenerator(renderer);
+    const next = pmrem.fromEquirectangular(hdr);
+    pmrem.dispose();
+    sky.target?.dispose();
+    sky.target = next;
+    for (const m of sky.materials) wear(m, next);
   };
+  sky.make();
+  renderer.domElement.addEventListener("webglcontextrestored", sky.make);
 }

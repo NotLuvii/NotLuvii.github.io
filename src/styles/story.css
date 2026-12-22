@@ -90,13 +90,26 @@
     white-space: nowrap;
   }
 }
-/* The narrowest phones: a little less padding, so even a wide font fits the bar with its margin. */
-@media (max-width: 22.5rem) {
+/* Narrow phones: a little less padding, so even a wide font fits the bar with its margin. */
+@media (max-width: 25rem) {
   .bar-inner {
     gap: 0.375rem;
   }
   .bar .pill.small {
     padding: 0 0.5625rem;
+  }
+}
+/* The narrowest: slightly smaller letters too, nearer the screen's edge. */
+@media (max-width: 21.5rem) {
+  .bar-inner {
+    padding: 0 0.75rem;
+  }
+  .wordmark {
+    font-size: 0.875rem;
+  }
+  .bar .pill.small {
+    padding: 0 0.5rem;
+    font-size: 0.8125rem;
   }
 }
 

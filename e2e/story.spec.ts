@@ -171,25 +171,28 @@ test.describe("the story", () => {
   });
 
   test("the bar keeps the name on one line, down to the narrowest phone", async ({ browser }) => {
-    for (const width of [320, 360, 390]) {
+    // The page uses the device's own font, so the bar is checked in this one's and in a wide one.
+    for (const font of [undefined, '"DejaVu Sans", Verdana']) for (const width of [320, 340, 360, 390]) {
+      const at = `${width}${font ? ", a wide font" : ""}`;
       const ctx = await browser.newContext({ viewport: { width, height: 640 }, isMobile: true, hasTouch: true });
       const page = await ctx.newPage();
       await page.goto(BASIC);
+      if (font) await page.addStyleTag({ content: `:root { --font: ${font} !important; --font-display: ${font} !important; }` });
       const lines = await page.locator(".wordmark").evaluate((e) => {
         const range = document.createRange();
         range.selectNodeContents(e);
         return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
       });
-      expect(lines, `${width}`).toBe(1);
+      expect(lines, at).toBe(1);
       await expect(page.getByRole("link", { name: "Resume" }).first()).toBeVisible();
       // Everything in the bar, the pause button and the resume included, fits on the screen.
       const over = await page.locator(".bar-inner > *").evaluateAll((els) =>
         els.filter((e) => getComputedStyle(e).display !== "none" && e.getBoundingClientRect().right > innerWidth).map((e) => e.className)
       );
-      expect(over, `${width}`).toEqual([]);
+      expect(over, at).toEqual([]);
       // And keeps a margin at the screen's edge.
       const margin = await page.locator(".bar-inner > *").evaluateAll((els) => innerWidth - Math.max(...els.map((e) => e.getBoundingClientRect().right)));
-      expect(margin, `${width}: the margin on the right`).toBeGreaterThanOrEqual(12);
+      expect(margin, `${at}: the margin on the right`).toBeGreaterThanOrEqual(12);
       await ctx.close();
     }
   });

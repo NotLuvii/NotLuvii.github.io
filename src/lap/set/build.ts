@@ -2,7 +2,7 @@ import { BoxGeometry, Color, CylinderGeometry, EdgesGeometry, Group, InstancedMe
 import type { StopId } from "../chapters";
 import type { Vec3 } from "../keyframes";
 import { PIT } from "../path";
-import type { Tier } from "../tier";
+import { isLight, type Tier } from "../tier";
 import { BOARD, boardProjects, paintBoard } from "./boards";
 import { ledPanel, panelTexture } from "./led";
 import { buildTrails, type Trails } from "./trails";
@@ -199,7 +199,7 @@ function pits(tier: Tier): SetProps {
   put(big.group, [1.9, 1.62, -3.1], -0.42);
   group.add(big.group);
   const family = `"Archivo Variable", sans-serif`;
-  const [bw, bh] = tier === "low" ? [BOARD[0] / 2, BOARD[1] / 2] : BOARD;
+  const [bw, bh] = isLight(tier) ? [BOARD[0] / 2, BOARD[1] / 2] : BOARD;
   const boards = boardProjects().map((p, k) => {
     const shot = PIT[k + 1];
     const panel = ledPanel(2.5, 1.5625, hue, `board-${k + 1}`, { power: 1.25, pitch: 0.0085 });

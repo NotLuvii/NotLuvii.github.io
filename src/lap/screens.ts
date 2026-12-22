@@ -1,6 +1,6 @@
 import type { View } from "../sequence";
 import { PROJECTS } from "./projects";
-import type { Tier } from "./tier";
+import { isLight, type Tier } from "./tier";
 
 /* The recordings on the lap's screens: which part of each chapter plays them, which frame shows when,
    which part of a frame fills a screen, and how big the screens' canvases are. Pure; the screens
@@ -43,6 +43,6 @@ export function coverRect(frame: [number, number], view: View | null, aspect: nu
 
 /** A screen's canvas in pixels, the shape of its LED wall. Half size on low. */
 export function canvasSize(stop: ToolStop, tier: Tier): [number, number] {
-  const k = tier === "low" ? 1 : 2;
+  const k = isLight(tier) ? 1 : 2;
   return stop === "vehicle-counter" || stop === "pit-lane" ? [512 * k, 288 * k] : [512 * k, 320 * k];
 }

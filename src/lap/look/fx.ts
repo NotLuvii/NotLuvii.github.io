@@ -1,4 +1,4 @@
-import type { Tier } from "../tier";
+import { isLight, type Tier } from "../tier";
 
 /** The look's passes, in the spec's order (6.4). The composite carries tone mapping, grain, vignette,
     chromatic aberration and the warp; bloom, depth of field and streaks have targets of their own. */
@@ -12,5 +12,5 @@ const LOW_OFF: readonly FxName[] = ["dof", "streaks", "dirt"];
 /** The passes a tier runs, in order; `only` (from ?fx) narrows them and never adds one the tier leaves out. */
 export function fxFor(tier: Tier, only?: readonly FxName[] | "none"): FxName[] {
   if (only === "none") return [];
-  return ALL_FX.filter((n) => !(tier === "low" && LOW_OFF.includes(n)) && (!only || only.includes(n)));
+  return ALL_FX.filter((n) => !(isLight(tier) && LOW_OFF.includes(n)) && (!only || only.includes(n)));
 }

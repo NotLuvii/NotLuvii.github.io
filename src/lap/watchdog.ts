@@ -1,5 +1,5 @@
 import { AMBIENT_FPS, SLACK_MS } from "./ambient";
-import type { Tier } from "./tier";
+import { isLight, type Tier } from "./tier";
 
 /* Notices a device that can't keep up while the lap moves, and asks for less: one quality tier down at a
    time, and at the lowest, the basic portfolio's offer. It never asks for more again: a tier that comes
@@ -11,12 +11,12 @@ const WINDOW = 60;
 const PAUSE_MS = 250;
 /** High and med draw every refresh: under 45 a second is a struggle. */
 const SLOW_MS = 1000 / 45;
-/** The low tier draws 30 a second at most: more than this between frames, and it isn't managing them. */
+/** The light tiers draw 30 a second at most: more than this between frames, and they aren't managing them. */
 const LOW_SLOW_MS = 36;
 /** Slower than this isn't a screen's refresh but a busy page, misread as one. */
 const MAX_REFRESH_MS = 1000 / 48;
 
-const BELOW: Partial<Record<Tier, Tier>> = { high: "med", med: "low" };
+const BELOW: Partial<Record<Tier, Tier>> = { high: "med", med: "low", low: "min" };
 
 /** The least the low tier's cap lets through between frames on this screen: a whole number of refreshes,
     so 40 ms on a 75 Hz screen, where two refreshes fall just short of the cap. */
@@ -46,12 +46,11 @@ export function createWatchdog(start: Tier): Watchdog {
       const median = recent.sort((a, b) => a - b)[WINDOW / 2];
       recent = [];
       const below = BELOW[tier];
+      if (median <= (isLight(tier) ? Math.max(LOW_SLOW_MS, lowBest(refreshMs) * 1.08) : SLOW_MS)) return "keep";
       if (below) {
-        if (median <= SLOW_MS) return "keep";
         tier = below;
         return { drop: below };
       }
-      if (median <= Math.max(LOW_SLOW_MS, lowBest(refreshMs) * 1.08)) return "keep";
       offered = true;
       return "offer";
     },

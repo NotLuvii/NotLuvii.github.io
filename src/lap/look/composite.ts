@@ -50,11 +50,12 @@ const TUNNEL = /* glsl */ `
     float z = 0.22 / r + uTravel;
     float fine = trailNoise(a, 180.0, z, 1.0) * 0.8 + trailNoise(a + 0.31, 90.0, z * 0.8, 5.0);
     float wide = trailNoise(a, 34.0, z * 0.6, 9.0);
-    float trails = fine + wide * 0.7;
+    // Down the middle they are too fine to draw: they melt into the light there.
+    float trails = (fine + wide * 0.7) * smoothstep(0.03, 0.2, r);
     vec3 hue = mix(uFrom, uTo, smoothstep(-0.25, 0.25, uTurn * 1.5 - 0.25 - r * 0.6));
     // Darker towards the edge of the frame and brightest down the middle, where the light comes from.
     float deep = exp(-r * 2.2);
-    vec3 light = hue * (0.16 + 0.5 * deep + trails * (0.5 + 0.9 * r)) + vec3(dot(hue, vec3(0.333))) * deep * deep * 0.5;
+    vec3 light = hue * (0.12 + 0.42 * deep + trails * (0.42 + 0.7 * r)) + vec3(dot(hue, vec3(0.333))) * deep * deep * 0.5;
     // The trails come first, from the edges in; then the light between them closes.
     float cover = smoothstep(0.35, 1.0, uFlood);
     float lines = clamp(trails * smoothstep(0.0, 0.5, uFlood) * smoothstep(0.75 - uFlood * 1.2, 0.95 - uFlood * 0.9, r), 0.0, 1.0);

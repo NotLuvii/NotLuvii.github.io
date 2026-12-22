@@ -1,5 +1,5 @@
 import { createEngine } from "@audiorective/core";
-import type { Tier } from "../tier";
+import { isLight, type Tier } from "../tier";
 import type { Cue } from "./cues";
 import { Master, Room } from "./master";
 import { MOODS, type Mood } from "./mix";
@@ -45,7 +45,7 @@ export function createSound(ctx: AudioContext, tier: Tier): Sound {
   const engine = createEngine(
     (c, { defineGraph }) => {
       const master = new Master(c);
-      const room = new Room(c, tier === "low" ? 1.2 : 2.4);
+      const room = new Room(c, isLight(tier) ? 1.2 : 2.4);
       const music = new Music(c, MOODS.grid);
       const sfx = new Sfx(c);
       const ui = new Ui(c);

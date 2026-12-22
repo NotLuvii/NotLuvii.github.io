@@ -2,7 +2,7 @@ import { Color, Fog, Group, type Object3D, type PerspectiveCamera, type Scene, t
 import { lap } from "../../content";
 import { chapterAt, type StopId } from "../chapters";
 import type { Vec3 } from "../keyframes";
-import type { Tier } from "../tier";
+import { isLight, type Tier } from "../tier";
 import { buildSet, type SetProps } from "./build";
 import { buildCar, type Car } from "./car";
 import { buildDust } from "./dust";
@@ -47,8 +47,8 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
   group.name = "world";
   const haze = buildHaze();
   const floor = buildFloor(tier);
-  const rig = buildRig(tier !== "low");
-  const dust = buildDust(tier === "low" ? 160 : 420);
+  const rig = buildRig(!isLight(tier));
+  const dust = buildDust(isLight(tier) ? 160 : 420);
   group.add(haze.mesh, floor.mesh, rig.group, dust.points);
   const sets = new Map<StopId, SetProps>(ids.map((id) => [id, buildSet(id, tier)]));
   for (const [id, s] of sets) {
@@ -120,7 +120,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
     resize: (w, h) => floor.resize(w, h),
     retier(next) {
       floor.retier(next);
-      rig.shadows(next !== "low");
+      rig.shadows(!isLight(next));
     },
     all(show) {
       for (const [id, s] of sets) s.group.visible = show || id === showing;

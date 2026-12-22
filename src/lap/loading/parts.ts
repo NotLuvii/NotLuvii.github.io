@@ -1,5 +1,5 @@
 import { lap } from "../../content";
-import type { Tier } from "../tier";
+import { isLight, type Tier } from "../tier";
 
 /** Something the lap loads after its first frame, as one piece: its files (paths under the site's root),
     the chapters it's seen in (lap order, 0 the grid), and its bytes as the build measured them. */
@@ -13,7 +13,7 @@ const stopIndex = (id: string) => lap.stops.findIndex((s) => s.id === id);
 export function lapParts(input: { tier: Tier; sizes: Record<string, number> }): Part[] {
   const part = (id: Part["id"], files: string[], chapters: number[]): Part => ({ id, files, chapters, bytes: files.reduce((s, f) => s + (input.sizes[f] ?? 0), 0) });
   return [
-    part("car", [input.tier === "low" ? "models/car-light.glb" : "models/car.glb", "models/car-shadow.webp"], ALL_CHAPTERS),
+    part("car", [isLight(input.tier) ? "models/car-light.glb" : "models/car.glb", "models/car-shadow.webp"], ALL_CHAPTERS),
     part("asphalt", ["textures/asphalt_track-normal.ktx2", "textures/asphalt_track-rough.ktx2"], ALL_CHAPTERS),
     part("camera", ["models/camera.glb"], [stopIndex("vehicle-counter")]),
   ];

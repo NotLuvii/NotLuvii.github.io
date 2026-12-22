@@ -1,6 +1,6 @@
 import { CanvasTexture, LinearFilter, Mesh, MeshBasicMaterial, type Object3D, SRGBColorSpace } from "three";
 import { lap } from "../../content";
-import type { Tier } from "../tier";
+import { isLight, type Tier } from "../tier";
 
 /* The timing tower in Sector 2: its ten rows list, top down, the skills the recorded resume shares and then
    those it's missing, as the recording found them. They light one by one as the reader passes. A shared
@@ -23,7 +23,7 @@ export function rowsLit(local: number, window: [number, number], n: number): num
 
 /** A row's canvas, the shape of its 0.92 × 0.225 m face. Half size on low. */
 export function rowSize(tier: Tier): [number, number] {
-  return tier === "low" ? [256, 63] : [512, 126];
+  return isLight(tier) ? [256, 63] : [512, 126];
 }
 
 const SHARED = "#f4f1ea";

@@ -24,11 +24,12 @@ describe("the watchdog", () => {
     expect(feed(createWatchdog("low"), 120, 33.4)).toEqual(keeps(120));
   });
 
-  it("the low tier failing 30 fps offers the basic page once", () => {
+  it("the low tier failing 30 fps draws fewer pixels first, then offers the basic page once", () => {
     const dog = createWatchdog("low");
+    expect(feed(dog, 60, 50)).toEqual([...keeps(59), { drop: "min" }]);
     expect(feed(dog, 60, 50)).toEqual([...keeps(59), "offer"]);
     expect(feed(dog, 200, 50)).toEqual(keeps(200));
-    expect(dog.tier).toBe("low");
+    expect(dog.tier).toBe("min");
   });
 
   it("the low tier's 30 fps cap falls on the screen's refreshes, which isn't slowness", () => {
@@ -36,10 +37,10 @@ describe("the watchdog", () => {
     for (const refresh of [1000 / 75, 1000 / 100, 1000 / 144]) {
       const best = Math.ceil((1000 / 30 - 1) / refresh) * refresh;
       expect(feed(createWatchdog("low"), 120, best, refresh), `${Math.round(1000 / refresh)} Hz`).toEqual(keeps(120));
-      expect(feed(createWatchdog("low"), 60, 55, refresh).at(-1)).toBe("offer");
+      expect(feed(createWatchdog("min"), 60, 55, refresh).at(-1)).toBe("offer");
     }
     // A refresh misread on a busy page never hides a slow device.
-    expect(feed(createWatchdog("low"), 60, 50, 50).at(-1)).toBe("offer");
+    expect(feed(createWatchdog("min"), 60, 50, 50).at(-1)).toBe("offer");
   });
 
   it("a hitch is not a slow device", () => {

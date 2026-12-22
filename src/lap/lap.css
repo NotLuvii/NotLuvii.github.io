@@ -184,6 +184,13 @@ html[data-scene="ready"] .veil {
   color: var(--text);
   pointer-events: none;
 }
+.map::before {
+  content: "";
+  position: absolute;
+  inset: -2rem 0 0;
+  z-index: -1;
+  background: linear-gradient(0deg, rgba(var(--shade), 0.55), rgba(var(--shade), 0));
+}
 .map ol {
   flex: 1;
   display: grid;

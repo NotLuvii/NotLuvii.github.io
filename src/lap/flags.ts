@@ -6,7 +6,7 @@ import type { Tier } from "./tier";
 /** The debug flags in the address (spec 6.5). */
 export type Flags = { s?: number; q?: Tier; clean: boolean; perf: boolean; chapter?: StopId; force3d: boolean; fx?: FxName[] | "none"; grade?: "none"; still: boolean; time?: number; watchdog?: true | number };
 
-const TIER_NAMES: readonly string[] = ["low", "med", "high"];
+const TIER_NAMES: readonly string[] = ["min", "low", "med", "high"];
 const STOP_IDS: readonly string[] = lap.stops.map((s) => s.id);
 
 /** Read the flags from a query string; values it doesn't know are left out. */

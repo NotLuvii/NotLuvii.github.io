@@ -9,7 +9,7 @@ import type { Tier } from "../tier";
    between them. It thins out into the haze a few metres on, so it has no far edge. */
 
 /** The mirror's size against the frame, by tier. */
-const MIRROR: Record<Tier, number> = { low: 0.25, med: 0.5, high: 0.5 };
+const MIRROR: Record<Tier, number> = { min: 0.25, low: 0.25, med: 0.5, high: 0.5 };
 
 export type FloorLook = { color: [number, number, number]; wet: number; shine: number; fade: [number, number] };
 export type Floor = {
@@ -63,7 +63,7 @@ export function buildFloor(tier: Tier, shadow?: Texture): Floor {
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nfloat pool = puddle(vAt.xz);\nroughnessFactor = mix(roughnessFactor, 0.08, pool);\ndiffuseColor.rgb *= mix(1.0, 0.35, pool);")
       .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, pool * 0.94));")
       // The mirror shows what stands here; the studio's own reflection would double it.
-      .replace("#include <aomap_fragment>", "#include <aomap_fragment>\nreflectedLight.indirectSpecular *= 0.12;\nreflectedLight.directSpecular *= 0.22;")
+      .replace("#include <aomap_fragment>", "#include <aomap_fragment>\nreflectedLight.indirectSpecular *= 0.12;\nreflectedLight.directSpecular *= 0.0;")
       .replace(
         "#include <opaque_fragment>",
         /* glsl */ `

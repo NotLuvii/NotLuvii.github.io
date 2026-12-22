@@ -1,15 +1,21 @@
 import type { View } from "../sequence";
+import { PROJECTS } from "./projects";
 import type { Tier } from "./tier";
 
 /* The recordings on the lap's screens: which part of each chapter plays them, which frame shows when,
    which part of a frame fills a screen, and how big the screens' canvases are. Pure; the screens
-   themselves (world/screens.ts) load after the first chapter's parts. */
+   themselves (set/screens.ts) load after the first chapter's parts. */
 
-export type ToolStop = "scam-detection" | "resume-analyzer" | "vehicle-counter";
+export type ToolStop = "scam-detection" | "resume-analyzer" | "vehicle-counter" | "pit-lane";
 
-/** Where each tool's landmark fills the reading shot, in its chapter's local progress: from the shot's
-    first keyframe until just before the camera turns away, so the last frame holds a moment in view. */
-export const READING: Record<ToolStop, [number, number]> = { "scam-detection": [0.38, 0.66], "resume-analyzer": [0.36, 0.62], "vehicle-counter": [0.38, 0.64] };
+/** Where each recording plays, in its chapter's local progress: from the light clearing until just before
+    its screen leaves the shot. The F1 race has the pit lane's first project to itself. */
+export const READING: Record<ToolStop, [number, number]> = {
+  "scam-detection": [0.1, 0.62],
+  "resume-analyzer": [0.1, 0.62],
+  "vehicle-counter": [0.1, 0.8],
+  "pit-lane": [0.02, 1.1 / PROJECTS.length],
+};
 
 /** The recording's frame at local progress `local`: the first before the window, the last after it. */
 export function frameAt(local: number, window: [number, number], frames: number): number {
@@ -35,8 +41,8 @@ export function coverRect(frame: [number, number], view: View | null, aspect: nu
   return [x, y, w, h];
 }
 
-/** A face's canvas in pixels: a 16:9 screen, or the camera bridge's 12 × 2.2 m strip. Half size on low. */
-export function canvasSize(face: "screen" | "strip", tier: Tier): [number, number] {
+/** A screen's canvas in pixels, the shape of its LED wall. Half size on low. */
+export function canvasSize(stop: ToolStop, tier: Tier): [number, number] {
   const k = tier === "low" ? 1 : 2;
-  return face === "screen" ? [512 * k, 288 * k] : [512 * k, 94 * k];
+  return stop === "vehicle-counter" || stop === "pit-lane" ? [512 * k, 288 * k] : [512 * k, 320 * k];
 }

@@ -5,7 +5,7 @@ import { defineConfig, type Plugin } from "vite";
 import { assetSizes } from "./src/build/asset-sizes";
 import { chapters } from "./src/content";
 import { GATE, NOSCRIPT } from "./src/lap/gate";
-import { renderLapBody, renderLapHead, setAssetSizes, setPhotoList } from "./src/lap/render";
+import { renderLapBody, renderLapHead, setAssetSizes } from "./src/lap/render";
 import { renderBody, renderHead, setStillSizes, setTotals, type StillSizes, type Totals } from "./src/render";
 
 /** Still sizes from each sequence's manifest, so the stills reserve their space. */
@@ -35,7 +35,6 @@ function story(): Plugin {
         setStillSizes(stillSizes());
         setTotals(totals());
         setAssetSizes(assetSizes());
-        setPhotoList(JSON.parse(readFileSync("public/photos/photos.json", "utf8")));
         return html
           .replace("<!--basic-head-->", () => renderHead())
           .replace("<!--basic-body-->", () => renderBody())

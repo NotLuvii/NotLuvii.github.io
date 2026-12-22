@@ -1,6 +1,6 @@
 import { AudioProcessor, type Param, type SchedulableParam } from "@audiorective/core";
 import { Clock, LinearBarRuler, Timeline } from "@audiorective/clock";
-import { rng } from "../world/random";
+import { rng } from "../random";
 import { midiHz, type Mood } from "./mix";
 
 /* The music (spec 5.7): a slow pad and a soft pulse, synthesized here, through one low-pass filter that

@@ -55,7 +55,7 @@ export function totals() {
     : "";
 }
 
-const stillSize = (c: Chapter, i: number) => stillSizes[c.sequence]?.[i] ?? [1280, c.device === "wide" ? 720 : 800];
+export const stillSize = (c: Chapter, i: number) => stillSizes[c.sequence]?.[i] ?? [1280, c.device === "wide" ? 720 : 800];
 
 function moments(c: Chapter) {
   return c.moments

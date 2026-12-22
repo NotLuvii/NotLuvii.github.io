@@ -1,4 +1,4 @@
-import { rng } from "../world/random";
+import { rng } from "../random";
 
 /** A room's impulse response, generated rather than recorded (no file to license or download): seeded
     noise under a cubic decay, a different seed per ear for width. Each ear is scaled to unit energy, so

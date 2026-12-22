@@ -1,6 +1,6 @@
 import { chapterAt, globalT } from "../chapters";
-import { garageAt } from "../garages";
 import { isCut } from "../look/warp";
+import { projectAt } from "../projects";
 import { READING } from "../screens";
 import { STOP_IDS } from "./mix";
 
@@ -19,8 +19,8 @@ const LAST = STOP_IDS.length - 1;
 /** The moments between lap progress `from` and `to` (one frame's move), in the order they sound:
     - "sector" once for any chapter line crossed, either way, cut or not;
     - "lights" arriving back at the grid, "finish" arriving at the finish (by a cut too);
-    - going forward and not by a cut: "verdict" passing the verdict's frame, "garage" arriving at a garage.
-    `projects` is the pit lane's garage count. */
+    - going forward and not by a cut: "verdict" passing the verdict's frame, "garage" arriving at a project's board.
+    `projects` is how many there are. */
 export function cuesBetween(from: number, to: number, projects: number): Cue[] {
   if (from === to) return [];
   const a = chapterAt(from);
@@ -32,8 +32,8 @@ export function cuesBetween(from: number, to: number, projects: number): Cue[] {
     const verdict = globalT(SCAM, VERDICT_LOCAL);
     if (from < verdict && to >= verdict) cues.push("verdict");
     if (b.index === PIT) {
-      const g = garageAt(b.local, projects);
-      const was = a.index === PIT ? garageAt(a.local, projects) : -1;
+      const g = projectAt(b.local, projects);
+      const was = a.index === PIT ? projectAt(a.local, projects) : -1;
       if (g >= 0 && g !== was) cues.push("garage");
     }
   }

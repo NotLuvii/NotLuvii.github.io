@@ -1,18 +1,31 @@
-import { lap } from "../content";
+import { lap, more, roles } from "../content";
 
 /** One stop on the lap: the grid, the three sectors, the pit lane, the paddock and the finish. */
 export type StopId = (typeof lap.stops)[number]["id"];
 
-/** How long each stop lasts, in viewport heights of scrolling. Its section is this tall, so the
-    text and the camera stay together. Retuned with the camera path in Phase 2. */
+/** The panels each stop shows, one at a time, each for an equal share of the stop: its title and words, then
+    what else it has to say (a tool's limitation; a project, a role each). */
+export const BEATS: Record<StopId, number> = {
+  grid: 1,
+  "scam-detection": 2,
+  "resume-analyzer": 2,
+  "vehicle-counter": 2,
+  "pit-lane": more.length,
+  paddock: roles.length + 3,
+  contact: 1,
+};
+
+/** How long each stop lasts, in viewport heights of scrolling: about a screen and a half a panel for the
+    tools, a little over one for the projects and roles. Its section is this tall, so the text and the camera
+    stay together. */
 export const SPANS: Record<StopId, number> = {
-  grid: 3,
-  "scam-detection": 5,
-  "resume-analyzer": 4,
-  "vehicle-counter": 4,
-  "pit-lane": 5,
-  paddock: 4,
-  contact: 2,
+  grid: 2.4,
+  "scam-detection": 3.6,
+  "resume-analyzer": 3.6,
+  "vehicle-counter": 3.6,
+  "pit-lane": 1.15 * more.length,
+  paddock: 1.2 * (roles.length + 3),
+  contact: 2.2,
 };
 
 const ids: StopId[] = lap.stops.map((s) => s.id);

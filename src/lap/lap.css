@@ -1,28 +1,48 @@
-/* The 3D lap: a fixed canvas behind a tall scroll track of real text. Tokens, type and links come from
-   the basic page's base.css; here the stage is near-black, the text warm off-white, and the signal
-   colour, #d4ff3a, is the one accent: the racing line, the focus ring, what each tool caught. */
+/* The 3D lap: a fixed canvas behind a tall scroll track of real text. The tokens and links start from the
+   basic page's base.css; here the type is one family, Archivo, wide and heavy for the titles, and the one
+   accent is the colour of the chapter on screen. */
+@import "@fontsource-variable/archivo/standard.css";
 @import "../styles/base.css";
 @import "../styles/checker.css";
 
 :root {
-  --bg: #050505;
-  --text: #efece4;
-  --text-2: rgba(239, 236, 228, 0.74);
-  --text-3: rgba(239, 236, 228, 0.6);
-  --focus: #d4ff3a;
-  --scrim: rgba(5, 5, 5, 0.78);
-  /* How far a panel's scrim fades out past its text, into the scene. */
-  --scrim-fade: 12rem;
-  --hud-h: 3.5rem;
-  --map-h: 0rem;
-  /* The track map's width beside the text (13.8rem as drawn): panels leave it free. Its height: seven
-     1.75rem links. */
-  --map-w: 14rem;
-  --map-tall: 12.25rem;
+  --font: "Archivo Variable", "Segoe UI", system-ui, sans-serif;
+  --font-display: var(--font);
+  --bg: #0a0203;
+  --text: #f4f1ea;
+  --text-2: rgba(244, 241, 234, 0.86);
+  --text-3: rgba(244, 241, 234, 0.72);
+  --hue: #ff4a38;
+  --focus: #f4f1ea;
+  --signal: var(--hue);
+  --shade: 0, 0, 0;
+  --hud-h: 4rem;
+  --map-h: 4.5rem;
 }
+/* The chapter on screen (src/lap/hud.ts). */
+html[data-at="scam-detection"] { --hue: #ffc61a; }
+html[data-at="resume-analyzer"] { --hue: #6f9bff; }
+html[data-at="vehicle-counter"] { --hue: #3dff8b; }
+html[data-at="pit-lane"] { --hue: #c08bff; }
+html[data-at="contact"] { --hue: #ff8a3d; }
+/* The garage is white: dark words over it, in the header and the strip too. */
+html[data-at="paddock"] {
+  --hue: #c4160a;
+  --focus: #0c0c0d;
+}
+html[data-at="paddock"] :is(.hud, .map),
+html[data-live] .stop-paddock .panel {
+  --text: #0c0c0d;
+  --text-2: rgba(12, 12, 13, 0.86);
+  --text-3: rgba(12, 12, 13, 0.74);
+  --fill: rgba(12, 12, 13, 0.1);
+  --shade: 255, 255, 255;
+  --on-text: #f4f1ea;
+  color: var(--text);
+}
+
 html {
-  scroll-padding-top: calc(var(--hud-h) + 1rem);
-  scroll-padding-bottom: calc(var(--map-h) + 1rem);
+  scroll-padding: calc(var(--hud-h) + 1rem) 0 calc(var(--map-h) + 1rem);
 }
 /* A sheet holds the page still; the scrollbar's room is kept while it's gone, so nothing shifts. */
 html[data-dialog] {
@@ -36,9 +56,6 @@ html[data-dialog] {
 /* A chapter given the focus to read on from (the slow notice's "Stay") isn't a control. */
 .stop:focus {
   outline: none;
-}
-.skip {
-  background: var(--signal);
 }
 
 /* ── The stage ── */
@@ -60,137 +77,187 @@ html[data-dialog] {
   inset: 0;
   height: 100lvh;
   z-index: 0;
-  background: var(--bg);
+  background: radial-gradient(120% 90% at 70% 60%, #3a0806, var(--bg) 70%);
   pointer-events: none;
-}
-.veil[hidden] {
-  display: none;
 }
 html[data-scene="ready"] .veil {
   opacity: 0;
-  transition: opacity 0.6s var(--ease);
+  transition: opacity 0.9s var(--ease);
 }
 #track {
   position: relative;
   z-index: 1;
 }
-/* Behind the map in its corner, a soft dark wash: the map's labels stay readable over the brightest frames.
-   It lies beneath the scroll track's text (not on the map, which sits above everything), so text passing
-   the corner is darkened behind, never over. */
-#track::before {
-  content: "";
-  position: fixed;
-  right: 0;
-  bottom: 0;
-  width: calc(var(--map-w) + var(--gutter) + 4rem);
-  height: calc(var(--map-tall) + 5.25rem);
-  z-index: -1;
-  pointer-events: none;
-  background: var(--scrim);
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 4rem), linear-gradient(transparent, #000 4rem);
-  -webkit-mask-composite: source-in;
-  mask-image: linear-gradient(90deg, transparent, #000 4rem), linear-gradient(transparent, #000 4rem);
-  mask-composite: intersect;
-}
 
-/* ── Always on screen: the name, where you are, your scroll speed, and the ways out ── */
+/* ── Always on screen: the name, and the ways out ── */
 .hud {
   position: fixed;
   inset: 0 0 auto;
   z-index: 20;
-  min-height: var(--hud-h);
+  height: var(--hud-h);
   padding: 0 var(--gutter);
   display: flex;
   align-items: center;
-  gap: 1.25rem;
-  /* Solid behind the name, the readouts and the links (the speed readout's label reaches 45px of the 56),
-     where a tall pinned panel's top lines pass underneath, then a short fade into the scene. */
-  background: linear-gradient(var(--bg) calc(100% - 0.5rem), rgba(5, 5, 5, 0));
-  /* Only the controls catch the pointer; the rest of the HUD and the map let it through to the page. */
+  gap: 1.75rem;
+  color: var(--text);
+  /* Only the controls catch the pointer. */
   pointer-events: none;
+}
+/* A little shade under the header, for the bright screens that pass behind it. */
+.hud::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 -2.5rem;
+  z-index: -1;
+  background: linear-gradient(rgba(var(--shade), 0.5), rgba(var(--shade), 0));
 }
 .hud a,
 .hud button,
 .map a {
   pointer-events: auto;
 }
+.skip {
+  background: #f4f1ea;
+}
 .wordmark {
   margin-right: auto;
   min-height: 2.75rem;
   display: inline-flex;
   align-items: center;
-  font-weight: 600;
+  font-weight: 700;
+  font-stretch: 112%;
   white-space: nowrap;
   text-decoration: none;
 }
-.counter {
-  font-size: 0.875rem;
-  color: var(--text-2);
-  font-variant-numeric: tabular-nums;
+.hud-link {
+  min-height: 2.75rem;
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: inherit;
   white-space: nowrap;
+  text-decoration: none;
 }
-.speed {
-  display: grid;
-  grid-template-columns: auto auto;
-  column-gap: 0.3rem;
-  align-items: baseline;
-  font-size: 0.875rem;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+@media (hover: hover) {
+  .hud a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.3em;
+  }
 }
-.speed-value {
-  min-width: 3ch;
-  text-align: right;
-  color: var(--signal);
-}
-.speed-label {
-  grid-column: 1 / -1;
-  font-size: 0.6875rem;
-  letter-spacing: 0.06em;
-  font-variant-caps: all-small-caps;
-  color: var(--text-3);
-}
-/* The sound toggle: a level meter's three bars, flat when off, rising in the signal colour when on. */
+/* The sound toggle: a level meter's three bars, flat when off, rising in the chapter's colour when on. */
 .sound-toggle {
-  gap: 0.4rem;
+  gap: 0.5rem;
   padding: 0;
   border: 0;
   background: none;
-  color: inherit;
-  font: inherit;
+  font-family: inherit;
   cursor: pointer;
 }
 .sound-toggle::before {
   content: "";
-  width: 0.75rem;
-  height: 0.75rem;
+  width: 0.8rem;
+  height: 0.8rem;
   background:
-    linear-gradient(currentColor, currentColor) 0 100% / 2px 35% no-repeat,
-    linear-gradient(currentColor, currentColor) 50% 100% / 2px 35% no-repeat,
-    linear-gradient(currentColor, currentColor) 100% 100% / 2px 35% no-repeat;
-  opacity: 0.5;
+    linear-gradient(currentColor, currentColor) 0 100% / 3px 40% no-repeat,
+    linear-gradient(currentColor, currentColor) 50% 100% / 3px 70% no-repeat,
+    linear-gradient(currentColor, currentColor) 100% 100% / 3px 40% no-repeat;
+  opacity: 0.7;
   transition: background-size 0.3s var(--ease), opacity 0.3s var(--ease);
 }
 .sound-toggle[aria-pressed="true"]::before {
-  color: var(--signal);
-  background-size: 2px 45%, 2px 75%, 2px 100%;
+  color: var(--hue);
+  background-size: 3px 60%, 3px 100%, 3px 80%;
   opacity: 1;
 }
-/* How much of the visitor's first chapter is in, in the sound card's place before it. Only while the script
-   is loading it: without one there is nothing to wait for. */
-.loader {
-  display: none;
+
+/* ── The foot of the screen: the lap as seven bars that fill as it is driven, and the speed ── */
+.map {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 20;
+  height: calc(var(--map-h) + env(safe-area-inset-bottom));
+  padding: 0 var(--gutter) env(safe-area-inset-bottom);
+  display: flex;
+  align-items: center;
+  gap: 2rem;
+  color: var(--text);
+  pointer-events: none;
+}
+.map ol {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 0.375rem;
+}
+.map a {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  height: 2.75rem;
+  padding-bottom: 0.875rem;
+  color: inherit;
+  text-decoration: none;
+}
+.map a::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0.375rem;
+  height: 3px;
+  background:
+    linear-gradient(var(--hue), var(--hue)) 0 0 / calc(var(--fill, 0) * 100%) 100% no-repeat,
+    color-mix(in srgb, currentColor 28%, transparent);
+  transition: height 0.2s var(--ease);
+}
+.map-label {
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.2s var(--ease);
+}
+.map a:is([aria-current="step"], :focus-visible) .map-label {
+  opacity: 1;
+}
+@media (hover: hover) {
+  .map a:hover .map-label {
+    opacity: 1;
+  }
+  .map a:hover::after {
+    height: 5px;
+  }
+}
+.speed {
+  min-width: 7rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.speed-value {
+  font-size: 1.75rem;
+  font-weight: 800;
+  font-stretch: 125%;
+  letter-spacing: -0.02em;
+}
+.speed-unit {
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+/* ── Before the lap: how much of it is in, then the choice of sound ── */
+.loader,
+.entry {
   position: fixed;
   z-index: 21;
-  left: 50%;
-  bottom: calc(var(--map-h) + 2rem + env(safe-area-inset-bottom));
-  translate: -50% 0;
-  width: min(20rem, 100vw - 1rem);
+  right: var(--gutter);
+  bottom: calc(var(--map-h) + 1.25rem + env(safe-area-inset-bottom));
+}
+.loader {
+  display: none;
+  width: min(16rem, 100vw - 2 * var(--gutter));
   align-items: center;
   gap: 0.75rem;
-  padding: 0.5rem 1rem;
-  border-radius: 999px;
-  background: rgba(5, 5, 5, 0.78);
 }
 html[data-scene] .loader:not([hidden]) {
   display: flex;
@@ -201,33 +268,19 @@ html[data-scene="ready"] .loader {
 }
 .loader-bar {
   flex: 1;
-  height: 2px;
-  background: linear-gradient(var(--signal), var(--signal)) 0 0 / calc(var(--loaded, 0) * 100%) 100% no-repeat rgba(239, 236, 228, 0.2);
+  height: 3px;
+  background: linear-gradient(var(--hue), var(--hue)) 0 0 / calc(var(--loaded, 0) * 100%) 100% no-repeat rgba(244, 241, 234, 0.25);
 }
 .loader-value {
-  min-width: 2.5rem;
+  min-width: 2.75rem;
   text-align: right;
-  font-size: 0.875rem;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
-  color: var(--text-2);
 }
-/* Asked once, at the grid: start with sound, or muted. It fades away on a choice or once the lap leaves the grid. */
 .entry {
-  position: fixed;
-  z-index: 21;
-  left: 50%;
-  bottom: calc(var(--map-h) + 2rem + env(safe-area-inset-bottom));
-  translate: -50% 0;
   display: flex;
   gap: 0.5rem;
-  padding: 0.5rem;
-  border: 1px solid rgba(239, 236, 228, 0.14);
-  border-radius: 999px;
-  background: rgba(5, 5, 5, 0.78);
   transition: opacity 0.3s var(--ease);
-}
-.entry[hidden] {
-  display: none;
 }
 .entry[data-leaving] {
   opacity: 0;
@@ -235,9 +288,10 @@ html[data-scene="ready"] .loader {
 }
 .entry .pill {
   white-space: nowrap;
+  background: rgba(10, 2, 3, 0.72);
 }
-/* When even the lowest quality can't keep up: a word about it under the header, clear of the text's side on
-   a wide screen, with the way out and the way to stay. */
+/* When even the lowest quality can't keep up: a word about it under the header, with the way out and the
+   way to stay. */
 .slow {
   position: fixed;
   z-index: 21;
@@ -249,15 +303,11 @@ html[data-scene="ready"] .loader {
   align-items: center;
   gap: 0 1.25rem;
   padding: 0.75rem 1rem 0.375rem;
-  border: 1px solid rgba(239, 236, 228, 0.14);
-  border-radius: 0.875rem;
-  background: rgba(5, 5, 5, 0.92);
+  background: #0c0c0d;
+  color: #f4f1ea;
   font-size: 0.9375rem;
   line-height: 1.4;
   pointer-events: auto;
-}
-.slow[hidden] {
-  display: none;
 }
 .slow p {
   flex-basis: 100%;
@@ -274,291 +324,279 @@ html[data-scene="ready"] .loader {
   font: inherit;
   cursor: pointer;
   text-decoration: underline;
-  text-decoration-color: rgba(239, 236, 228, 0.35);
-  text-underline-offset: 0.25em;
-}
-.hud-link {
-  min-height: 2.75rem;
-  display: inline-flex;
-  align-items: center;
-  font-size: 0.875rem;
-  white-space: nowrap;
-  text-decoration: underline;
-  text-decoration-color: rgba(239, 236, 228, 0.35);
   text-underline-offset: 0.25em;
 }
 
-/* ── The track map: the lap's outline and a link to every stop ── */
-.map {
-  position: fixed;
-  right: var(--gutter);
-  bottom: 1.25rem;
-  z-index: 20;
-  display: flex;
-  align-items: flex-end;
-  gap: 1rem;
-  pointer-events: none;
-}
-.map-trace {
-  width: 8rem;
-  height: 8rem;
-}
-.map-outline {
-  fill: none;
-  stroke: rgba(239, 236, 228, 0.4);
-  stroke-width: 1.5;
-  stroke-linejoin: round;
-}
-.map-marker {
-  fill: var(--signal);
-}
-.map a {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-height: 1.75rem;
-  font-size: 0.8125rem;
-  color: var(--text-2);
-  text-decoration: none;
-}
-.map a[aria-current="step"] {
-  color: var(--text);
-}
-.map a[aria-current="step"] .map-n {
-  color: var(--signal);
-}
-.map-n {
-  width: 1.25rem;
-  color: var(--text-3);
-  font-variant-numeric: tabular-nums;
-}
-
-/* ── The stops: each a section as tall as its span, its text in a panel that holds still ── */
+/* ── The stops: each a section as tall as its span, its panels an equal share of it each ── */
 .stop {
   position: relative;
   min-height: calc(var(--span) * 100svh);
-  /* A link to a stop lands on the stop's first line of scroll, the chapter's start: its panel already
-     pads for the HUD, so the page's scroll padding (there for focused controls) is cancelled here. */
-  scroll-margin-top: calc(-1 * (var(--hud-h) + 1rem));
-  padding: 0 var(--gutter);
+  /* A link to a stop lands past the light that opens it, where its first panel stands in full. */
+  scroll-margin-top: -60svh;
   display: flex;
   flex-direction: column;
 }
+.stop-grid {
+  scroll-margin-top: 0;
+}
 .stick {
   flex: 1;
+  scroll-margin-top: -60svh;
 }
 .panel {
-  position: relative;
-  isolation: isolate;
-  max-width: 36rem;
-  margin-left: calc(-1 * var(--gutter));
-  padding: calc(var(--hud-h) + 2rem) 2rem 2rem var(--gutter);
+  position: sticky;
+  top: 0;
+  min-height: 100svh;
+  padding: calc(var(--hud-h) + 1rem) var(--gutter) calc(var(--map-h) + 1rem);
   display: grid;
-  gap: 1rem;
+  align-content: center;
+  color: var(--text);
 }
-/* The scrim: as dark as the text needs across the whole column, whatever glows behind it (the racing line,
-   the start lights, a photo wall), then a soft fade into the scene past the text's edge, and at its top
-   (in the panel's padding) and bottom (from the last line to 4rem below the panel). Not a box. */
+/* While the lap runs (src/lap/panels.ts): over the scene, one at a time. */
+html[data-live] .panel {
+  position: fixed;
+  inset: 0;
+  min-height: 0;
+  height: 100svh;
+  overflow: clip;
+  opacity: var(--at, 0);
+  pointer-events: none;
+}
+html[data-live] .panel[data-on] :is(a, button, .words > *) {
+  pointer-events: auto;
+}
+/* One longer than the screen starts at its top, and rolls. */
+.panel[data-tall] {
+  align-content: start;
+}
+.words {
+  display: grid;
+  gap: 1.125rem;
+  justify-items: start;
+  max-width: 30rem;
+}
+.panel[data-side="right"] .words {
+  margin-left: auto;
+}
+/* The set darkens a little behind the words, from their own side of the screen. */
 .panel::before {
   content: "";
   position: absolute;
-  inset: 0 calc(-1 * var(--scrim-fade)) -4rem 0;
+  inset: 0;
   z-index: -1;
   pointer-events: none;
-  background: linear-gradient(90deg, var(--scrim) calc(100% - var(--scrim-fade)), rgba(5, 5, 5, 0));
-  -webkit-mask-image: linear-gradient(transparent, #000 3rem, #000 calc(100% - 6rem), transparent);
-  mask-image: linear-gradient(transparent, #000 3rem, #000 calc(100% - 6rem), transparent);
+  background: linear-gradient(90deg, rgba(var(--shade), 0.74), rgba(var(--shade), 0.56) 28%, rgba(var(--shade), 0) 56%);
 }
-@media (min-width: 60rem) and (min-height: 45rem) {
-  .panel {
-    position: sticky;
-    /* A panel taller than the screen holds by its bottom edge (src/lap/panels.ts). */
-    top: var(--panel-top, 0px);
-  }
+.panel[data-side="right"]::before {
+  scale: -1 1;
 }
-/* Where the map sits beside the text (not the phone bar), a panel stops short of it: on tablets and
-   small laptops the text would otherwise run under the map's outline and labels. */
-@media (min-width: 48rem) and (min-height: 30rem) {
-  .panel {
-    max-width: min(36rem, calc(100% + var(--gutter) - var(--map-w)));
-  }
+.panel[data-side="whole"]::before {
+  content: none;
 }
-.stop-grid .display {
-  font-size: clamp(2.75rem, 1.4rem + 5vw, 6rem);
-}
+
+/* ── Type ── */
+.display,
 .title {
-  font-family: var(--font-display);
-  font-size: clamp(1.875rem, 1.3rem + 2vw, 3rem);
-  font-weight: 700;
-  line-height: 1.06;
-  letter-spacing: -0.03em;
+  font-family: var(--font);
+  font-weight: 800;
+  font-stretch: 118%;
   text-wrap: balance;
 }
-.sector {
-  color: var(--signal);
+.display {
+  font-size: clamp(3.25rem, 1.2rem + 6.2vw, 7.5rem);
+  line-height: 0.94;
+  letter-spacing: -0.035em;
+}
+.title {
+  font-size: clamp(2.25rem, 1.4rem + 2.7vw, 4rem);
+  line-height: 0.98;
+  letter-spacing: -0.03em;
+}
+.stop-pit-lane .title,
+.stop-paddock .title {
+  font-size: clamp(2rem, 1.4rem + 1.9vw, 3.25rem);
+}
+.which {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text);
+}
+.subtitle {
+  font-size: clamp(1.5rem, 1.2rem + 1vw, 2rem);
+  font-weight: 800;
+  font-stretch: 112%;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+.lede {
+  max-width: 27rem;
+  font-size: clamp(1.0625rem, 0.95rem + 0.42vw, 1.25rem);
+  line-height: 1.45;
+  letter-spacing: 0;
+  color: var(--text-2);
+}
+.meta {
+  font-weight: 500;
+  color: var(--text-2);
+}
+.from {
+  color: var(--text-3);
 }
 .actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem;
+  gap: 0.625rem;
+  margin-top: 0.375rem;
 }
 .links {
   display: flex;
   flex-wrap: wrap;
-  column-gap: 1.25rem;
+  column-gap: 1.5rem;
 }
-.moments {
-  display: grid;
-  gap: 0.625rem;
-  counter-reset: moment;
-}
-.moments li {
-  counter-increment: moment;
-  padding-left: 1.75rem;
-  position: relative;
-}
-.moments li::before {
-  content: counter(moment);
-  position: absolute;
-  left: 0;
-  color: var(--text-3);
-  font-variant-numeric: tabular-nums;
-}
-.moments h3 {
+.pill {
+  border-radius: 0.25rem;
+  color: var(--text);
   font-size: 1rem;
 }
-.moments p,
-.recorded,
-.meta,
-.coursework,
-.also-used,
-.from {
-  color: var(--text-2);
-  font-size: 0.9375rem;
+.pill.primary {
+  background: var(--text);
+  color: var(--on-text, #0c0c0d);
 }
-.limit {
-  padding-left: 0.875rem;
-  border-left: 2px solid var(--signal);
-  color: var(--text-2);
-  font-size: 0.9375rem;
+.text-link {
+  text-decoration-color: currentColor;
 }
-.limit-label {
-  display: block;
-  color: var(--signal);
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+.totals-block {
+  display: grid;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
 }
 .totals-caption {
-  font-size: 0.8125rem;
-  color: var(--text-3);
+  font-weight: 600;
 }
 .totals {
   display: flex;
-  gap: 2rem;
+  gap: 2.25rem;
+}
+.totals div {
+  display: grid;
 }
 .totals dt {
-  font-size: 0.8125rem;
-  color: var(--text-3);
+  order: 2;
+  font-weight: 500;
+  color: var(--text-2);
 }
 .totals dd {
-  font-size: 2rem;
-  font-weight: 700;
-  color: var(--signal);
+  font-size: clamp(3rem, 2rem + 3.4vw, 5rem);
+  font-weight: 800;
+  font-stretch: 118%;
+  line-height: 0.95;
+  letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
 }
-.thread-line {
-  max-width: 36rem;
-  margin: 2rem 0 4rem;
-  padding: 1rem 0;
-  font-size: clamp(1.25rem, 1rem + 1vw, 1.75rem);
+.approach {
+  display: grid;
+  gap: 0.875rem;
+  max-width: 31rem;
+  font-size: 1.125rem;
   font-weight: 600;
-  background: linear-gradient(90deg, var(--scrim), rgba(5, 5, 5, 0));
-  /* Its top and bottom fade within its padding: the words are never faded. */
-  -webkit-mask-image: linear-gradient(transparent, #000 1rem, #000 calc(100% - 1rem), transparent);
-  mask-image: linear-gradient(transparent, #000 1rem, #000 calc(100% - 1rem), transparent);
+  line-height: 1.35;
 }
-/* Where the map sits beside the text: the thread line stops short of it too. */
-@media (min-width: 48rem) and (min-height: 30rem) {
-  .thread-line {
-    max-width: min(36rem, calc(100% - var(--map-w) - 1rem));
-  }
+.approach .from {
+  font-size: 0.9375rem;
+  font-weight: 400;
 }
-.block {
+.contact-line {
+  font-size: clamp(1.875rem, 1.3rem + 2vw, 3rem);
+}
+.contact-email a {
+  font-size: clamp(1.25rem, 1rem + 1.1vw, 1.75rem);
+  font-weight: 700;
+  text-decoration-color: var(--hue);
+  text-decoration-thickness: 3px;
+  text-underline-offset: 0.25em;
+  overflow-wrap: anywhere;
+}
+
+/* ── The skills: in the corners round the open car, a line from each to its part ── */
+.skills {
   display: grid;
   gap: 1rem;
-  margin-bottom: 2rem;
 }
-.block h3 {
-  font-size: 1.0625rem;
+.skills dt {
+  font-size: 1.1875rem;
+  font-weight: 800;
+  font-stretch: 112%;
+  line-height: 1.25;
 }
-.projects {
-  display: grid;
-  gap: 1.5rem;
+.skills dd {
+  max-width: 17rem;
+  color: var(--text-2);
 }
-.stints {
-  display: grid;
-  gap: 1.5rem;
+.leaders {
+  display: none;
+}
+@media (min-width: 60rem) and (min-height: 34rem) {
+  html[data-live] .panel[data-side="whole"] {
+    align-content: stretch;
+  }
+  html[data-live] .panel[data-side="whole"] .words {
+    max-width: none;
+    height: 100%;
+    grid-template-rows: auto 1fr;
+    justify-items: stretch;
+  }
+  html[data-live] .skills {
+    grid-template: "data cloud" 1fr "practice front" auto / 1fr 1fr;
+    align-items: start;
+  }
+  html[data-live] .skills div:nth-child(1) { grid-area: front; }
+  html[data-live] .skills div:nth-child(2) { grid-area: data; }
+  html[data-live] .skills div:nth-child(3) { grid-area: cloud; }
+  html[data-live] .skills div:nth-child(4) { grid-area: practice; }
+  html[data-live] .skills div {
+    width: 17rem;
+  }
+  html[data-live] .skills div:nth-child(odd) {
+    justify-self: end;
+  }
+  html[data-live] .leaders {
+    display: block;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    fill: none;
+    stroke: var(--text);
+    stroke-width: 1.5;
+  }
+  .leaders circle {
+    fill: var(--hue);
+    stroke: none;
+  }
 }
 
-/* ── The pit lane: a garage per project, each a button that opens its sheet ── */
-.garages {
-  display: grid;
-  gap: 0.25rem;
-  margin-left: -0.75rem;
-}
-.garage {
-  display: grid;
-  gap: 0.125rem;
-  width: 100%;
-  min-height: 2.75rem;
-  padding: 0.5rem 0.75rem;
-  border: 0;
-  border-radius: 0.5rem;
-  background: none;
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: background-color 0.2s var(--ease), box-shadow 0.3s var(--ease);
-}
-.garage-title {
-  font-weight: 600;
-  text-decoration: underline;
-  text-decoration-color: transparent;
-  text-underline-offset: 0.2em;
-  transition: text-decoration-color 0.2s var(--ease);
-}
-.garage-meta {
-  font-size: 0.875rem;
-  color: var(--text-3);
-}
-@media (hover: hover) {
-  .garage:hover {
-    background: rgba(239, 236, 228, 0.06);
-  }
-  .garage:hover .garage-title {
-    text-decoration-color: var(--signal);
-  }
-}
-/* The project whose garage the camera is at. */
-li[data-now] .garage {
-  box-shadow: inset 2px 0 var(--signal);
-}
-
-/* ── Sheets: a project's words and links, over the lap ── */
+/* ── Sheets: what is longer than a panel, over the lap ── */
 .sheet {
+  --text: #f4f1ea;
+  --text-2: rgba(244, 241, 234, 0.86);
+  --text-3: rgba(244, 241, 234, 0.72);
+  --fill: rgba(244, 241, 234, 0.12);
+  --focus: #f4f1ea;
   width: min(36rem, calc(100% - 2rem));
   max-height: calc(100svh - 2rem);
   margin: auto;
-  padding: 2rem;
-  border: 1px solid rgba(239, 236, 228, 0.14);
-  border-radius: 0.75rem;
-  background: #0c0c0b;
+  padding: clamp(1.25rem, 4vw, 2.25rem);
+  border: 0;
+  border-top: 4px solid var(--hue);
+  background: #0c0c0d;
   color: var(--text);
   overflow: auto;
   overscroll-behavior: contain;
+}
+.sheet.wide {
+  width: min(64rem, calc(100% - 2rem));
 }
 .sheet[open] {
   display: grid;
@@ -566,19 +604,72 @@ li[data-now] .garage {
   animation: sheet-in 0.45s var(--ease) both;
 }
 .sheet::backdrop {
-  background: rgba(5, 5, 5, 0.72);
+  background: rgba(0, 0, 0, 0.7);
 }
 .sheet h2:focus {
   outline: none;
 }
-.sheet .meta {
-  color: var(--text-3);
-  font-size: 0.875rem;
+.sheet .title {
+  font-size: clamp(1.75rem, 1.4rem + 1.4vw, 2.5rem);
 }
-.sheet .actions {
+.sheet > p {
+  max-width: 44rem;
+}
+.sheet h3 {
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.fine {
+  font-size: 0.9375rem;
+  color: var(--text-3);
+}
+.moments {
+  display: grid;
+  gap: 1.5rem;
+}
+.moments li {
+  display: grid;
+  gap: 0.375rem;
+  align-content: start;
+}
+.moments img {
+  width: 100%;
+  height: auto;
+  max-height: 22rem;
+  object-fit: contain;
+  object-position: 0 0;
+  margin-bottom: 0.375rem;
+}
+.moments p {
+  color: var(--text-2);
+}
+@media (min-width: 60rem) {
+  .moments {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .moments img {
+    height: 13rem;
+    object-fit: cover;
+  }
+}
+.stints {
+  display: grid;
+  gap: 1.75rem;
+}
+.points {
+  display: grid;
+  gap: 0.375rem;
   margin-top: 0.5rem;
+  padding-left: 1.1rem;
+  list-style: disc;
+  max-width: 48rem;
+  color: var(--text-2);
 }
 /* The checker's sheet: its note under the heading, its card as on the basic page. */
+.sheet.try {
+  --signal: #ffc61a;
+}
 .sheet.try .try-note {
   margin-top: 0;
   text-align: left;
@@ -597,295 +688,77 @@ li[data-now] .garage {
     animation: none;
   }
 }
-.when {
-  color: var(--text-3);
-  font-size: 0.875rem;
-  font-variant-numeric: tabular-nums;
-}
-.points {
-  display: grid;
-  gap: 0.375rem;
-  margin-top: 0.5rem;
-  color: var(--text-2);
-}
-.approach {
-  display: grid;
-  gap: 0.5rem;
-}
-.skills div {
-  display: grid;
-  grid-template-columns: 11rem 1fr;
-  gap: 1rem;
-}
-.skills dt {
-  color: var(--text-3);
-}
-.contact-email a {
-  font-size: clamp(1.375rem, 1rem + 1.6vw, 2.25rem);
-  font-weight: 600;
-  text-decoration-color: var(--signal);
-  text-underline-offset: 0.2em;
-  overflow-wrap: anywhere;
-}
 
-/* ── Phones, narrow windows and short ones (a phone on its side): the map becomes a bar of numbered
-   stops along the bottom, its current stop lit ── */
-@media (max-width: 47.99rem), (max-height: 29.99rem) {
+/* ── Phones, narrow windows and short ones: the words along the foot, the set over them ── */
+@media (max-width: 59.99rem), (max-height: 33.99rem) {
   :root {
-    --map-h: 3.25rem;
-    --hud-h: 3.25rem;
+    --hud-h: 3.5rem;
+    --map-h: 3.5rem;
   }
-  .hud {
-    gap: 0.875rem;
-  }
-  .counter,
   .speed {
     display: none;
+  }
+}
+@media (max-width: 59.99rem) and (orientation: portrait) {
+  html[data-live] .panel:not([data-tall]) {
+    align-content: end;
+  }
+  .panel[data-side="right"] .words {
+    margin-left: 0;
+  }
+  .panel::before,
+  .panel[data-side="right"]::before,
+  .panel[data-side="whole"]::before {
+    content: "";
+    scale: none;
+    background: linear-gradient(0deg, rgba(var(--shade), 0.72), rgba(var(--shade), 0.6) 38%, rgba(var(--shade), 0) 68%);
+  }
+  .words {
+    gap: 0.75rem;
+  }
+}
+@media (max-width: 47.99rem) {
+  .hud {
+    gap: 1rem;
   }
   /* Short of room, the name takes two lines rather than push the links off screen. */
   .wordmark {
     white-space: normal;
-    line-height: 1.15;
+    line-height: 1.1;
+  }
+  .hud-link {
+    font-size: 0.875rem;
+  }
+  .map ol {
+    gap: 0.25rem;
+  }
+  .map a:is(:hover, :focus-visible):not([aria-current="step"]) .map-label {
+    opacity: 0;
+  }
+  .map li:nth-child(n + 6) .map-label {
+    position: absolute;
+    right: 0;
+  }
+  .totals {
+    gap: 1.5rem;
+  }
+  .skills {
+    grid-template-columns: 1fr 1fr;
+    font-size: 0.9375rem;
+    line-height: 1.4;
   }
   .entry {
-    max-width: calc(100vw - 1rem);
-    gap: 0.375rem;
-    padding: 0.375rem;
+    left: var(--gutter);
+    top: calc(var(--hud-h) + 0.5rem);
+    bottom: auto;
   }
   .entry .pill {
     padding: 0 0.875rem;
     font-size: 0.9375rem;
   }
-  .map {
-    inset: auto 0 0;
-    gap: 0;
-    padding: 0 0.5rem env(safe-area-inset-bottom);
-    background: var(--bg);
-    border-top: 1px solid rgba(239, 236, 228, 0.12);
-    /* A solid bar on phones: it takes the taps it covers. */
-    pointer-events: auto;
-  }
-  .map-trace,
-  .map-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-  .map ol {
-    width: 100%;
-    display: grid;
-    grid-template-columns: repeat(7, 1fr);
-  }
-  .map a {
-    justify-content: center;
-    min-height: var(--map-h);
-    line-height: 1;
-  }
-  .map-n {
-    width: auto;
-    text-align: center;
-  }
-  .map a[aria-current="step"] {
-    box-shadow: inset 0 2px var(--signal);
-  }
-  /* The bar is solid: no wash behind it. */
-  #track::before {
-    content: none;
-  }
-  .panel {
-    max-width: none;
-    margin-right: calc(-1 * var(--gutter));
-    padding-right: var(--gutter);
-    /* The scrim fades out over its last 3rem: the text stops above it. */
-    padding-bottom: 3rem;
-  }
-  /* Every chapter but the grid arrives as a shot, then its words: almost half a screen of scene before
-     its first panel, which starts where its scrim has faded in. */
-  .stop:not(.stop-grid) > .stick:first-child > .panel {
-    margin-top: 45svh;
-    padding-top: 3rem;
-  }
-  /* The scrim fades in over 3rem above the text and out over 3rem below it: no hard black edge. */
-  .panel::before {
-    inset: 0;
-    -webkit-mask-image: none;
-    mask-image: none;
-    background: linear-gradient(180deg, rgba(5, 5, 5, 0), var(--scrim) 3rem, var(--scrim) calc(100% - 3rem), rgba(5, 5, 5, 0));
-  }
-  .skills div {
-    grid-template-columns: 1fr;
-    gap: 0.25rem;
-  }
 }
-
-/* ── Pins over the pit lane's garages (src/lap/pins.ts): a pointer shortcut to each project's sheet ── */
-.pins {
-  position: fixed;
-  inset: 0;
-  z-index: 2;
-  pointer-events: none;
-}
-.pin {
-  position: absolute;
-  left: 0;
-  top: 0;
-  padding: 0.3rem 0.75rem;
-  border: 1px solid rgba(239, 236, 228, 0.28);
-  border-radius: 999px;
-  background: rgba(5, 5, 5, 0.78);
-  color: var(--text);
-  font: inherit;
-  font-size: 0.8125rem;
-  line-height: 1.3;
-  white-space: nowrap;
-  cursor: pointer;
-  visibility: hidden;
-  opacity: 0;
-  transition: opacity 0.3s var(--ease), border-color 0.2s var(--ease), visibility 0s linear 0.3s;
-  will-change: transform;
-}
-/* The stem, down to the top of the garage's opening. */
-.pin::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: 100%;
-  width: 1px;
-  height: 12px;
-  background: rgba(239, 236, 228, 0.4);
-}
-.pin[data-shown] {
-  visibility: visible;
-  opacity: 1;
-  pointer-events: auto;
-  transition: opacity 0.3s var(--ease), border-color 0.2s var(--ease);
-}
-.pin:hover {
-  border-color: var(--signal);
-}
-@media (prefers-reduced-motion: reduce) {
-  .pin,
-  .pin[data-shown] {
-    transition: none;
-  }
-}
-@media (max-width: 47.99rem), (max-height: 29.99rem) {
-  .pins {
-    display: none;
-  }
-}
-
-/* ── The thread's words on the racing line (src/lap/thread.ts): the evidence riding from tool to tool ── */
-.carry {
-  position: fixed;
-  inset: 0;
-  z-index: 2;
-  pointer-events: none;
-}
-.carried {
-  position: absolute;
-  left: 0;
-  top: 0;
-  padding: 0.2rem 0.55rem;
-  border: 1px solid rgba(212, 255, 58, 0.45);
-  border-radius: 0.25rem;
-  background: rgba(5, 5, 5, 0.72);
-  color: var(--signal);
-  font-size: 0.8125rem;
-  line-height: 1.3;
-  white-space: nowrap;
-  transform-origin: 0 0;
-  visibility: hidden;
-  opacity: 0;
-  transition: opacity 0.3s var(--ease), visibility 0s linear 0.3s;
-  will-change: transform;
-}
-/* The vehicle counter's mark: an empty detection box. */
-.carried[data-box] {
-  width: 2.6rem;
-  height: 1.6rem;
-  padding: 0;
-  border: 1.5px solid var(--signal);
-  border-radius: 0.125rem;
-  background: none;
-}
-.carried[data-shown] {
-  visibility: visible;
-  opacity: 1;
-  transition: opacity 0.3s var(--ease);
-}
-@media (prefers-reduced-motion: reduce) {
-  .carried,
-  .carried[data-shown] {
-    transition: none;
-  }
-}
-@media (max-width: 47.99rem), (max-height: 29.99rem) {
-  .carry {
-    display: none;
-  }
-}
-
-/* ── The cursor (src/lap/cursor.ts): a ring that trails a fine pointer as an accent. The system's own
-   pointer stays: an enlarged one is kept, and one shows even while loading holds the page (the ring
-   can't move then). Gone over text fields and whenever a sheet is open ── */
-.cursor {
-  position: fixed;
-  left: 0;
-  top: 0;
-  z-index: 40;
-  width: 28px;
-  height: 28px;
-  margin: -14px 0 0 -14px;
-  border: 1px solid rgba(239, 236, 228, 0.55);
-  border-radius: 50%;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.2s var(--ease), scale 0.25s var(--ease), border-color 0.2s var(--ease);
-  will-change: transform;
-}
-.cursor[data-shown] {
-  opacity: 1;
-}
-.cursor[data-state="link"] {
-  scale: 1.6;
-  border-color: var(--signal);
-}
-.cursor[data-state="text"] {
-  opacity: 0;
-}
-html[data-dialog] .cursor {
-  display: none;
-}
-
-/* ── Debug flags (src/lap/flags.ts) ── */
-.clean .hud,
-.clean .map {
-  visibility: hidden;
-}
-/* A shown pin or word is visible on its own, so the box goes. */
-.clean .pins,
-.clean .carry {
-  display: none;
-}
-.perf {
-  position: fixed;
-  left: var(--gutter);
-  bottom: calc(var(--map-h) + 1rem);
-  z-index: 30;
-  padding: 0.25rem 0.5rem;
-  border-radius: 0.375rem;
-  background: rgba(5, 5, 5, 0.8);
-  color: var(--signal);
-  font: 0.75rem/1.3 ui-monospace, SFMono-Regular, Consolas, monospace;
-  pointer-events: none;
-}
-
 /* The narrowest phones: the sound toggle shows its bars alone; "Sound" stays its name for screen readers. */
-@media (max-width: 22.49rem) {
+@media (max-width: 24.49rem) {
   .sound-toggle {
     min-width: 1.5rem;
     justify-content: center;
@@ -898,4 +771,51 @@ html[data-dialog] .cursor {
     clip-path: inset(50%);
     white-space: nowrap;
   }
+}
+
+/* ── The cursor (src/lap/cursor.ts): a ring that trails a fine pointer as an accent. The system's own
+   pointer stays ── */
+.cursor {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 40;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  border: 1.5px solid var(--hue);
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s var(--ease), scale 0.25s var(--ease);
+  will-change: transform;
+}
+.cursor[data-shown] {
+  opacity: 1;
+}
+.cursor[data-state="link"] {
+  scale: 1.6;
+}
+.cursor[data-state="text"] {
+  opacity: 0;
+}
+html[data-dialog] .cursor {
+  display: none;
+}
+
+/* ── Debug flags (src/lap/flags.ts) ── */
+.clean :is(.hud, .map, .panel) {
+  visibility: hidden;
+}
+.perf {
+  position: fixed;
+  left: var(--gutter);
+  bottom: calc(var(--map-h) + 1rem);
+  z-index: 30;
+  padding: 0.25rem 0.5rem;
+  background: rgba(0, 0, 0, 0.8);
+  color: #f4f1ea;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
 }

@@ -1,6 +1,6 @@
 import { AudioProcessor } from "@audiorective/core";
 import { WARP } from "../look/warp";
-import { rng } from "../world/random";
+import { rng } from "../random";
 import type { Cue } from "./cues";
 import { midiHz } from "./mix";
 
@@ -16,14 +16,14 @@ function noise(ctx: BaseAudioContext): AudioBuffer {
 }
 
 /** The shortest time between two of the same moment, seconds: a sector line no oftener than the warp
-    fires; a garage door often enough for each of a steady pass through the pit lane (about 0.4 s apart),
-    not so often that scrolling to and fro at a door rattles it; the rest at most once a second. */
+    fires; a board's shutter often enough for each of a steady pass through the pit lane (about 0.4 s apart),
+    not so often that scrolling to and fro at a board rattles it; the rest at most once a second. */
 const GAP: Record<Cue, number> = { lights: 1, sector: WARP.cooldown, verdict: 1, garage: 0.2, finish: 1 };
 
 /** One sound being built: its sources (it is let go when the last ends) and its envelope. */
 type Voice = { at: number; env: GainNode; sources: AudioScheduledSourceNode[] };
 
-/** The lap's moments: the start lights, each sector line, the scam verdict, the garage doors, the finish.
+/** The lap's moments: the start lights, each sector line, the scam verdict, the projects' boards, the finish.
     Each plays through the master, with a little of it sent to the room. */
 export class Sfx extends AudioProcessor {
   private readonly _out: GainNode;
@@ -162,7 +162,7 @@ export class Sfx extends AudioProcessor {
     this._osc(v, "triangle", 990, t, t + 0.62);
   }
 
-  /** A roller door rattling up, arriving at a garage. */
+  /** A shutter rattling up as a project's board lights. */
   private garage(v: Voice): void {
     const t = v.at;
     const am = new GainNode(this.context, { gain: 0.5 });

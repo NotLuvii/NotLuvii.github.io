@@ -1,0 +1,136 @@
+import { Color, Fog, Group, type Object3D, type PerspectiveCamera, type Scene, type Texture, type WebGLRenderer } from "three";
+import { lap } from "../../content";
+import { chapterAt, type StopId } from "../chapters";
+import type { Vec3 } from "../keyframes";
+import type { Tier } from "../tier";
+import { buildSet, type SetProps } from "./build";
+import { buildCar, type Car } from "./car";
+import { buildDust } from "./dust";
+import { buildFloor, type Floor } from "./floor";
+import { buildHaze } from "./haze";
+import { buildRig, createStudios } from "./rig";
+import { carAt, LOOKS } from "./sets";
+
+/* The lap's world: one stage, set seven ways. The haze, the floor, the lamps, the dust and the car are
+   always there and only change; what else stands on a set is shown while its chapter plays. */
+
+export type World = {
+  group: Group;
+  /** Sets the stage for lap progress t, `time` seconds on the ambient clock, seen from `camera`. */
+  set(t: number, time: number, camera: Vec3): void;
+  /** The floor's mirror, just before the scene draws. */
+  before(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera): void;
+  /** The car's model has come, with its shadow. */
+  car(model: Object3D, shadow?: Texture): void;
+  /** The vehicle counter's camera has. */
+  camera(model: Object3D): void;
+  /** The asphalt's grain has. */
+  dress(maps: Parameters<Floor["dress"]>[0]): void;
+  resize(width: number, height: number): void;
+  retier(tier: Tier): void;
+  /** Draws every set once more than it shows, so their shaders are known before their chapters come. */
+  all(show: boolean): void;
+  /** After a lost GPU context: the studios' reflections are made again. */
+  refresh(): void;
+  /** What is on show (for the tests). */
+  state(): { stop: StopId; car: boolean; open: number; lights: number };
+  /** A car part's middle, in the world. */
+  part(name: string): Vec3 | null;
+};
+
+const ids = lap.stops.map((s) => s.id) as StopId[];
+/** A wheel's radius, for how far it turns as the car rolls. */
+const WHEEL = 0.33;
+
+export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): World {
+  const group = new Group();
+  group.name = "world";
+  const haze = buildHaze();
+  const floor = buildFloor(tier);
+  const rig = buildRig(tier !== "low");
+  const dust = buildDust(tier === "low" ? 160 : 420);
+  group.add(haze.mesh, floor.mesh, rig.group, dust.points);
+  const sets = new Map<StopId, SetProps>(ids.map((id) => [id, buildSet(id, tier)]));
+  for (const [id, s] of sets) {
+    s.group.name = `set:${id}`;
+    s.group.visible = false;
+    group.add(s.group);
+  }
+  const studios = createStudios(renderer);
+  const fog = new Fog(0, 8, 30);
+  scene.fog = fog;
+  const background = scene.background as Color;
+
+  let car: Car | undefined;
+  let carIn = NaN;
+  let showing: StopId = "grid";
+  let open = 0;
+  let started = NaN;
+  let light = false;
+
+  return {
+    group,
+    set(t, time, camera) {
+      const { index, local } = chapterAt(t);
+      const id = ids[index];
+      if (Number.isNaN(started)) started = time;
+      if (id !== showing) sets.get(showing)!.group.visible = false;
+      showing = id;
+      const set = sets.get(id)!;
+      set.group.visible = true;
+      const look = LOOKS[id];
+      haze.set(look.haze, time, camera);
+      floor.set(look.floor);
+      rig.set(look.rig);
+      scene.environment = studios.of(look.studio);
+      scene.environmentIntensity = look.shine;
+      fog.color.setRGB(...look.haze.haze);
+      [fog.near, fog.far] = look.fog;
+      background.setRGB(...look.haze.haze);
+      light = look.ink === "dark";
+      dust.set({ ...look.dust, time, camera, height: renderer.domElement.height });
+      set.update(local, time, time - started);
+      set.trails?.set({ color: look.hue, head: Math.min(1, 0.25 + local * 1.4), time, power: look.trails });
+      if (car) {
+        const p = carAt(id, local, time);
+        open = p.open;
+        if (Number.isNaN(carIn)) carIn = time;
+        car.set({ at: p.at, turn: p.turn, open: p.open, roll: p.drive / WHEEL, hue: id === "paddock" ? LOOKS.grid.hue : look.hue, heat: p.heat, lamp: p.lamp });
+        // Its shadow lies under it, and thins as its floor comes away.
+        const spot = floor.mesh.userData.car as number[];
+        [spot[0], spot[1], spot[2], spot[3]] = [p.at[0], p.at[2], p.turn, (light ? 0.75 : 0.95) * (1 - 0.45 * p.open)];
+      }
+    },
+    before(r, s, c) {
+      if (LOOKS[showing].floor.shine > 0) floor.reflect(r, s, c, [dust.points]);
+    },
+    car(model, shadow) {
+      car = buildCar(model);
+      group.add(car.group);
+      if (shadow) (floor.mesh.userData.shadow as (t: Texture) => void)(shadow);
+    },
+    camera(model) {
+      const mount = group.getObjectByName("camera-mount");
+      model.scale.setScalar(1.55);
+      model.rotation.set(0.3, 2.75, 0, "YXZ");
+      model.traverse((o) => (o.castShadow = true));
+      mount?.add(model);
+    },
+    dress: floor.dress,
+    resize: (w, h) => floor.resize(w, h),
+    retier(next) {
+      floor.retier(next);
+      rig.shadows(next !== "low");
+    },
+    all(show) {
+      for (const [id, s] of sets) s.group.visible = show || id === showing;
+    },
+    refresh: () => studios.clear(),
+    state: () => ({ stop: showing, car: !!car, open, lights: 0 }),
+    part(name) {
+      if (!car) return null;
+      const v = car.where(name);
+      return [v.x, v.y, v.z];
+    },
+  };
+}

@@ -1,5 +1,5 @@
 import { DataTexture, LinearFilter, RedFormat, UnsignedByteType } from "three";
-import { rng } from "../world/random";
+import { rng } from "../random";
 
 /** The lens dirt, generated (no asset, no licence): soft specks and a few faint smudges on mostly clean
     glass, one channel. It shows only where bloom and streaks light it. Deterministic for a seed. */

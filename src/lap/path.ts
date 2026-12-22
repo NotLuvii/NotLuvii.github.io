@@ -1,129 +1,94 @@
-import { garageSlot, HOLD } from "./garages";
-import { lap } from "../content";
-import { globalT, type StopId } from "./chapters";
-import { circuit, CORNERS, PIT_LANE } from "./circuit";
-import { createPath, type Keyframe } from "./keyframes";
-import { LANDMARKS, type Landmark } from "./landmarks";
+import { lap, more, roles } from "../content";
+import { BEATS, chapterAt, globalT, type StopId } from "./chapters";
+import { createPath, type Keyframe, type Pose, type Vec3 } from "./keyframes";
 
-/* The camera's lap: it rides the racing line at about driver-eye height, pulls up and out to frame each
-   chapter's landmark at its reading moment, drops into the pit lane and stops at a garage per project,
-   looks over the paddock, then rises over the final hairpin and comes back down the straight to the finish.
-   Every position is a lap position (u), a side offset and a height, so the path follows the circuit. */
+/* The camera: seven short films, one a set, each composed about the car at the middle of its set. One set
+   gives way to the next inside the light between them (look/passage.ts), so each film starts and ends at a
+   run, and nothing joins their ends. */
 
-type Shot = {
-  u: number;
-  side?: number;
-  height: number;
-  lookU: number;
-  lookSide?: number;
-  lookHeight?: number;
-  fov: number;
-  roll?: number;
-  /** Focus on this landmark (its middle), where the camera looks past it at a reading moment. */
-  focusOn?: Landmark;
-};
-
+/** A shot within a stop: `at` its place in the stop (0–1). */
+type Shot = Omit<Keyframe, "at"> & { at: number };
 const stops: StopId[] = lap.stops.map((s) => s.id);
+/** The middle of panel i of n: where its shot settles. */
+const beat = (i: number, n: number) => (i + 0.5) / n;
 
-/** A keyframe `local` (0 to 1) of the way through `stop`. Positions are lap positions: `side` defaults
-    to the racing line there, `lookSide` to the racing line at the look point, `lookHeight` to `height`. */
-export function kf(stop: StopId, local: number, o: Shot): Keyframe {
-  const k: Keyframe = {
-    at: globalT(stops.indexOf(stop), local),
-    pos: circuit.at(o.u, o.side ?? circuit.line(o.u), o.height),
-    look: circuit.at(o.lookU, o.lookSide ?? circuit.line(o.lookU), o.lookHeight ?? o.height),
-    fov: o.fov,
-    u: o.u,
-  };
-  if (o.roll !== undefined) k.roll = o.roll;
-  if (o.focusOn) {
-    const c = circuit.at(o.focusOn.u, o.focusOn.side, o.focusOn.height + o.focusOn.size[1] / 2);
-    k.focus = Math.hypot(c[0] - k.pos[0], c[1] - k.pos[1], c[2] - k.pos[2]);
-  }
-  return k;
-}
-
-/** Metres along the lap, as a lap position. */
-const m = (metres: number) => metres / circuit.length;
-const T = CORNERS.map((c) => c.u);
-const [T1, T2, T3, , T5, T6, T7, T8] = T;
-const one = (kind: Landmark["kind"]) => LANDMARKS.find((l) => l.kind === kind)!;
-const gantry = one("gantry");
-const screen = LANDMARKS.find((l) => l.kind === "screen" && l.stop === "scam-detection")!;
-const tower = one("tower");
-const bridge = one("bridge");
-const paddock = one("paddock");
-const finish = one("finish");
-const garages = LANDMARKS.filter((l) => l.kind === "garage");
-/** Look straight at a landmark's middle. */
-const at = (l: Landmark) => ({ lookU: l.u, lookSide: l.side, lookHeight: l.height + l.size[1] / 2 });
-/** Driving: on the racing line at eye height, looking `ahead` metres up the line. */
-const drive = (u: number, ahead: number, fov: number, height = 1.6) => ({ u, height, lookU: u + m(ahead), lookHeight: height - 0.1, fov });
-
-const pitSide = PIT_LANE.side + 12; // beside the pit wall, far enough back to see a whole garage
-
-export const KEYFRAMES: Keyframe[] = [
-  // The grid: high behind the start line, looking up the straight through the gantry; settling down.
-  kf("grid", 0, { u: -m(40), side: -4, height: 9, lookU: gantry.u + m(60), lookSide: 0, lookHeight: 3, fov: 46 }),
-  kf("grid", 0.45, { u: -m(24), side: -2, height: 5, lookU: gantry.u + m(55), lookSide: 0, lookHeight: 2.5, fov: 48, focusOn: gantry }),
-  kf("grid", 0.8, { u: -m(8), height: 2.2, lookU: m(50), lookHeight: 1.8, fov: 50, focusOn: gantry }),
-
-  // Sector 1: flat out up the main straight, then up and out to the screen in turn 1's braking zone.
-  kf("scam-detection", 0, drive(m(6), 45, 52)),
-  kf("scam-detection", 0.12, drive(m(150), 60, 56)),
-  kf("scam-detection", 0.26, drive(m(360), 70, 58)),
-  kf("scam-detection", 0.38, { u: screen.u - m(85), side: -1, height: 4, ...at(screen), fov: 48 }),
-  kf("scam-detection", 0.5, { u: screen.u - m(48), side: -3, height: 7, ...at(screen), fov: 44 }),
-  kf("scam-detection", 0.64, { u: screen.u - m(38), side: -4, height: 7.5, ...at(screen), fov: 42 }),
-  kf("scam-detection", 0.78, { u: screen.u - m(14), side: -2, height: 4, lookU: T1, lookHeight: 1.5, fov: 48 }),
-  kf("scam-detection", 0.9, drive(T1 - m(30), 30, 50)),
-
-  // Sector 2: through turn 1 and the kink, then up beside the timing tower in the esses.
-  kf("resume-analyzer", 0, drive(T1, 30, 50)),
-  kf("resume-analyzer", 0.12, drive(T1 + m(45), 35, 52)),
-  kf("resume-analyzer", 0.24, drive(T2, 35, 52)),
-  kf("resume-analyzer", 0.36, { u: T3 - m(5), height: 6, ...at(tower), fov: 48 }),
-  kf("resume-analyzer", 0.5, { u: tower.u - m(40), side: -5, height: 12, ...at(tower), fov: 44 }),
-  kf("resume-analyzer", 0.64, { u: tower.u - m(28), side: -6, height: 13, ...at(tower), fov: 42 }),
-  kf("resume-analyzer", 0.8, { u: T5, height: 4, lookU: T6, lookHeight: 1.5, fov: 48 }),
-  kf("resume-analyzer", 0.92, drive(T6, 40, 52)),
-
-  // Sector 3: onto the back straight, up and out to the camera bridge, then under it.
-  kf("vehicle-counter", 0, drive(T6 + m(45), 50, 54)),
-  kf("vehicle-counter", 0.1, drive(T6 + m(95), 70, 56)),
-  kf("vehicle-counter", 0.22, drive(bridge.u - m(170), 80, 56)),
-  kf("vehicle-counter", 0.38, { u: bridge.u - m(75), side: 3, height: 4.5, ...at(bridge), fov: 48 }),
-  kf("vehicle-counter", 0.5, { u: bridge.u - m(45), side: 6, height: 6, ...at(bridge), fov: 44 }),
-  kf("vehicle-counter", 0.64, { u: bridge.u - m(30), side: 5, height: 5.5, ...at(bridge), fov: 42 }),
-  kf("vehicle-counter", 0.8, drive(bridge.u + m(40), 70, 54, 2)),
-  kf("vehicle-counter", 0.93, drive(T7 - m(120), 70, 54)),
-
-  // The pit lane: round turn 7, off the track, then a sideways tracking shot along the garages: the
-  // camera faces them square on, eases to a stop at each one (its project's moment) and moves on.
-  kf("pit-lane", 0, drive(T7 - m(40), 30, 50)),
-  kf("pit-lane", 0.05, drive(T7, 30, 50)),
-  kf("pit-lane", 0.11, { u: PIT_LANE.from - m(20), side: -12, height: 3, lookU: PIT_LANE.from + m(40), lookSide: PIT_LANE.side, lookHeight: 3, fov: 50 }),
-  kf("pit-lane", 0.19, { u: garages[0].u - m(40), side: pitSide, height: 4.5, lookU: garages[0].u - m(22), lookSide: garages[0].side, lookHeight: 3, fov: 50 }),
-  ...garages.flatMap((g, i) => {
-    const slot = garageSlot(i, garages.length);
-    const face = (du: number) => ({ u: g.u + m(du), side: pitSide, height: 4.5, lookU: g.u + m(du), lookSide: g.side, lookHeight: 3, fov: 50 });
-    return [kf("pit-lane", slot, face(-3)), kf("pit-lane", slot + HOLD, face(3))];
-  }),
-  kf("pit-lane", 0.95, { u: garages[garages.length - 1].u + m(22), side: pitSide - 4, height: 5, ...at(paddock), fov: 48 }),
-
-  // The paddock: up over the last garage's roof to look down on it, then west along the bottom of the
-  // lap and round over the final hairpin (the turn follows the track, so it never whips).
-  kf("paddock", 0, { u: paddock.u - m(15), side: pitSide - 6, height: 6, ...at(paddock), fov: 46 }),
-  kf("paddock", 0.25, { u: paddock.u - m(10), side: -30, height: 9, ...at(paddock), fov: 44 }),
-  kf("paddock", 0.5, { u: paddock.u - m(5), side: -38, height: 12, ...at(paddock), fov: 42 }),
-  kf("paddock", 0.66, { u: paddock.u, side: -40, height: 13, lookU: paddock.u + m(50), lookSide: -60, lookHeight: 4, fov: 44 }),
-  kf("paddock", 0.8, { u: paddock.u + m(30), side: -30, height: 14, lookU: T8 - m(10), lookSide: -10, lookHeight: 4, fov: 46 }),
-  kf("paddock", 0.92, { u: T8 - m(25), side: -18, height: 14, lookU: T8 + m(20), lookSide: 0, lookHeight: 4, fov: 48 }),
-
-  // The finish: back down onto the straight, the finish gantry ahead.
-  kf("contact", 0, { u: T8 + m(25), height: 10, lookU: finish.u, lookSide: 0, lookHeight: 4, fov: 48 }),
-  kf("contact", 0.5, { u: finish.u - m(45), height: 3, lookU: finish.u + m(40), lookSide: 0, lookHeight: 4, fov: 46, focusOn: finish }),
-  kf("contact", 1, { u: finish.u - m(25), height: 2.2, lookU: finish.u + m(60), lookSide: 0, lookHeight: 4, fov: 46 }),
+/** Where each project's camera stands and looks (the first has the big screen), about the car: a different
+    part of it stands in front each time, and its board beyond (set/build.ts puts it there). */
+export const PIT: { pos: Vec3; look: Vec3; fov: number; shift: number }[] = [
+  { pos: [-3.5, 0.95, 4.5], look: [1.2, 1.1, -1.7], fov: 36, shift: 1 },
+  { pos: [-3.3, 0.7, 2.9], look: [0.3, 0.98, 0.2], fov: 37, shift: 1 },
+  { pos: [-1.9, 1.05, 4.6], look: [0, 1.0, 0.4], fov: 36, shift: -1 },
+  { pos: [0.7, 0.55, 5.6], look: [0.2, 0.9, 0.9], fov: 34, shift: 1 },
+  { pos: [3.1, 0.8, 3.3], look: [0.1, 1.0, -0.2], fov: 37, shift: -1 },
+  { pos: [3.9, 0.75, -2.6], look: [0.2, 1.0, -0.9], fov: 38, shift: 1 },
+  { pos: [2.2, 0.95, -5.2], look: [0, 1.0, -1.2], fov: 36, shift: -1 },
 ];
 
-export const PATH = createPath(KEYFRAMES);
+const n = BEATS.paddock;
+const shots: Record<StopId, Shot[]> = {
+  grid: [
+    { at: 0, pos: [1.35, 0.4, 5.9], look: [0.05, 0.9, -0.6], fov: 34, shift: 1, roll: -1.5, focus: 3.6 },
+    { at: 0.42, pos: [1.0, 0.44, 5.4], look: [0.02, 0.92, -0.6], fov: 34, shift: 1, roll: -1, focus: 3.2 },
+    { at: 0.72, pos: [0.1, 0.62, 5.4], look: [0, 1.2, -1.2], fov: 36, shift: 0.2 },
+    { at: 1, pos: [0, 1.15, 4.6], look: [0, 1.7, -4], fov: 58, shift: 0 },
+  ],
+  "scam-detection": [
+    { at: 0, pos: [-3.6, 1.5, 4.8], look: [1.6, 1.2, -2.6], fov: 46, shift: 0.4 },
+    { at: 0.25, pos: [-1.9, 0.86, 3.1], look: [0.9, 1.32, -2.6], fov: 36, shift: 1, roll: 1, focus: 5.6 },
+    { at: 0.52, pos: [-1.5, 1.35, 3.9], look: [1.3, 1.45, -2.6], fov: 33, shift: 1, focus: 6.6 },
+    { at: 0.76, pos: [-0.7, 1.75, 4.4], look: [1.72, 1.52, -2.7], fov: 31, shift: 1, focus: 7.4 },
+    { at: 1, pos: [1.2, 1.6, 0.1], look: [1.6, 1.62, -2.6], fov: 50, shift: 0 },
+  ],
+  "resume-analyzer": [
+    { at: 0, pos: [3.8, 1.7, 3.6], look: [-1.6, 1.1, -2.4], fov: 46, shift: -0.4 },
+    { at: 0.25, pos: [2.5, 0.95, 2.9], look: [-0.9, 1.2, -2.2], fov: 36, shift: -1, roll: -1, focus: 5.4 },
+    { at: 0.52, pos: [1.7, 1.4, 3.7], look: [-1.2, 1.4, -2.4], fov: 34, shift: -1, focus: 6.6 },
+    { at: 0.76, pos: [0.9, 1.8, 4.6], look: [-1.55, 1.5, -2.4], fov: 33, shift: -1, focus: 7.2 },
+    { at: 1, pos: [-1, 1.6, -0.2], look: [-1.8, 1.6, -2.6], fov: 50, shift: 0 },
+  ],
+  "vehicle-counter": [
+    { at: 0, pos: [-2.6, 3.4, 5.6], look: [0.4, 0.8, -1], fov: 44, shift: 0.4 },
+    { at: 0.25, pos: [-1.9, 2.75, 4.5], look: [0.3, 0.95, -0.9], fov: 40, shift: 1, roll: 2, focus: 5.2 },
+    { at: 0.55, pos: [-1.3, 2.5, 4.3], look: [0.5, 1.0, -0.9], fov: 38, shift: 1, roll: 1, focus: 5 },
+    { at: 0.78, pos: [0.3, 1.9, 7.6], look: [0.75, 1.15, -1], fov: 34, shift: 1, focus: 6.4 },
+    { at: 1, pos: [1.3, 1.5, 2.4], look: [1.1, 1.5, -2.6], fov: 50, shift: 0 },
+  ],
+  "pit-lane": [
+    { at: 0, pos: [-4.6, 1.5, 5.2], look: [1.2, 1, -1.6], fov: 46, shift: 0.3 },
+    ...PIT.slice(0, more.length).map((p, i) => ({ ...p, at: beat(i, more.length) })),
+    { at: 1, pos: [0.6, 2.2, -5.4], look: [0, 1.1, -0.6], fov: 52, shift: 0 },
+  ],
+  paddock: [
+    { at: 0, pos: [3.4, 1.4, 5.2], look: [0, 0.6, 0.4], fov: 44, shift: 0.3 },
+    // A role each, walking round the car as it comes apart; then the degree.
+    { at: beat(0, n), pos: [3.0, 1.1, 5.2], look: [0, 0.55, 0.6], fov: 34, shift: 1 },
+    { at: beat(1, n), pos: [4.9, 1.7, 4.2], look: [0, 0.65, 0.2], fov: 37, shift: -1 },
+    { at: beat(roles.length - 1, n), pos: [7.2, 2.8, -3.4], look: [0, 0.8, -0.2], fov: 38, shift: 1 },
+    { at: beat(roles.length, n), pos: [4.2, 3.4, -7.6], look: [0, 0.8, -0.2], fov: 38, shift: -1 },
+    // How it is done, then the whole car open, the skills on its parts.
+    { at: beat(roles.length + 1, n), pos: [-5.0, 2.9, -7.6], look: [0, 0.8, -0.1], fov: 38, shift: 1 },
+    { at: beat(roles.length + 2, n), pos: [-7.2, 4.1, 4.6], look: [0, 0.35, 0.2], fov: 37, shift: 0 },
+    { at: 1, pos: [-4.2, 2.2, 3.2], look: [0, 0.7, 0], fov: 54, shift: 0 },
+  ],
+  contact: [
+    { at: 0, pos: [-1.9, 1.5, -6.2], look: [0.3, 0.7, 0.4], fov: 46, shift: 0.4 },
+    { at: 0.4, pos: [-1.5, 0.56, -5.7], look: [0.05, 0.85, 0.6], fov: 34, shift: 1, roll: 1, focus: 3.3 },
+    { at: 1, pos: [-1.2, 0.5, -5.9], look: [0.05, 0.88, 0.6], fov: 33, shift: 1, roll: 0.5, focus: 3.6 },
+  ],
+};
+
+const paths = stops.map((s) => createPath(shots[s]));
+
+/** Every keyframe along the lap, its `at` as lap progress: ?s jumps to one, by its place in this list. */
+export const KEYFRAMES: Keyframe[] = stops.flatMap((s, i) =>
+  shots[s]
+    // The end of one stop is the start of the next.
+    .filter((k) => i === stops.length - 1 || k.at < 1)
+    .map((k) => ({ ...k, at: globalT(i, k.at) })),
+);
+
+/** The camera at lap progress t, on that chapter's set. */
+export function PATH(t: number): Pose {
+  const { index, local } = chapterAt(t);
+  return paths[index](local);
+}

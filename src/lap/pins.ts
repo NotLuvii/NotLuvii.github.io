@@ -1,152 +1,73 @@
 import { type Camera, Vector3 } from "three";
-import { lap } from "../content";
+import { about } from "../content";
 import type { Vec3 } from "./keyframes";
-import { LANDMARKS } from "./landmarks";
-import { place } from "./world/placement";
+import type { World } from "./set/world";
 
-/* Pins over the pit lane's garages: each names its project and opens its sheet. They are a pointer
-   shortcut only (hidden from screen readers, out of the tab order): the list in the pit lane's panel is
-   the way in for keyboards and screen readers. A pin shows in the pit lane and the chapters either side,
-   in front of the camera, on screen, and wholly right of the panel's text. Pins move by transform alone,
-   written only when they move more than half a pixel. */
+/* The skills on the open car: each group of them stands in a corner of the screen, with a line from it to
+   the part of the car it goes with. On a phone the corners are too close together: they stand in a list,
+   without lines. */
 
-/** A world point in CSS pixels, and whether it is in front of the camera and inside the viewport. */
-export function toScreen(p: Vec3, camera: Camera, width: number, height: number): { x: number; y: number; front: boolean; inside: boolean } {
+/** The part each group's line goes to, in the order src/content.ts lists them: the front of the car for the
+    front end, the engine for the data, the intake for what comes in from outside, and for how it is all put
+    together, a wheel. */
+export const PARTS = ["front-wing", "engine", "cover", "wheel-rear-right"];
+
+/** A world point in CSS pixels, and whether it is in front of the camera. */
+export function toScreen(p: Vec3, camera: Camera, width: number, height: number): { x: number; y: number; front: boolean } {
   const v = new Vector3(...p);
   const front = v.clone().applyMatrix4(camera.matrixWorldInverse).z < 0;
   v.project(camera);
-  const x = ((v.x + 1) / 2) * width;
-  const y = ((1 - v.y) / 2) * height;
-  return { x, y, front, inside: front && x >= 0 && x <= width && y >= 0 && y <= height };
+  return { x: ((v.x + 1) / 2) * width, y: ((1 - v.y) / 2) * height, front };
 }
 
-/** The garage model's open front, from its middle, and its roof's height (art/props.py). */
-const FRONT = 7;
-const ROOF = 6;
-/** How far right of the opening's middle a pin hangs, as the reader sees it. At its stop a garage fills
-    the frame and the panel's text covers the left of it, so a pin over the middle would meet the text. */
-const RIGHT = 5;
-
-/** Where each garage's pin hangs: over the right half of its opening, just above the roof. */
-export const PIN_ANCHORS: { name: string; at: Vec3 }[] = LANDMARKS.filter((l) => l.kind === "garage").map((g) => {
-  const { position, yaw } = place(g, "reader");
-  // The model's front faces local −z, which `place` turns toward the camera that reads it; the reader's
-  // right is then local −x.
-  const at = new Vector3(-RIGHT, ROOF + 0.4, -FRONT).applyAxisAngle(new Vector3(0, 1, 0), yaw).add(new Vector3(...position));
-  return { name: g.label, at: [at.x, at.y, at.z] };
-});
-
-const PIT = lap.stops.findIndex((s) => s.id === "pit-lane");
-/** Room kept between a label and the panel's text, in CSS pixels. */
-export const GAP = 12;
-/** The stem under a pin, down to its garage, in CSS pixels. */
-const STEM = 12;
-/** A pin shows only for a garage within this many metres of the camera: farther off, the garages are
-    small and close together on screen, and their names would pile up. */
-const FAR = 80;
-
-let over: HTMLElement[] | undefined;
-/** What a label over the scene must not sit under: the HUD's and the map's boxes, both drawn over it. */
-export function overlays(): DOMRect[] {
-  over ??= [...document.querySelectorAll<HTMLElement>(".hud, .map")];
-  return over.map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
+/** A leader from a label's box to a point: out from the side that faces it, along, and then to it. */
+export function leader(box: { left: number; right: number; top: number; bottom: number }, to: { x: number; y: number }): string {
+  // One that stands over the label, or under it: straight up, or down, to it.
+  if (to.x > box.left - 10 && to.x < box.right + 10) return `M${to.x.toFixed(1)} ${(to.y < box.top ? box.top - 8 : box.bottom + 8).toFixed(1)}L${to.x.toFixed(1)} ${to.y.toFixed(1)}`;
+  const y = Math.min(box.bottom, Math.max(box.top, box.top + 14));
+  const right = to.x > (box.left + box.right) / 2;
+  const x = right ? box.right + 10 : box.left - 10;
+  const elbow = x + (to.x - x) * 0.45;
+  return `M${x.toFixed(1)} ${y.toFixed(1)}L${elbow.toFixed(1)} ${y.toFixed(1)}L${to.x.toFixed(1)} ${to.y.toFixed(1)}`;
 }
 
-/** What the labels over the scene are placed against, measured once a frame before any of them moves:
-    the viewport, the right edge of the panels' text on screen, and the HUD's and map's boxes. */
-export type View = { width: number; height: number; textRight: number; covers: DOMRect[] };
+type Pin = { name: string; label: HTMLElement; line: SVGPathElement; dot: SVGCircleElement; x: number; y: number };
+let found: { svg: SVGSVGElement; panel: HTMLElement; pins: Pin[] } | null | undefined;
+let live = false;
 
-/** Whether a label's box is wholly on screen, right of the panel's text, and clear of the HUD and the map. */
-export function clear(left: number, top: number, w: number, h: number, view: View): boolean {
-  return (
-    left > view.textRight + GAP &&
-    left + w < view.width &&
-    top > 0 &&
-    top + h < view.height &&
-    !view.covers.some((r) => left < r.right && left + w > r.left && top < r.bottom && top + h > r.top)
-  );
+function find() {
+  const svg = document.querySelector<SVGSVGElement>("[data-leaders]");
+  if (!svg) return null;
+  const lines = [...svg.querySelectorAll("path")];
+  const dots = [...svg.querySelectorAll("circle")];
+  return {
+    svg,
+    panel: svg.closest<HTMLElement>(".panel")!,
+    pins: [...document.querySelectorAll<HTMLElement>("[data-skill]")].map((label, i) => ({ name: about.skills[i].group, label, line: lines[i], dot: dots[i], x: NaN, y: NaN })),
+  };
 }
 
-type Pin = { el: HTMLElement; x: number; y: number; shown: boolean; w: number; h: number };
-let pins: Pin[] | undefined;
-let box: HTMLElement | null = null;
-
-function all(): Pin[] {
-  if (!pins) {
-    box = document.querySelector<HTMLElement>(".pins");
-    pins = [...document.querySelectorAll<HTMLElement>("[data-pin]")].map((el) => ({ el, x: NaN, y: NaN, shown: false, w: 0, h: 0 }));
-    // A pin's size changes when the site's font arrives, or the root font size with the window.
-    const remeasure = () => {
-      for (const p of pins!) {
-        p.w = p.h = 0;
-        p.x = p.y = NaN;
-      }
-    };
-    document.fonts?.addEventListener("loadingdone", remeasure);
-    addEventListener("resize", remeasure);
-  }
-  return pins;
-}
-
-function show(p: Pin, shown: boolean) {
-  if (p.shown === shown) return;
-  p.shown = shown;
-  if (shown) p.el.dataset.shown = "";
-  else delete p.el.dataset.shown;
-}
-
-/** Places each garage's pin over the top of its opening. A pin shows only in the pit lane, for a garage
-    within 80 m, in front of the camera, on screen, wholly right of the panel's text, clear of the HUD and
-    the map, and clear of any nearer garage's pin. */
-export function updatePins(camera: Camera, view: View, chapter: number): void {
-  const list = all();
-  // Hidden where the map is a bar (phones) and under ?clean: the box has no layout there.
-  const inLane = chapter === PIT && !!box && box.getClientRects().length > 0;
-  const metres = list.map((_, i) => {
-    const a = PIN_ANCHORS[i]?.at;
-    return a ? Math.hypot(a[0] - camera.position.x, a[1] - camera.position.y, a[2] - camera.position.z) : Infinity;
+/** Draws the lines for the camera as the lap has just drawn it, while the skills are on show. */
+export function updatePins(camera: Camera, world: World): void {
+  if (found === undefined) found = find();
+  if (!found) return;
+  live = !found.panel.hasAttribute("data-off") && found.svg.getClientRects().length > 0;
+  if (!live) return;
+  const [w, h] = [innerWidth, innerHeight];
+  const boxes = found.pins.map((p) => p.label.getBoundingClientRect());
+  found.pins.forEach((p, i) => {
+    const at = world.part(PARTS[i]);
+    const s = at && toScreen(at, camera, w, h);
+    p.line.style.display = p.dot.style.display = s?.front ? "" : "none";
+    if (!s?.front || (Math.abs(s.x - p.x) <= 0.3 && Math.abs(s.y - p.y) <= 0.3)) return;
+    [p.x, p.y] = [s.x, s.y];
+    p.line.setAttribute("d", leader(boxes[i], s));
+    p.dot.setAttribute("cx", s.x.toFixed(1));
+    p.dot.setAttribute("cy", s.y.toFixed(1));
   });
-  // Nearer garages first: a farther one's pin that would overlap a nearer one's stays hidden.
-  const placed: { left: number; top: number; right: number; bottom: number }[] = [];
-  const order = list.map((_, i) => i).sort((a, b) => metres[a] - metres[b]);
-  for (const i of order) {
-    const p = list[i];
-    const anchor = PIN_ANCHORS[i];
-    if (!inLane || !anchor || metres[i] > FAR) {
-      show(p, false);
-      continue;
-    }
-    if (!p.w) {
-      p.w = p.el.offsetWidth;
-      p.h = p.el.offsetHeight;
-    }
-    const s = toScreen(anchor.at, camera, view.width, view.height);
-    // The pin's box: centred over the anchor, standing on its stem.
-    const left = s.x - p.w / 2;
-    const top = s.y - STEM - p.h;
-    const apart = !placed.some((b) => left < b.right + GAP && left + p.w > b.left - GAP && top < b.bottom && s.y > b.top);
-    const ok = s.inside && apart && clear(left, top, p.w, s.y - top, view);
-    if (ok) placed.push({ left, top, right: left + p.w, bottom: s.y });
-    // Written when it moves more than half a pixel (or has never been placed).
-    if (ok && !(Math.abs(s.x - p.x) <= 0.5 && Math.abs(s.y - p.y) <= 0.5)) {
-      p.x = s.x;
-      p.y = s.y;
-      p.el.style.transform = `translate(${(s.x - p.w / 2).toFixed(1)}px, ${(s.y - STEM - p.h).toFixed(1)}px)`;
-    }
-    show(p, ok);
-  }
 }
 
-/** Each pin's name, place and whether it shows (for the tests). */
+/** Each group's name, where its line ends on screen, and whether it is drawn (for the tests). */
 export function pinState(): { name: string; x: number; y: number; shown: boolean }[] {
-  return all().map((p, i) => ({ name: PIN_ANCHORS[i]?.name ?? "", x: p.x, y: p.y, shown: p.shown }));
-}
-
-/** A click on a pin opens its project's sheet, as the list's button for it does (focus returns there). */
-export function bindPins(open: (button: HTMLElement) => void): void {
-  for (const p of all())
-    p.el.addEventListener("click", () => {
-      const button = document.querySelector<HTMLElement>(`.garage[data-opens="${p.el.dataset.opens}"]`);
-      if (button) open(button);
-    });
+  return (found?.pins ?? []).map((p) => ({ name: p.name, x: p.x, y: p.y, shown: live && p.line.style.display !== "none" }));
 }

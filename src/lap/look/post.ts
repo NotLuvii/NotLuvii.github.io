@@ -15,13 +15,22 @@ import { TIERS, type Tier } from "../tier";
 import { BLOOM, createBloom } from "./bloom";
 import { caScale, createComposite, LENS } from "./composite";
 import { ALL_FX, type FxName } from "./fx";
+import type { Vec3 } from "../keyframes";
 import type { Grade } from "./grade";
 import { fullScreenTriangle } from "./shaders";
 
 /** What a frame of the look needs beyond the camera: the chapter's grade, the warp's strength (0–1), the
     focus distance in metres, a seed that changes with each drawn frame (grain, dither), and the ambient
-    clock in seconds (the lens's drift; it stands still with ?still). */
-export type LookFrame = { grade: Grade; warp: number; focus: number; seed: number; time: number };
+    clock in seconds (the lens's drift; it stands still with ?still); and the light between two chapters: how
+    much of it there is, how far it has turned from one hue to the other, and how far it has run. */
+export type LookFrame = {
+  grade: Grade;
+  warp: number;
+  focus: number;
+  seed: number;
+  time: number;
+  tunnel?: { flood: number; turn: number; from: Vec3; to: Vec3; travel: number };
+};
 export type PassContext = { renderer: WebGLRenderer; camera: PerspectiveCamera; color: Texture; depth: DepthTexture; frame: LookFrame };
 /** A pass that arrives later. "dof" returns the blurred colour, which replaces `color` for the rest of
     the chain; "streaks" returns its streak texture, which the composite adds. */
@@ -125,6 +134,13 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
       u.uBloomStrength.value = BLOOM.strength * f.grade.bloom;
       u.uSeed.value = f.seed % 1024;
       u.uTime.value = f.time;
+      u.uFlood.value = f.tunnel?.flood ?? 0;
+      if (f.tunnel) {
+        u.uTurn.value = f.tunnel.turn;
+        u.uTravel.value = f.tunnel.travel;
+        u.uFrom.value.set(...f.tunnel.from);
+        u.uTo.value.set(...f.tunnel.to);
+      }
       draw(composite, null);
     },
     resize(width, height) {

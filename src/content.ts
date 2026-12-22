@@ -231,7 +231,7 @@ export const more: Project[] = [
   },
 ];
 
-export type Role = { organization: string; about?: string; title: string; period: string; place: string; points: string[] };
+export type Role = { organization: string; about?: string; title: string; period: string; place: string; points: string[]; /** The point the lap shows (all of them are in its sheet). */ headline: number };
 
 export const roles: Role[] = [
   {
@@ -245,6 +245,7 @@ export const roles: Role[] = [
       "Implemented multi-step assessment logic: answer validation, follow-up questions and correctness tracking.",
       "Diagnosed defects across the UI, API integrations and business logic, adding error handling and polling that improved stability.",
     ],
+    headline: 0,
   },
   {
     organization: "SafeTrack",
@@ -257,6 +258,7 @@ export const roles: Role[] = [
       "Increased route data accuracy by 75% through systematic data validation and alignment of system logic.",
       "Turned safety and stakeholder requirements into functional specifications and components.",
     ],
+    headline: 1,
   },
   {
     organization: "Immensa Tech",
@@ -268,6 +270,7 @@ export const roles: Role[] = [
       "Wrote SQL to check report figures against source systems and trace discrepancies to their root cause.",
       "Reduced delivery delays by 50% by optimizing front-end workflows and presenting data more clearly.",
     ],
+    headline: 2,
   },
 ];
 
@@ -399,6 +402,10 @@ export const lap = {
   version3d: "3D version",
   kmh: "km/h",
   close: "Close",
+  /** The sheets: how each tool works, the whole of the experience, and what else there is to say. */
+  details: "How it works",
+  history: "Full experience",
+  moreAbout: "More about me",
   /** The timing tower's rows: a skill the resume shares, or one it's missing. */
   tower: { shared: "Shared", missing: "Missing" },
   /** Sound is off until the visitor chooses it at the grid; the header's toggle changes it later. */

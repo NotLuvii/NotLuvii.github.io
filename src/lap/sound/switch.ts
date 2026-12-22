@@ -1,3 +1,4 @@
+import { PROJECTS } from "../projects";
 import type { Tier } from "../tier";
 import { readChoice, writeChoice, type Choice } from "./choice";
 import type { Director, Sound } from "./sound";
@@ -155,7 +156,7 @@ export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promis
       try {
         if (!sound) {
           sound = m.createSound(ctx, opts.tier);
-          director = m.createDirector(sound, doc.querySelectorAll("li[data-garage]").length);
+          director = m.createDirector(sound, PROJECTS.length);
           debug.pads++;
         }
         // A hidden tab stays quiet; it starts when the tab comes back.
@@ -238,7 +239,7 @@ export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promis
   };
   for (const t of GESTURES) doc.addEventListener(t, onGesture, true);
   // The interface's sounds, while sound plays: a tick for the header's controls, the map's links, the
-  // buttons and the garage pins; a chirp as a sheet opens and as it closes.
+  // buttons; a chirp as a sheet opens and as it closes.
   const ui = (kind: "click" | "open" | "close") => {
     if (!want || ctx?.state !== "running" || !sound) return;
     try {

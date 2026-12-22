@@ -1,182 +1,214 @@
-import { about, chapters, checkerCopy, education, greeting, labels, lap, more, roles, site, thread, type Chapter } from "../content";
-import { checkerCard, esc, link, renderHead, totals } from "../render";
-import { SPANS, type StopId } from "./chapters";
-import type { PhotoSlot } from "./loading/parts";
+import { about, chapters, checkerCopy, education, greeting, labels, lap, roles, site, type Chapter, type Project, type Role } from "../content";
+import { checkerCard, esc, link, renderHead, stillSize, totals } from "../render";
+import { BEATS, globalT, SPANS, type StopId } from "./chapters";
+import { PATH } from "./path";
+import { PROJECTS } from "./projects";
 
 /* The 3D lap's HTML, written from src/content.ts at build time. Every word and figure is real text in the
-   page, placed in the scroll track where its chapter plays: reading order is scroll order. The canvas
-   behind it is decoration, hidden from screen readers. */
+   page, in the order the lap shows it. Each stop shows one short panel at a time beside its set; what is
+   longer (how a tool works, the whole of a job) is a button away, in a sheet. The canvas behind it all is
+   decoration, hidden from screen readers. */
 
-/** The size of every model, photo and texture the lap loads, for its loader to count real bytes against
+/** The size of every model and texture the lap loads, for its loader to count real bytes against
     (from src/build/asset-sizes.ts, at build time). */
 let assetSizes_: Record<string, number> = {};
 export const setAssetSizes = (s: Record<string, number>) => {
   assetSizes_ = s;
 };
-/** The photos on the lap and their slots (from public/photos/photos.json, at build time). */
-let photoList: PhotoSlot[] = [];
-export const setPhotoList = (list: PhotoSlot[]) => {
-  photoList = list.map(({ id, file, slot }) => ({ id, file, slot }));
-};
 /** JSON for a script element: no `<` in it can close the script. */
 const inlineJson = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
-const stopLabel = (id: StopId) => lap.stops.find((s) => s.id === id)!.label;
 const stopIndex = (id: StopId) => lap.stops.findIndex((s) => s.id === id);
+const join = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(", ");
 
-/** A stop's section: its panels, each holding still through an equal share of the stop while the camera
-    moves (each in a .stick of its own), then anything that follows them. */
-function stop(id: StopId, panels: string[], after = "", labelledBy = `${id}-title`) {
+/** A panel's words, and the id of the place they make on the page (for links to it). */
+type Beat = { html: string; id?: string };
+
+/** The side of the screen a panel stands on: the one its shot leaves free. */
+export function sideOf(stop: StopId, beat: number): "left" | "right" | "whole" {
+  const { shift } = PATH(globalT(stopIndex(stop), (beat + 0.5) / BEATS[stop]));
+  return shift > 0.3 ? "left" : shift < -0.3 ? "right" : "whole";
+}
+
+/** A stop's section: its panels, each for an equal share of the stop, then its sheets. */
+function stop(id: StopId, beats: Beat[], sheets = "", labelledBy = `${id}-title`) {
+  if (beats.length !== BEATS[id]) throw new Error(`${id} shows ${beats.length} panels; src/lap/chapters.ts gives it ${BEATS[id]}`);
   return `
-  <section class="stop stop-${id}" id="${id}" data-stop="${stopIndex(id)}" style="--span:${SPANS[id]}" aria-labelledby="${labelledBy}">${panels
+  <section class="stop stop-${id}" id="${id}" data-stop="${stopIndex(id)}" style="--span:${SPANS[id]}" aria-labelledby="${labelledBy}">${beats
     .map(
-      (panel) => `
-    <div class="stick"><div class="panel">${panel}
-    </div></div>`
+      (b, i) => `
+    <div class="stick"${b.id ? ` id="${b.id}"` : ""}><div class="panel" data-side="${sideOf(id, i)}"><div class="words">${b.html}
+    </div></div></div>`
     )
-    .join("")}${after}
+    .join("")}${sheets}
   </section>`;
+}
+
+const opens = (sheet: string, label: string, cls = "pill") => `<button type="button" class="${cls}" data-opens="${sheet}" aria-haspopup="dialog">${esc(label)}</button>`;
+
+function sheet(id: string, title: string, body: string, cls = "") {
+  return `
+    <dialog class="sheet${cls}" id="${id}" aria-labelledby="${id}-title">
+      <h2 id="${id}-title" class="title" tabindex="-1">${esc(title)}</h2>${body}
+      <p class="actions"><button type="button" class="pill sheet-close" data-close>${esc(lap.close)}</button></p>
+    </dialog>`;
 }
 
 function grid() {
   return stop("grid", [
-    `
-      <p class="eyebrow">${esc(site.name)} · ${esc(site.role)} · ${esc(site.city)}, ${esc(site.regionShort)}</p>
+    {
+      html: `
       <h1 id="grid-title" class="display" aria-label="${esc(greeting.label)}">${esc(greeting.lead)} ${esc(greeting.phrases[0])}</h1>
-      <p class="lede">${esc(site.lede)}</p>
+      <p class="lede">${esc(site.role)} in ${esc(site.city)}, ${esc(site.region)}. ${esc(site.lede)}</p>
       <p class="actions">
         <a class="pill primary" href="#scam-detection">${esc(labels.seeWork)}</a>
         <a class="pill" href="${esc(site.resume)}" download>${esc(labels.resume)} <span class="pill-note">${esc(labels.pdf)}</span></a>
       </p>`,
+    },
   ]);
 }
 
-/** The scam detector's checker, in a sheet over Sector 1; its code loads the first time it opens. */
-const checkerSheet = () => `
-    <dialog class="sheet try" id="try" aria-labelledby="try-title">
-      <h2 id="try-title" class="title" tabindex="-1">${esc(checkerCopy.title)}</h2>${checkerCard()}
-      <p class="actions"><button type="button" class="pill sheet-close" data-close>${esc(lap.close)}</button></p>
-    </dialog>`;
+/** How a tool works: its three moments with their pictures, how it was recorded, and its code. */
+function workings(c: Chapter) {
+  return sheet(
+    `${c.id}-details`,
+    c.name,
+    `
+      <p>${esc(c.lede)}</p>
+      <ol class="moments">${c.moments
+        .map((m, i) => {
+          const [w, h] = stillSize(c, i);
+          return `
+        <li><img src="sequences/${c.sequence}/still-${i + 1}.webp" width="${w}" height="${h}" alt="${esc(m.alt)}" loading="lazy" decoding="async"><h3>${esc(m.title)}</h3><p>${esc(m.text)}</p></li>`;
+        })
+        .join("")}
+      </ol>
+      <p class="limit"><strong>${esc(labels.knownLimitation)}.</strong> ${esc(c.limitation)}</p>
+      <p class="fine">${esc(c.recorded)}${c.credit ? ` ${esc(c.credit)}` : ""}</p>
+      <p class="links">${codeLinks(c)}</p>`,
+    " wide"
+  );
+}
+/** A tool's links off the page: the checker has a button of its own. */
+const codeLinks = (c: Chapter) => c.links.filter((l) => !l.href.startsWith("#")).map((l) => link(l.label, l.href)).join("");
 
-function sector(c: Chapter, threadLine?: string) {
+/** The scam detector's checker; its code loads the first time it opens. */
+const checkerSheet = () => sheet("try", checkerCopy.title, checkerCard(), " try");
+
+function tool(c: Chapter) {
   const id = c.id as StopId;
   const scam = c.sequence === "scam";
-  const after = `${scam ? checkerSheet() : ""}${threadLine ? `
-    <p class="thread-line">${esc(threadLine)}</p>` : ""}`;
   return stop(
     id,
     [
-      `
-      <p class="eyebrow"><span class="sector">${esc(stopLabel(id))}</span> · ${esc(c.name)} · ${esc(c.year)}</p>
+      {
+        html: `
+      <p class="which">${esc(join(c.name, c.year))}</p>
       <h2 id="${id}-title" class="title">${esc(c.headline)}</h2>
       <p class="lede">${esc(c.lede)}</p>
-      <ol class="moments">${c.moments.map((m) => `
-        <li><h3>${esc(m.title)}</h3><p>${esc(m.text)}</p></li>`).join("")}
-      </ol>${c.sequence === "traffic" ? totals() : ""}
-      <p class="limit"><span class="limit-label">${esc(lap.limits)}</span> ${esc(c.limitation)}</p>
-      <p class="recorded">${esc(c.recorded)}${c.credit ? ` ${esc(c.credit)}` : ""}</p>
-      <p class="links">${c.links.map((l) => link(l.label, l.href)).join("")}</p>${scam ? `
-      <p class="actions"><button type="button" class="pill" data-opens="try" aria-haspopup="dialog">${esc(checkerCopy.title)}</button></p>` : ""}`,
+      <p class="actions">${scam ? opens("try", checkerCopy.title, "pill primary") : ""}${opens(`${id}-details`, lap.details)}</p>`,
+      },
+      {
+        html: `${c.sequence === "traffic" ? totals() : ""}
+      <h3 class="subtitle">${esc(lap.limits)}</h3>
+      <p class="lede">${esc(c.limitation)}</p>
+      <p class="links">${codeLinks(c)}</p>`,
+      },
     ],
-    after
+    `${scam ? checkerSheet() : ""}${workings(c)}`
   );
 }
 
-/** A project's sheet id, from its title: "F1 Driver Performance Indicator" → project-f1-driver-performance-indicator. */
-const sheetId = (title: string) => `project-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}`;
-
-/** The pit lane: a garage per project, in content order, each a button that opens the project's sheet. */
+/** The pit lane: a project at a time, each beside its board. */
 function pitLane() {
-  const garages = more
-    .map(
-      (p, i) => `
-        <li data-garage="${i}">
-          <button type="button" class="garage" data-opens="${sheetId(p.title)}" aria-haspopup="dialog"><span class="garage-title">${esc(p.title)}</span><span class="garage-meta">${esc([p.kind, p.year].filter(Boolean).join(", "))}</span></button>
-        </li>`
-    )
-    .join("");
-  const sheets = more
-    .map((p) => {
-      const id = sheetId(p.title);
-      return `
-    <dialog class="sheet" id="${id}" aria-labelledby="${id}-title">
-      <h2 id="${id}-title" class="title" tabindex="-1">${esc(p.title)}</h2>
-      <p class="meta">${esc([p.kind, p.year].filter(Boolean).join(", "))}${p.note ? ` · ${esc(p.note)}` : ""}</p>
-      <p>${esc(p.summary)}</p>${p.links ? `
-      <p class="links">${p.links.map((l) => link(l.label, l.href)).join("")}</p>` : ""}
-      <p class="actions"><button type="button" class="pill sheet-close" data-close>${esc(lap.close)}</button></p>
-    </dialog>`;
-    })
-    .join("");
-  return stop(
-    "pit-lane",
-    [
-      `
-      <p class="eyebrow"><span class="sector">${esc(stopLabel("pit-lane"))}</span></p>
-      <div id="more" class="block">
-        <h2 id="pit-lane-title" class="title">${esc(labels.alsoBuilt)}</h2>
-        <ol class="garages">${garages}
-        </ol>
-      </div>`,
-    ],
-    sheets
-  );
+  const beat = (p: Project, i: number): Beat => ({
+    id: i === 0 ? "more" : undefined,
+    html: `${i === 0 ? `
+      <h2 id="pit-lane-title" class="which">${esc(labels.alsoBuilt)}</h2>` : ""}
+      <h3 class="title">${esc(p.title)}</h3>
+      <p class="meta">${esc(join(p.kind, p.year, p.note))}</p>
+      <p class="lede">${esc(p.summary)}</p>${p.links ? `
+      <p class="links">${p.links.map((l) => link(l.label, l.href)).join("")}</p>` : ""}`,
+  });
+  return stop("pit-lane", PROJECTS.map(beat));
 }
 
-/** The paddock: where Luvneet has worked and studied, then who they are and how they work. */
+/** The paddock: a job at a time while the car comes apart, the degree, how they work, and the skills on
+    the open car. */
 function paddock() {
-  const stints = roles
-    .map(
-      (r) => `
+  const job = (r: Role, i: number): Beat => ({
+    id: i === 0 ? "experience" : undefined,
+    html: `${i === 0 ? `
+      <h2 id="experience-title" class="which">${esc(labels.experience)}</h2>` : ""}
+      <h3 class="title">${esc(r.title)}, ${esc(r.organization)}</h3>
+      <p class="meta">${esc(join(r.period, r.place))}</p>
+      <p class="lede">${esc(r.points[r.headline])}</p>${i === 0 ? `
+      <p class="actions">${opens("history", lap.history)}</p>` : ""}`,
+  });
+  const history = sheet(
+    "history",
+    lap.history,
+    `
+      <ol class="stints">${roles
+        .map(
+          (r) => `
         <li>
-          <p class="when">${esc(r.period)}</p>
           <h3>${esc(r.title)}, ${esc(r.organization)}</h3>
-          <p class="meta">${esc([r.about, r.place].filter(Boolean).join(" · "))}</p>
+          <p class="meta">${esc(join(r.period, r.place))}${r.about ? `. ${esc(r.about)}.` : ""}</p>
           <ul class="points">${r.points.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>
         </li>`
-    )
-    .join("");
+        )
+        .join("")}
+        <li>
+          <h3>${esc(education.degree)}</h3>
+          <p class="meta">${esc(join(education.school, education.place, education.date))}</p>
+          <p>${esc(labels.coursework)} ${esc(education.coursework)}</p>
+        </li>
+      </ol>`,
+    " wide"
+  );
+  const more = sheet("interests", lap.moreAbout, `
+      <p>${esc(about.interests)}</p>
+      <p>${esc(labels.alsoUsed)} ${about.alsoUsed.map(esc).join(", ")}.</p>`);
   return stop(
     "paddock",
     [
-      `
-      <p class="eyebrow"><span class="sector">${esc(stopLabel("paddock"))}</span></p>
-      <div id="experience" class="block">
-        <h2 id="experience-title" class="title">${esc(labels.experience)}</h2>
-        <ol class="stints">${stints}
-          <li>
-            <p class="when">${esc(education.date)}</p>
-            <h3>${esc(education.degree)}</h3>
-            <p class="meta">${esc(education.school)} · ${esc(education.place)}</p>
-            <p class="coursework">${esc(labels.coursework)} ${esc(education.coursework)}</p>
-          </li>
-        </ol>
-      </div>`,
-      `
-      <div id="about" class="block">
-        <h2 id="paddock-title" class="title">${esc(labels.about)}</h2>
-        <p class="lede">${esc(about.interests)}</p>
-        <h3>${esc(labels.howIWork)}</h3>
-        <ul class="approach">${about.approach.map((a) => `<li>${esc(a.point)} <span class="from">${esc(labels.from)} ${esc(a.from)}.</span></li>`).join("")}</ul>
-        <h3>${esc(labels.skills)}</h3>
-        <dl class="skills">${about.skills.map((g) => `<div><dt>${esc(g.group)}</dt><dd>${g.items.map(esc).join(", ")}</dd></div>`).join("")}</dl>
-        <p class="also-used">${esc(labels.alsoUsed)} ${about.alsoUsed.map(esc).join(", ")}.</p>
-      </div>`,
+      ...roles.map(job),
+      {
+        html: `
+      <h3 class="title">${esc(education.degree)}</h3>
+      <p class="meta">${esc(join(education.school, education.date))}</p>
+      <p class="lede">${esc(labels.coursework)} ${esc(education.coursework)}</p>`,
+      },
+      {
+        id: "about",
+        html: `
+      <h2 id="paddock-title" class="title">${esc(labels.howIWork)}</h2>
+      <ul class="approach">${about.approach.map((a) => `<li>${esc(a.point)} <span class="from">${esc(labels.from)} ${esc(a.from)}.</span></li>`).join("")}</ul>
+      <p class="actions">${opens("interests", lap.moreAbout)}</p>`,
+      },
+      {
+        html: `
+      <h3 class="title">${esc(labels.skills)}</h3>
+      <svg class="leaders" data-leaders aria-hidden="true">${about.skills.map(() => "<path/><circle r=\"4\"/>").join("")}</svg>
+      <dl class="skills">${about.skills.map((g, i) => `<div data-skill="${i}"><dt>${esc(g.group)}</dt><dd>${g.items.map(esc).join(", ")}</dd></div>`).join("")}</dl>`,
+      },
     ],
-    "",
+    `${history}${more}`,
     "experience-title paddock-title"
   );
 }
 
 function finish() {
   return stop("contact", [
-    `
-      <p class="eyebrow"><span class="sector">${esc(stopLabel("contact"))}</span></p>
-      <h2 id="contact-title" class="visually-hidden">${esc(labels.contact)}</h2>
+    {
+      html: `
+      <h2 id="contact-title" class="which">${esc(labels.contact)}</h2>
       <p class="title contact-line">${esc(site.availability)}</p>
       <p class="contact-email"><a href="mailto:${esc(site.email)}">${esc(site.email)}</a></p>
       <p class="links">${link(labels.linkedin, site.linkedin)}${link(labels.github, site.github)}<a class="text-link" href="${esc(site.resume)}" download>${esc(labels.resumePdf)}</a></p>
       <p class="actions"><a class="pill" href="#grid">${esc(lap.again)}</a></p>`,
+    },
   ]);
 }
 
@@ -185,8 +217,6 @@ export function renderLapBody() {
   return `<header class="hud" data-hud>
   <a class="skip" href="basic.html">${esc(lap.skip)}</a>
   <a class="wordmark" href="#grid">${esc(site.name)}</a>
-  <p class="counter" data-counter>${esc(lap.stops[0].label)} · 1 / ${lap.stops.length}</p>
-  <span class="speed" data-speed aria-hidden="true"><span class="speed-value" data-speed-value>0</span> <span class="speed-unit">${esc(lap.kmh)}</span><span class="speed-label">${esc(lap.speed)}</span></span>
   <button type="button" class="hud-link sound-toggle" data-sound aria-pressed="false"><span class="sound-label">${esc(lap.sound.toggle)}</span></button>
   <a class="hud-link basic-link" href="basic.html">${esc(lap.basic)}</a>
   <a class="hud-link email" href="mailto:${esc(site.email)}">${esc(lap.emailMe)}</a>
@@ -195,17 +225,14 @@ export function renderLapBody() {
   <div role="status"><div class="slow" data-slow hidden><p>${esc(lap.slow.note)}</p><a href="basic.html">${esc(lap.slow.basic)}</a><button type="button" data-stay>${esc(lap.slow.stay)}</button></div></div>
 </header>
 <nav class="map" aria-label="${esc(lap.map)}">
-  <svg class="map-trace" data-map aria-hidden="true" viewBox="0 0 160 160"></svg>
-  <ol>${lap.stops.map((s, i) => `<li><a href="#${s.id}" data-stop-link="${i}"><span class="map-n" aria-hidden="true">${i + 1}</span><span class="map-label">${esc(s.label)}</span></a></li>`).join("")}</ol>
+  <ol>${lap.stops.map((s, i) => `<li><a href="#${s.id}" data-stop-link="${i}"><span class="map-label">${esc(s.label)}</span></a></li>`).join("")}</ol>
+  <p class="speed" aria-hidden="true"><span class="speed-value" data-speed-value>0</span> <span class="speed-unit">${esc(lap.kmh)}</span></p>
 </nav>
 <canvas id="gl" aria-hidden="true"></canvas>
 <script type="application/json" id="lap-sizes">${inlineJson(assetSizes_)}</script>
-<script type="application/json" id="lap-photos">${inlineJson(photoList)}</script>
 <div class="veil" data-veil aria-hidden="true"></div>
-<div class="carry" aria-hidden="true">${[...Array(Math.max(thread.phrases.length, thread.skills.length)).keys()].map((i) => `<span class="carried" data-carried="${i}"></span>`).join("")}</div>
-<div class="pins" aria-hidden="true">${more.map((p, i) => `<button type="button" class="pin" tabindex="-1" data-pin="${i}" data-opens="${sheetId(p.title)}">${esc(p.title)}</button>`).join("")}</div>
-<main id="track">${grid()}${sector(scam, thread.toResume)}${sector(resume, thread.toTraffic)}${sector(traffic)}${pitLane()}${paddock()}${finish()}
+<main id="track">${grid()}${tool(scam)}${tool(resume)}${tool(traffic)}${pitLane()}${paddock()}${finish()}
 </main>`;
 }
 
-export const renderLapHead = () => renderHead().replace('<meta name="theme-color" content="#000000">', '<meta name="theme-color" content="#050505">');
+export const renderLapHead = () => renderHead().replace('<meta name="theme-color" content="#000000">', '<meta name="theme-color" content="#0a0203">');

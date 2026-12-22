@@ -1,17 +1,14 @@
-import { Vector3 } from "three";
 import { breath, frameCost, frameGate, REST_WAIT_MS, restReady } from "./ambient";
 import { chapterAt, chapterFromScroll, scrollFromT, tFromBounds, type Bounds } from "./chapters";
 import { bindDialogs } from "./dialog";
-import { bindPins, overlays, pinState, updatePins } from "./pins";
-import { carriedState, threadAt, updateThread, type Carried } from "./thread";
-import { garageAt } from "./garages";
+import { pinState, updatePins } from "./pins";
 import { hashId, parseFlags, startId, type Flags } from "./flags";
 import { fxFor, type FxName } from "./look/fx";
-import { applyGrade, gradeFor } from "./look/grade";
+import { gradeFor } from "./look/grade";
+import { passageAt } from "./look/passage";
 import { createWarp, isCut } from "./look/warp";
 import { updateHud } from "./hud";
-import { fitPanels, keepFocusInView } from "./panels";
-import { revealPanels } from "./reveal";
+import { createPanels } from "./panels";
 import { mountCursor } from "./cursor";
 import { mountSound, type SoundDebug } from "./sound/switch";
 import { KEYFRAMES, PATH } from "./path";
@@ -20,10 +17,11 @@ import { createStage, type Stage } from "./stage";
 import { chooseTier, type Tier } from "./tier";
 import { createWatchdog } from "./watchdog";
 import { mountLoader } from "./loading/loader";
-import { lapParts, readPhotos, readSizes, type Part } from "./loading/parts";
+import { lapParts, readSizes } from "./loading/parts";
 import { createQueue, type PartState, type Queue } from "./loading/queue";
-import { buildWorld } from "./world";
-import type { ScreenState, Screens } from "./world/screens";
+import { HUES } from "./set/sets";
+import { buildWorld } from "./set/world";
+import type { ScreenState, Screens } from "./set/screens";
 import type { ToolStop } from "./screens";
 
 /* The lap: a fixed WebGL canvas behind a tall native scroll track of real text. Scroll position becomes
@@ -45,45 +43,29 @@ type LapDebug = {
   frames: number;
   /** The ambient clock, in seconds: what moves at rest moves with it. It stands still with ?still. */
   time: number;
-  /** The speed trace: its pen's bin, the bins drawn, and the bin the pen is heading for. */
-  trace(): { head: number; drawn: number; pen: number };
-  /** The modelled props: loading after the first frame, then all loaded or some missing (their boxes stay). */
+  /** The models: the car and the vehicle counter's camera. Loading, then all loaded or some missing. */
   props: "loading" | "loaded" | "partial";
-  /** Each part the lap loads after its first frame (a prop file, a photo, a set of surfaces) and how it
-      stands: the visitor's chapter loads first, then ahead in lap order. */
-  parts(): Record<string, PartState>;
-  /** The photos placed on the boards, once they have all settled (−1 until then). */
-  photos: number;
-  /** The scanned surfaces and the night sky's light: loading, then all loaded or some
-      missing (their surfaces stay as they were). */
+  /** The asphalt's grain, the same way: without it the floor stays smooth. */
   surfaces: "loading" | "loaded" | "partial";
-  /** The maps on the road's material: its colour, normals, roughness, and the night sky it reflects. */
-  surfaceMaps(): string[];
-  /** The night sky the road reflects: its texture's id, new each time it is made (after a lost GPU context). */
-  sky(): string | null;
-  /** Shaders compiled while drawing the first frame with the surfaces (−1 until it is drawn): none, when they
-      were compiled before they swapped in. */
-  surfaceCompiles: number;
+  /** Each part the lap loads after its first frame and how it stands: the visitor's chapter loads first,
+      then ahead in lap order. */
+  parts(): Record<string, PartState>;
+  /** The set on show: its stop, whether the car stands on it, and how far the car is open (0–1). */
+  set(): ReturnType<ReturnType<typeof buildWorld>["state"]>;
   /** Shaders compiled while drawing the very first frame (−1 until it is drawn): none, when they were all
       compiled before it. */
   firstCompiles: number;
-  /** Each landmark's grey box, by name, and whether it shows. */
-  boxes(): Record<string, boolean>;
   /** The last frame's draw calls and triangles (every pass counted), and the geometries and textures on the GPU. */
   info(): { calls: number; triangles: number; geometries: number; textures: number };
-  /** The look: the passes running, the grade's chapters and how far it has blended from one to the
-      next, and the warp's strength. */
-  look(): { passes: FxName[]; from: string; to: string; blend: number; warp: number };
-  /** The pit-lane garage the camera is at (its project's index), −1 elsewhere. */
-  garage: number;
+  /** The look: the passes running, the light between chapters (how much, and how far it has turned from one
+      hue to the next), and the warp's strength. */
+  look(): { passes: FxName[]; from: string; to: string; flood: number; turn: number; warp: number };
   /** The recordings on the screens (null until their chunk loads, after the start chapter's parts): each one's frame
       drawn, frames in, frames in all, draws so far, and for the bridge the totals it shows. */
   screens(): Record<ToolStop, ScreenState> | null;
-  /** The garages' pins: each one's name, where it stands on screen (CSS pixels), and whether it shows. */
+  /** The skills pinned to the open car: each group's name, where it stands on screen (CSS pixels), and
+      whether it is pinned (or listed in the panel, as on phones). */
   pins(): { name: string; x: number; y: number; shown: boolean }[];
-  /** What the thread carries where the camera is, and which of its words show. */
-  thread(): Carried[];
-  carried(): { text: string; box: boolean; shown: boolean }[];
   /** The timing tower's rows, top down, and how many are lit (null until they're painted). */
   tower(): { rows: { skill: string; shared: boolean }[]; lit: number } | null;
   jump(key: string | number): void;
@@ -103,16 +85,9 @@ declare global {
 
 
 performance.mark("lap:start");
-// The sheets open from the lap's own buttons; the pins over the garages open them through the list's
-// buttons, so focus comes back to the list, not to a pin hidden from screen readers.
 bindDialogs(document.getElementById("track")!);
-bindPins((button) => button.click());
 // The checker's code, the first time its sheet opens: the lap's first frame doesn't wait on it.
 document.getElementById("try")?.addEventListener("sheet:open", () => void import("../mount-checker").then((m) => m.mountCheckerWhenReady()), { once: true });
-fitPanels();
-keepFocusInView();
-// Each panel's text fades up the first time it arrives (it is in the page, at full strength, all along).
-revealPanels();
 // A ring for mice, trackpads and pens.
 mountCursor();
 boot();
@@ -135,10 +110,16 @@ function boot() {
     location.replace(`basic.html${location.hash}`);
     return;
   }
-  const world = buildWorld(tier);
+  const world = buildWorld(tier, stage.renderer, stage.scene);
   stage.scene.add(world.group);
+  stage.before = world.before;
+  const resize = () => {
+    stage.resize();
+    world.resize(canvas.width, canvas.height);
+  };
+  resize();
   performance.mark("lap:stage");
-  new ResizeObserver(() => stage.resize()).observe(canvas);
+  new ResizeObserver(resize).observe(canvas);
 
   const track = document.getElementById("track") as HTMLElement;
   const stops = [...track.querySelectorAll<HTMLElement>(".stop")];
@@ -148,6 +129,8 @@ function boot() {
   });
   let bounds = measure();
   let trackHeight = track.offsetHeight;
+  // The words: each panel stands still while its shot is on, and is gone while the light passes.
+  const panels = createPanels(track);
 
   const progress = new Progress();
   // A jump (a deep link, ?s, the page settling at load) puts the camera straight there: the speed trace
@@ -259,32 +242,18 @@ function boot() {
     keys: KEYFRAMES.map((f) => f.at),
     frames: 0,
     time: 0,
-    trace: () => world.trace(),
     props: "loading",
-    parts: () => queue?.state() ?? {},
-    photos: -1,
     surfaces: "loading",
-    surfaceMaps: () => {
-      const road = world.group.getObjectByName("road") as { material?: Record<string, unknown> } | undefined;
-      return ["map", "normalMap", "roughnessMap", "envMap"].filter((k) => road?.material?.[k]);
-    },
-    sky: () => {
-      const road = world.group.getObjectByName("road") as { material?: { envMap?: { uuid: string } | null } } | undefined;
-      return road?.material?.envMap?.uuid ?? null;
-    },
-    surfaceCompiles: -1,
+    parts: () => queue?.state() ?? {},
+    set: () => world.state(),
     firstCompiles: -1,
     info: () => {
       const { render, memory } = stage.renderer.info;
       return { calls: render.calls, triangles: render.triangles, geometries: memory.geometries, textures: memory.textures };
     },
-    look: () => ({ passes: [...stage.post.passes], from: graded.from, to: graded.to, blend: graded.blend, warp: warpStrength }),
-    boxes: () => Object.fromEntries(world.group.children.filter((o) => o.name.startsWith("landmark:")).map((o) => [o.name, o.visible])),
-    garage: -1,
+    look: () => ({ passes: [...stage.post.passes], ...passageAt(progress.value), warp: warpStrength }),
     screens: () => screens?.state() ?? null,
     pins: () => pinState(),
-    thread: () => threadAt(progress.value),
-    carried: () => carriedState(),
     tower: () => screens?.tower() ?? null,
     jump,
     redraw: () => (stage.stale = true),
@@ -330,103 +299,53 @@ function boot() {
   /** The recordings on the screens, in a chunk of their own once the start chapter's parts are in. */
   let screens: Screens | undefined;
   const loadScreensLater = () =>
-    import("./world/screens")
+    import("./set/screens")
       .then(({ createScreens }) => {
         screens = createScreens(world.group, tier, base);
         stage.stale = true;
       })
       .catch((e: unknown) => console.warn("The screens didn't load, so they stay dark.", e));
   // After a lost GPU context, the screens draw their pictures again.
-  canvas.addEventListener("webglcontextrestored", () => screens?.refresh());
-  // The shaders there were when surfaces swapped in, to count those the next frame compiles.
-  let surfacePrograms: Set<number> | undefined;
+  canvas.addEventListener("webglcontextrestored", () => {
+    world.refresh();
+    screens?.refresh();
+  });
   const programs = () => (stage.renderer.info.programs ?? []) as { id: number }[];
 
-  /** Everything after the first frame, in parts (the props, Luvneet's photos, the scanned surfaces), each in
-      its chunk: the visitor's chapter first, then ahead in lap order, re-ordered as they move. */
+  /** Everything after the first frame, in parts (the car, the asphalt's grain, the camera), the visitor's
+      chapter first, then ahead in lap order, re-ordered as they move. */
   let queue: Queue | undefined;
   let firstIn = false;
   let passesIn = false;
   const loadLater = async () => {
-    // The hoardings are there from the start; the paddock's walls come with its model.
-    const slots = () => [...world.slots.hoardings, ...world.slots.walls];
-    const onWall = (slot: number) => slot >= world.slots.hoardings.length;
-    let paddockIn!: () => void;
-    const paddock = new Promise<void>((r) => (paddockIn = r));
-    const ktx2 = () => import("./loading/ktx2");
-    const entries = readPhotos(document);
-    let placer: Promise<ReturnType<(typeof import("./world/photos"))["createPhotoPlacer"]>> | undefined;
-    const photoPlacer = () =>
-      (placer ??= Promise.all([import("./world/photos"), ktx2()]).then(([{ createPhotoPlacer, ktx2Photos }, { sharedKtx2 }]) =>
-        createPhotoPlacer(slots, base, ktx2Photos(stage.renderer, sharedKtx2(stage.renderer))),
-      ));
-    world.group.updateMatrixWorld();
-    // Where each photo hangs: its hoarding, or for the walls, the paddock's place.
-    const paddockBox = world.group.children.find((o) => o.name.startsWith("landmark:paddock:"));
-    const where = (slot: number): [number, number, number] => {
-      const p = (onWall(slot) ? paddockBox : slots()[slot])?.getWorldPosition(new Vector3());
-      return p ? [p.x, p.y, p.z] : [0, 0, 0];
-    };
-    const parts = lapParts({ photos: entries.map((p) => ({ id: p.id, file: p.file, at: where(p.slot) })), sizes: readSizes(document) });
-    const byPhoto = new Map(entries.map((p) => [`photo:${p.id}`, p]));
-    const kind = (k: Part["kind"]) => parts.filter((p) => p.kind === k);
-
-    // Each part's downloads report their bytes as they come, file by file.
-    const reporter = (bytes: (n: number) => void) => {
-      const seen = new Map<string, number>();
-      return (url: string, e: ProgressEvent) => {
-        const was = seen.get(url) ?? 0;
-        seen.set(url, e.loaded);
-        bytes(e.loaded - was);
-      };
-    };
-    const loadPart = async (part: Part, bytes: (n: number) => void): Promise<boolean> => {
-      const progress = reporter(bytes);
-      if (part.kind === "prop") {
-        const { loadProps } = await import("./world/props");
-        const files = part.files.map((f) => f.replace(/^models\//, ""));
-        const r = await loadProps(world.group, `${base}models/`, undefined, stage.compile, files, progress);
-        return r.failed.length === 0 && r.loaded.length > 0;
-      }
-      if (part.kind === "photo") {
-        const entry = byPhoto.get(part.id);
-        if (!entry) return false;
-        // A wall's photo waits for the paddock's model, which loads just ahead of it in the same chapter.
-        if (onWall(entry.slot)) await paddock;
-        return (await photoPlacer()).place(entry, (e) => progress(part.files[0], e));
-      }
-      const { loadSurfaces } = await import("./world/surfaces");
-      const r = await loadSurfaces(stage.renderer, world, base, stage.compile, part.id === "surfaces:pit" ? "pit" : "lap", progress);
-      surfacePrograms = new Set(programs().map((p) => p.id));
-      return r === "loaded";
-    };
-
-    // The debug values settle as each kind's parts all have.
-    const settledAll = (list: Part[]) => list.every((p) => ["loaded", "failed"].includes(queue!.state()[p.id]));
-    const allLoaded = (list: Part[]) => list.every((p) => queue!.state()[p.id] === "loaded");
-    const report = () => {
-      if (debug.props === "loading" && settledAll(kind("prop"))) debug.props = allLoaded(kind("prop")) ? "loaded" : "partial";
-      if (debug.photos < 0 && settledAll(kind("photo"))) debug.photos = kind("photo").filter((p) => queue!.state()[p.id] === "loaded").length;
-      if (debug.surfaces === "loading" && settledAll(kind("surfaces"))) debug.surfaces = allLoaded(kind("surfaces")) ? "loaded" : "partial";
+    const { loadPart } = await import("./loading/load");
+    const parts = lapParts({ tier, sizes: readSizes(document) });
+    const redraw = () => (stage.stale = true);
+    const settled = (ids: string[]) => {
+      const states = ids.map((id) => queue!.state()[id]);
+      return states.every((s) => s === "loaded") ? "loaded" : states.every((s) => s === "loaded" || s === "failed") ? "partial" : "loading";
     };
     queue = createQueue({
       parts,
       start: chapterAt(progress.target).index,
-      load: (part, bytes) =>
-        loadPart(part, bytes).catch((e: unknown) => {
-          console.warn(`The lap couldn't load ${part.id}, so what it replaces stays as it was.`, e);
+      load: (part, bytes) => {
+        // Its downloads report their bytes as they come, file by file.
+        const seen = new Map<string, number>();
+        const report = (url: string, e: ProgressEvent) => {
+          bytes(e.loaded - (seen.get(url) ?? 0));
+          seen.set(url, e.loaded);
+        };
+        return loadPart(part, { renderer: stage.renderer, world, base, compile: stage.compile, redraw }, report).catch((e: unknown) => {
+          console.warn(`The lap couldn't load the ${part.id}, so it goes on without it.`, e);
           return false;
-        }),
-      onSettle: (part) => {
-        stage.stale = true;
-        if (part.id === "prop:paddock") paddockIn();
-        if (part.kind === "prop") screens?.attach();
-        report();
+        });
+      },
+      onSettle: () => {
+        redraw();
+        debug.props = settled(["car", "camera"]);
+        debug.surfaces = settled(["asphalt"]);
       },
     });
-    // No paddock to wait for: its walls' photos skip their missing slots.
-    if (!parts.some((p) => p.id === "prop:paddock")) paddockIn();
-    report();
     void queue.first.then(() => {
       firstIn = true;
       chapterIn();
@@ -438,7 +357,6 @@ function boot() {
       loadPassesLater();
       void loadScreensLater();
     });
-    void queue.drained.then(() => ktx2().then(({ releaseKtx2 }) => releaseKtx2()));
   };
 
   let last = performance.now();
@@ -477,6 +395,7 @@ function boot() {
       swapTier = () => {
         change();
         tier = next;
+        world.retier(next);
         fx = nextFx;
         gate = frameGate(next);
         dropping = false;
@@ -504,29 +423,8 @@ function boot() {
   // The speed warp at each chapter line; the lap keeps drawing while it fades, then once more at 0.
   const warp = createWarp();
   let warpStrength = 0;
-  // The pit lane's list marks the project whose garage the camera is at.
-  const garageItems = [...document.querySelectorAll<HTMLElement>("li[data-garage]")];
-  const pitLane = stops.findIndex((s) => s.id === "pit-lane");
-  const markGarage = (t: number) => {
-    const { index, local } = chapterAt(t);
-    const g = index === pitLane ? garageAt(local, garageItems.length) : -1;
-    if (g === debug.garage) return;
-    garageItems[debug.garage]?.removeAttribute("data-now");
-    garageItems[g]?.setAttribute("data-now", "");
-    debug.garage = g;
-  };
-  // The right edge of the panels' text on screen, so no pin covers it.
-  const panelEls = [...document.querySelectorAll<HTMLElement>("#track .panel")];
-  const textRight = () => {
-    let right = 0;
-    for (const el of panelEls) {
-      const r = el.getBoundingClientRect();
-      if (r.bottom > 0 && r.top < innerHeight) right = Math.max(right, r.right);
-    }
-    return right;
-  };
-  // The chapter's colour grade, blended at the chapter lines: the fog, the sky and the composite follow it.
-  let graded = gradeFor(0, flags.grade);
+  // How far the light between chapters has run: with the scroll, so it plays both ways.
+  const TRAVEL = 60;
   function frame(now: number) {
     const dt = (now - last) / 1000;
     last = now;
@@ -558,7 +456,7 @@ function boot() {
       queue?.focus(focused);
       offer.at(stops[focused].id);
     }
-    markGarage(progress.value);
+    panels.update(scrollFromT(progress.value, bounds));
     sound.update({ t: progress.value, velocity: progress.velocity, chapter: debug.chapter });
     // A screen whose frame changed (the lap moved, or a frame came in) draws the lap.
     if (screens?.update(progress.value)) stage.stale = true;
@@ -567,35 +465,32 @@ function boot() {
     warpStrength = fx.includes("warp") ? warp.step(progress.value, progress.velocity, dt, jumped || first) : 0;
     if (jumped) {
       jumped = false;
-      world.reset(progress.value);
       stage.stale = true;
-    } else if (progress.value !== poseT) {
-      world.update(progress.value, progress.velocity);
     }
     if (progress.value !== poseT) {
       pose = PATH(progress.value);
       poseT = progress.value;
     }
-    updateHud({ index: debug.chapter, pose, velocity: progress.velocity }, now);
+    updateHud({ index: chapterAt(progress.value).index, t: progress.value, velocity: progress.velocity }, now);
     const want = moved || stage.stale || warped || warpStrength > 0 ? "motion" : flags.still || !restReady(loaded(), now - firstAt) ? undefined : "ambient";
     if (!stage.lost && !document.hidden && want && gate(now, want)) {
       swapTier?.();
       swapTier = undefined;
-      world.cull(pose.pos);
-      graded = gradeFor(progress.value, flags.grade);
-      applyGrade(stage.scene, world.sky, graded.grade);
-      world.mood(graded.grade, time);
+      world.set(progress.value, flags.still ? time + 10 : time, pose.pos);
+      const passage = passageAt(progress.value);
       const b = flags.still ? { x: 0, y: 0 } : breath(time);
       const began = performance.now();
       const programsBefore = first ? new Set(programs().map((p) => p.id)) : undefined;
-      stage.render(pose, { x: sway.x + b.x, y: sway.y + b.y }, { grade: graded.grade, warp: warpStrength, focus: pose.focus, seed: debug.frames, time });
-      // The labels over the scene (the thread's words in the sectors, the pins round the pit lane) follow
-      // the camera as drawn. What they must keep clear of is measured once, before any of them moves.
-      const camChapter = chapterAt(progress.value).index;
-      const labelled = camChapter >= 1 && camChapter <= pitLane + 1;
-      const view = { width: innerWidth, height: innerHeight, textRight: labelled ? textRight() : 0, covers: labelled ? overlays() : [] };
-      updatePins(stage.camera, view, camChapter);
-      updateThread(stage.camera, view, progress.value);
+      stage.render(pose, { x: sway.x + b.x, y: sway.y + b.y }, {
+        grade: gradeFor(progress.value, flags.grade),
+        warp: warpStrength,
+        focus: pose.focus,
+        seed: debug.frames,
+        time,
+        tunnel: { flood: passage.flood, turn: passage.turn, from: HUES[passage.from], to: HUES[passage.to], travel: progress.value * TRAVEL },
+      });
+      // The skills on the open car follow the camera as drawn.
+      updatePins(stage.camera, world);
       cpuMs = performance.now() - began;
       drew = true;
       watch(now, moved);
@@ -603,11 +498,6 @@ function boot() {
       drawnX = sway.x;
       drawnY = sway.y;
       debug.frames++;
-      if (surfacePrograms) {
-        const before = surfacePrograms;
-        debug.surfaceCompiles = programs().filter((p) => !before.has(p.id)).length;
-        surfacePrograms = undefined;
-      }
       if (programsBefore) debug.firstCompiles = programs().filter((p) => !programsBefore.has(p.id)).length;
       if (first) {
         first = false;
@@ -616,7 +506,7 @@ function boot() {
         performance.mark("lap:first-frame");
         firstFrame();
         if (flags.perf) reportBoot(flags);
-        void loadLater().catch((e: unknown) => console.warn("The lap couldn't start loading its models, photos and surfaces.", e));
+        void loadLater().catch((e: unknown) => console.warn("The lap couldn't start loading its models and surfaces.", e));
       }
     }
     meter?.(dt);
@@ -624,7 +514,11 @@ function boot() {
   }
   // Every shader the first frame needs, compiled first and in parallel where the browser allows: compiled
   // one by one inside the first draw, they held a phone's main thread for half a second.
+  // The sets that aren't on show are compiled with the one that is, so no chapter line stalls.
+  world.set(progress.value, time, pose.pos);
+  world.all(true);
   void stage.compileAll().then(() => requestAnimationFrame(frame));
+  world.all(false);
 }
 
 /** The notice that the lap runs slowly here, with the way to the basic page (at the chapter the visitor is

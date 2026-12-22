@@ -1,6 +1,5 @@
 import { lap } from "../../content";
-import type { StopId } from "../chapters";
-import { gradeAt } from "../look/grade";
+import { chapterAt, type StopId } from "../chapters";
 import { WARP } from "../look/warp";
 
 /* The music's mood along the lap (spec 5.7): each chapter's chord, how open its low-pass filter is, and
@@ -27,13 +26,27 @@ export const MOODS: Record<StopId, Mood> = {
   contact: { cutoff: 5000, chord: [45, 52, 61, 64], pulse: 0.8 },
 };
 
+/** The stops, in lap order (for the cues). */
+export const STOP_IDS: StopId[] = lap.stops.map((s) => s.id);
+
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
-/** The mood at lap progress t: its chapter's own at the middle, blended towards the next exactly where
-    the colour grade blends (the cutoff in log space, so it sweeps evenly by ear); the chord is the nearer
+const smooth = (x: number) => x * x * (3 - 2 * x);
+
+/** The two chapters either side of the nearest line, and how far the mood has gone from one to the other: a
+    half on the line, none at a chapter's middle. */
+export function blendAt(t: number): { from: StopId; to: StopId; blend: number } {
+  const { index, local } = chapterAt(t);
+  const EPS = 1e-9;
+  if (index < STOP_IDS.length - 1 && local > 0.5 + EPS) return { from: STOP_IDS[index], to: STOP_IDS[index + 1], blend: smooth(local - 0.5) };
+  if (index > 0 && local < 0.5 - EPS) return { from: STOP_IDS[index - 1], to: STOP_IDS[index], blend: smooth(local + 0.5) };
+  return { from: STOP_IDS[index], to: STOP_IDS[index], blend: 0 };
+}
+
+/** The mood at lap progress t: its chapter's own at the middle, blended towards the next (the cutoff in log space, so it sweeps evenly by ear); the chord is the nearer
     chapter's. */
 export function moodAt(t: number): Mood {
-  const { from, to, blend } = gradeAt(t);
+  const { from, to, blend } = blendAt(t);
   if (from === to || blend === 0) return MOODS[from];
   const a = MOODS[from];
   const b = MOODS[to];
@@ -52,6 +65,3 @@ export const cutoffAt = (t: number, velocity: number) => Math.min(12000, moodAt(
 
 /** A MIDI note's frequency, Hz (A4 = 69 = 440 Hz). */
 export const midiHz = (n: number) => 440 * 2 ** ((n - 69) / 12);
-
-/** The stops, in lap order (for the cues). */
-export const STOP_IDS: StopId[] = lap.stops.map((s) => s.id);

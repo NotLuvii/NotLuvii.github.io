@@ -1,16 +1,19 @@
 /**
- * The lap's 3D props, from source to the files the site serves:
+ * The lap's 3D models, from the downloaded originals to the files the site serves:
  *
- *   npm run art                     build every prop, compress into public/models/
- *   npm run art -- --thumbs <dir>   also render a thumbnail of each prop into <dir>
+ *   npm run art
  *
- * `art/props.py` builds the props in a Blender of its own (`--background --factory-startup`: no window, no
- * user settings, never the Blender you have open) and exports one GLB per prop into art/export/. Each GLB is
- * then welded, pruned and Meshopt-compressed into public/models/. Set BLENDER_PATH to use a particular
- * Blender; otherwise the newest one under Program Files is used, then `blender` on the PATH.
+ * The originals aren't in the repo. Put them where it looks (the README's credits link to both):
+ *   art/source/f2004/scene.gltf                             "2004 Ferrari F2004", glTF, from Sketchfab
+ *   art/source/polyhaven/security_camera_01/*.gltf          "Security Camera 01", 1k glTF, from Poly Haven
+ *
+ * `art/car.py` and `art/camera.py` run in a Blender of their own (`--background --factory-startup`: no
+ * window, no user settings, never the Blender you have open) and export into art/export/. Each GLB is then
+ * welded, pruned and Meshopt-compressed into public/models/. Set BLENDER_PATH to use a particular Blender;
+ * otherwise the newest one under Program Files is used, then `blender` on the PATH.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -60,29 +63,28 @@ export async function compress(input, output) {
   await io.write(output, doc);
 }
 
-async function main(args) {
-  const thumbs = args.includes("--thumbs") ? resolve(args[args.indexOf("--thumbs") + 1]) : null;
+async function main() {
+  const { default: sharp } = await import("sharp");
   const blender = findBlender();
   const out = resolve("art/export");
-  rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
   console.log(`Blender: ${blender}`);
-  const run = spawnSync(
-    blender,
-    ["--background", "--factory-startup", "--python-exit-code", "1", "--python", resolve("art/props.py"), "--", "--out", out, ...(thumbs ? ["--thumbs", thumbs] : [])],
-    { stdio: "inherit" },
-  );
-  if (run.status !== 0) {
-    console.error(`Blender failed (${run.error?.message ?? `exit ${run.status}`})`);
-    process.exit(1);
-  }
+  const run = (script, ...args) => {
+    const r = spawnSync(blender, ["--background", "--factory-startup", "--python-exit-code", "1", "--python", resolve(script), "--", ...args], { stdio: "inherit" });
+    if (r.status !== 0) throw new Error(`Blender failed (${r.error?.message ?? `exit ${r.status}`})`);
+  };
+  const file = (name) => join(out, name);
+  run("art/car.py", resolve("art/source/f2004/scene.gltf"), file("car.glb"), file("car-light.glb"), file("car-shadow.png"));
+  const folder = resolve("art/source/polyhaven/security_camera_01");
+  run("art/camera.py", join(folder, readdirSync(folder).find((f) => f.endsWith(".gltf"))), file("camera.glb"));
   mkdirSync("public/models", { recursive: true });
   const kb = (f) => `${(statSync(f).size / 1024).toFixed(1)} KB`;
-  for (const name of readdirSync(out).filter((f) => f.endsWith(".glb")).sort()) {
+  for (const name of ["car.glb", "car-light.glb", "camera.glb"]) {
     const dest = join("public/models", name);
-    await compress(join(out, name), dest);
-    console.log(`${name.padEnd(16)} ${kb(join(out, name)).padStart(10)} → ${kb(dest)}`);
+    await compress(file(name), dest);
+    console.log(`${name.padEnd(16)} ${kb(file(name)).padStart(10)} → ${kb(dest)}`);
   }
+  await sharp(file("car-shadow.png")).webp({ quality: 82 }).toFile("public/models/car-shadow.webp");
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) await main(process.argv.slice(2));
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) await main();

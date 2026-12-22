@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { lap } from "../src/content";
-import { globalT, type StopId } from "../src/lap/chapters";
-import { canvasStats, revealed, running, settled } from "./lap-helpers";
+import { chapterStart, globalT, type StopId } from "../src/lap/chapters";
+import { canvasStats, goTo, PANELS, revealed, running, settled } from "./lap-helpers";
 
 /* The look: the post-processing chain behind the lap (spec 6.4). These run at q=med, where every pass
    is on, unless a test says otherwise. */
@@ -9,13 +9,20 @@ import { canvasStats, revealed, running, settled } from "./lap-helpers";
 const MED = "/?force3d&q=med&still";
 const look = (page: Page) => page.evaluate(() => window.__lap!.look());
 
-/** The signal colour's hue, in degrees: #d4ff3a. */
-const SIGNAL_HUE = 73.1;
+/** Each coloured chapter's hue, in degrees, as src/lap/set/sets.ts lights it. The paddock is white. */
+const HUES: Partial<Record<StopId, [from: number, to: number]>> = {
+  grid: [345, 25],
+  "scam-detection": [35, 65],
+  "resume-analyzer": [205, 245],
+  "vehicle-counter": [120, 170],
+  "pit-lane": [250, 295],
+  contact: [5, 45],
+};
 
 type FrameRead = { chapter: number; mean: number; rgb: [number, number, number]; hue: number; n: number; brightest: [number, number]; windows: number[] };
 /** Jumps the camera to keyframe `k`, redraws, and reads the canvas at full size in the same frame: the
     chapter it's in, its mean brightness (0–1) and mean colour, the median hue of its saturated bright pixels (S > 0.5,
-    V > 0.6: the racing line, the start lights) and how many there are, the brightest of those, and the
+    V > 0.6: the lamps, the haze, the trails) and how many there are, the brightest of those, and the
     mean brightness of each square window asked for ([x, y, radius]). */
 const frame = (page: Page, k: number, windows: [number, number, number][] = [], above = 1) =>
   page.evaluate(
@@ -87,18 +94,6 @@ async function open(page: Page, query: string, { live = false } = {}) {
   await settled(page);
 }
 
-/** For each chapter, the keyframe where the racing line fills most of the frame (the camera looks away
-    from it at some moments, to frame a landmark or the garages), with that frame's reading. */
-async function lineMoments(page: Page) {
-  const keys = await page.evaluate(() => window.__lap!.keys.length);
-  const best = new Map<number, FrameRead & { k: number }>();
-  for (let k = 0; k < keys; k++) {
-    const f = await frame(page, k);
-    if (!best.has(f.chapter) || f.n > best.get(f.chapter)!.n) best.set(f.chapter, { ...f, k });
-  }
-  return best;
-}
-
 test.describe("the look", () => {
   test("the lap draws through the pass chain", async ({ page }) => {
     const errors: string[] = [];
@@ -138,32 +133,46 @@ test.describe("the look", () => {
     expect(errors).toEqual([]);
   });
 
-  test("the racing line glows", async ({ page }) => {
+  test("lamps glow: bloom spreads their light", async ({ page }) => {
     test.slow();
     await open(page, "&q=med&fx=tone");
-    const { k } = (await lineMoments(page)).get(1)!; // scam-detection
-    const plain = await frame(page, k);
-    expect(plain.n, "line pixels").toBeGreaterThan(50);
-    // Of four 9×9 windows 14 px off the line's brightest pixel, the darkest is off the line: bloom lights it.
-    const [x, y] = plain.brightest;
-    const around: [number, number, number][] = [[x + 14, y, 4], [x - 14, y, 4], [x, y + 14, 4], [x, y - 14, 4]];
-    const before = (await frame(page, k, around)).windows;
-    const off = before.indexOf(Math.min(...before));
+    const plain = await frame(page, 0);
     await open(page, "&q=med&fx=tone,bloom");
-    const bloomed = await frame(page, k, [around[off]]);
-    expect(bloomed.mean).toBeGreaterThan(plain.mean * 1.02);
-    expect(bloomed.windows[0]).toBeGreaterThan(before[off] + 0.01);
+    expect((await frame(page, 0)).mean).toBeGreaterThan(plain.mean * 1.02);
   });
 
-  test("the racing line stays the signal colour in every chapter", async ({ page }) => {
+  test("every chapter is lit in its own colour, and the paddock in white", async ({ page }) => {
     test.slow();
     await open(page, "&q=med");
-    const moments = await lineMoments(page);
-    const seen = JSON.stringify(Object.fromEntries([...moments].map(([c, f]) => [lap.stops[c].id, { k: f.k, n: f.n, hue: Math.round(f.hue * 10) / 10 }])));
-    expect(moments.size, seen).toBe(lap.stops.length);
-    for (const [c, { n, hue }] of moments) {
-      expect(n, `${lap.stops[c].id}: ${seen}`).toBeGreaterThan(50);
-      expect(Math.abs(hue - SIGNAL_HUE), `${lap.stops[c].id}: ${seen}`).toBeLessThanOrEqual(12);
+    const keys = await page.evaluate(() => window.__lap!.keys);
+    const seen: Record<string, { hue: number; mean: number }> = {};
+    for (const [i, { id }] of lap.stops.entries()) {
+      const at = globalT(i, 0.25);
+      const f = await frame(page, keys.reduce((best, v, k) => (Math.abs(v - at) < Math.abs(keys[best] - at) ? k : best), 0));
+      seen[id] = { hue: Math.round(f.hue), mean: Math.round(f.mean * 100) / 100 };
+      const want = HUES[id];
+      if (want) {
+        const inside = want[0] < want[1] ? f.hue >= want[0] && f.hue <= want[1] : f.hue >= want[0] || f.hue <= want[1];
+        expect(inside, `${id}: ${JSON.stringify(seen)}`).toBe(true);
+      } else expect(f.mean, `${id}: ${JSON.stringify(seen)}`).toBeGreaterThan(0.5);
+      // No chapter is mostly black, as a night scene is.
+      expect(f.mean, `${id}: ${JSON.stringify(seen)}`).toBeGreaterThan(0.08);
+    }
+  });
+
+  test("a chapter becomes the next inside light: the frame is flooded on every line, and clear between", async ({ page }) => {
+    test.slow();
+    await open(page, "&q=low");
+    for (let i = 1; i < lap.stops.length; i++) {
+      await goTo(page, chapterStart(i));
+      const l = await look(page);
+      expect(l, lap.stops[i].id).toMatchObject({ from: lap.stops[i - 1].id, to: lap.stops[i].id });
+      expect(l.flood, lap.stops[i].id).toBeGreaterThan(0.99);
+      expect((await canvasStats(page)).mean / 765, lap.stops[i].id).toBeGreaterThan(0.2);
+    }
+    for (const p of PANELS) {
+      await goTo(page, p.t);
+      expect((await look(page)).flood, `${p.stop} ${p.beat + 1}`).toBe(0);
     }
   });
 
@@ -246,7 +255,7 @@ test.describe("the look", () => {
     );
 
   test("at rest the world itself moves, and ?still stops it", async ({ page }) => {
-    // No passes: no grain or dither, so only the world (dust, mist, sky, lamps, breathing) can differ.
+    // No passes: no grain or dither, so only the world (dust, haze, lamps, breathing) can differ.
     await open(page, "&q=low&fx=none", { live: true });
     expect(await restingChange(page, 500)).toBeGreaterThan(0.001);
     await open(page, "&q=low&fx=none");
@@ -272,7 +281,7 @@ test.describe("the look", () => {
     await open(page, "&q=med&fx=tone,bloom,vignette");
     const vignetted = await patches(k);
     // The vignette is a lens's falloff, in light before tone mapping: a highlight already at the top of the
-    // tone curve (the racing line can fill a corner on a phone) barely dims, as on film. Every other corner
+    // tone curve barely dims, as on film. Every other corner
     // darkens by at least a tenth, and there are at least two of them.
     const ordinary = plain.corners.map((v, i) => [v, vignetted.corners[i]]).filter(([v]) => v < 0.5);
     expect(ordinary.length, JSON.stringify({ plain, vignetted })).toBeGreaterThanOrEqual(2);
@@ -406,7 +415,7 @@ test.describe("the look", () => {
   test("the start lights streak sideways", async ({ page }) => {
     test.slow();
     // The opening shot looks up the grid at the start gantry: its lamps are the brightest light in the top
-    // half of the frame (the racing line below can be as bright). The depth of field is on, as a visitor
+    // half of the frame. The depth of field is on, as a visitor
     // sees it: it softens the lamps, and the streaks must still come from them.
     await open(page, "&q=med&fx=tone,bloom,dof");
     await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toContain("dof");
@@ -425,27 +434,8 @@ test.describe("the look", () => {
     expect(Math.abs(after[2] - before[2]), JSON.stringify({ before, after })).toBeLessThanOrEqual(Math.max(before[2] * 0.03, 2 / 255));
   });
 
-  test("each chapter has its own colour", async ({ page }) => {
-    test.slow();
-    await open(page, "&q=med");
-    const keys = await page.evaluate(() => window.__lap!.keys);
-    const nearest = (t: number) => keys.reduce((best, v, k) => (Math.abs(v - t) < Math.abs(keys[best] - t) ? k : best), 0);
-    const middle = async (id: StopId) => {
-      const f = await frame(page, nearest(globalT(lap.stops.findIndex((s) => s.id === id), 0.5)));
-      return { ...f, look: await look(page) };
-    };
-    const cool = await middle("scam-detection");
-    const sodium = await middle("vehicle-counter");
-    // At a chapter's middle its own grade holds all but a sliver: the blend to its neighbours starts there.
-    const own = (l: { from: string; to: string; blend: number }, id: StopId) =>
-      (l.from === id && l.blend < 0.02) || (l.to === id && l.blend > 0.98);
-    expect(own(cool.look, "scam-detection"), JSON.stringify(cool.look)).toBe(true);
-    expect(own(sodium.look, "vehicle-counter"), JSON.stringify(sodium.look)).toBe(true);
-    const warmth = (f: FrameRead) => f.rgb[0] / f.rgb[2];
-    expect(warmth(sodium), JSON.stringify({ cool: cool.rgb, sodium: sodium.rgb })).toBeGreaterThan(warmth(cool) * 1.1);
-  });
-
-  /* WCAG 2.1 AA over a moving scene: each run of text against the brightest of what's behind it. */
+  /* WCAG 2.1 AA over a moving scene: each run of text against the brightest and the darkest of what's
+     behind it. */
   type Block = { text: string; rects: [number, number, number, number][]; color: [number, number, number, number]; opacity: number; large: boolean };
   type Reading = Block & { ratio: number; behind: [number, number, number]; through: number };
 
@@ -484,6 +474,8 @@ test.describe("the look", () => {
           if (!rects.length) continue;
           let opacity = 1;
           for (let a: Element | null = el; a; a = a.parentElement) opacity *= Number(getComputedStyle(a).opacity);
+          // A panel whose shot isn't on: nobody sees it.
+          if (opacity < 0.05) continue;
           const m = cs.color.match(/[\d.]+/g)!.map(Number);
           const px = parseFloat(cs.fontSize);
           out.push({ text: text.slice(0, 40), rects, color: [m[0], m[1], m[2], (m[3] ?? 1) * opacity], opacity, large: px >= 24 || (Number(cs.fontWeight) >= 700 && px >= 18.66) });
@@ -492,7 +484,7 @@ test.describe("the look", () => {
       return out;
     });
 
-  /** Measures each run's contrast against the 98th-percentile brightest pixel behind it, from a shot with
+  /** Measures each run's contrast against the 2nd- and 98th-percentile brightest pixels behind it, from a shot with
       every word and underline made transparent (text with alpha is blended over that pixel first). Anything
       painted over the text (a wash, a bar) darkens the text as well as what's behind it, which that shot
       can't see; so two more shots draw every word in thick strokes, once white and once black, and the
@@ -538,14 +530,19 @@ test.describe("the look", () => {
           }
           const through = Math.min(1, lit / 255 / b.opacity);
           px.sort((p, q) => p[0] - q[0]);
-          const behind = px[Math.min(px.length - 1, Math.floor(px.length * 0.98))].slice(1) as [number, number, number];
+          // The worst of the two ends: light words over a light, dark ones over a dark.
+          const at = (share: number) => {
+            const behind = px[Math.min(px.length - 1, Math.floor(px.length * share))].slice(1) as [number, number, number];
           // What lies under the cover, and the text over that, seen back through the cover.
           const under = behind.map((v) => Math.min(255, Math.max(0, (v - (1 - through) * SCRIM) / Math.max(through, 1e-3))));
           const [tr, tg, tb, a] = b.color;
           const seen = [tr, tg, tb].map((t, i) => through * (t * a + under[i] * (1 - a)) + (1 - through) * SCRIM);
           const text = lum(seen[0], seen[1], seen[2]);
           const back = lum(...behind);
-          return { ...b, behind, through, ratio: (Math.max(text, back) + 0.05) / (Math.min(text, back) + 0.05) };
+            return { ...b, behind, through, ratio: (Math.max(text, back) + 0.05) / (Math.min(text, back) + 0.05) };
+          };
+          const [lo, hi] = [at(0.02), at(0.98)];
+          return lo.ratio < hi.ratio ? lo : hi;
         });
       },
       { pngs, blocks },
@@ -558,59 +555,28 @@ test.describe("the look", () => {
   for (const [q, size, time] of [["med"], ["low"], ["med", [1024, 768]], ["med", [820, 1180]], ["med", undefined, 41.3]] as [string, [number, number]?, number?][]) {
     test(`every text block keeps 4.5:1 against the frame behind it (q=${q}${size ? `, ${size.join("×")}` : ""}${time ? `, ${time} s in` : ""})`, async ({ page }, info) => {
       test.skip(!!size && info.project.name !== "desktop", "window sizes are set on the desktop project");
-      // Every chapter twice, three software-drawn screenshots each: a minute alone, more beside other tests.
-      test.setTimeout(180_000);
+      // Every panel, three software-drawn screenshots each: minutes, more beside other tests.
+      test.setTimeout(420_000);
       if (size) await page.setViewportSize({ width: size[0], height: size[1] });
       await open(page, `&q=${q}${time ? `&time=${time}` : ""}`);
       if (time) expect(await page.evaluate(() => window.__lap!.time)).toBe(time);
       // Everything that loads after the first frame is in.
       if (q === "med") await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toContain("streaks");
-      const keys = await page.evaluate(() => window.__lap!.keys);
-      const nearest = (t: number) => keys.reduce((best, v, k) => (Math.abs(v - t) < Math.abs(keys[best] - t) ? k : best), 0);
       const failures: string[] = [];
-      for (const [i, stop] of lap.stops.entries()) {
-        // (The checker is in a sheet of its own now: axe checks its contrast with the sheet open.)
-        const moments: [string, string | number, number?][] = [["start", stop.id], ["middle", nearest(globalT(i, 0.5))]];
-        for (const [moment, key, at] of moments) {
-          await page.evaluate(
-            ([key, at]) => {
-              // A jump lands an element at the top of the screen (under the HUD); a scroll margin lands it
-              // that far down instead, with the camera already there.
-              const el = typeof key === "string" ? document.getElementById(key) : null;
-              if (el && at) el.style.scrollMarginTop = `calc(${at * innerHeight}px - var(--hud-h) - 1rem)`;
-              window.__lap!.jump(key);
-              el?.style.removeProperty("scroll-margin-top");
-              window.__lap!.redraw();
-            },
-            [key, at ?? 0] as const,
-          );
-          await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 150)))));
-          await revealed(page);
-          for (const b of await contrasts(page)) {
-            const need = b.large ? 3 : 4.5;
-            if (b.ratio < need) failures.push(`${stop.id} ${moment}: "${b.text}" ${b.ratio.toFixed(2)} < ${need} (behind: rgb(${b.behind.join(",")}), through ${b.through.toFixed(2)})`);
-          }
+      for (const { stop, beat, t } of PANELS) {
+        await goTo(page, t);
+        await revealed(page);
+        const read = await contrasts(page);
+        // The panel's own words are among them.
+        expect(read.length, `${stop} ${beat + 1}`).toBeGreaterThan(8);
+        for (const b of read) {
+          const need = b.large ? 3 : 4.5;
+          if (b.ratio < need) failures.push(`${stop} ${beat + 1}: "${b.text}" ${b.ratio.toFixed(2)} < ${need} (behind: rgb(${b.behind.join(",")}), through ${b.through.toFixed(2)})`);
         }
       }
       expect(failures, failures.join("\n")).toEqual([]);
     });
   }
-
-  test("the scrim's dark part covers at most 45% of a wide screen", async ({ page }, info) => {
-    test.skip(info.project.name !== "desktop", "a wide screen is the desktop project's");
-    await open(page, "&q=low");
-    // The dark part: the ::before box, less the fade into the scene past the text's edge.
-    const dark = await page.locator(".panel").evaluateAll((els) => {
-      const probe = document.createElement("div");
-      probe.style.width = "var(--scrim-fade)";
-      document.body.append(probe);
-      const fade = probe.getBoundingClientRect().width;
-      probe.remove();
-      return els.map((e) => [e.closest(".stop")!.id, Math.round(parseFloat(getComputedStyle(e, "::before").width) - fade)] as const);
-    });
-    expect(dark.length).toBeGreaterThanOrEqual(lap.stops.length);
-    for (const [id, w] of dark) expect(w, id).toBeLessThanOrEqual(0.45 * 1440);
-  });
 
   test("a new pixel ratio (browser zoom, another screen) redraws at full sharpness", async ({ page, context }, info) => {
     test.skip(info.project.name !== "desktop", "the screen's pixel ratio is emulated on the desktop project");

@@ -14,7 +14,7 @@ export type Mood = {
   pulse: number;
 };
 
-/** One mood per stop, following the look: the drizzle-soaked vehicle counter is the most muffled, the
+/** One mood per stop, following the look: the vehicle counter is the most muffled, the
     finish opens up, and the lap resolves from A minor at the grid to A major at the finish. */
 export const MOODS: Record<StopId, Mood> = {
   grid: { cutoff: 900, chord: [45, 52, 60, 64], pulse: 0.3 },

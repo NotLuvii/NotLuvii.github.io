@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Part } from "../src/lap/loading/parts";
 import { createQueue, priority } from "../src/lap/loading/queue";
 
-const p = (id: string, chapters: number[], bytes = 100): Part => ({ id, kind: "prop", files: [`${id}.bin`], chapters, bytes });
+const p = (id: string, chapters: number[], bytes = 100): Part => ({ id: id as Part["id"], files: [`${id}.bin`], chapters, bytes });
 const LAP = [p("a", [0, 6]), p("b", [1, 2]), p("c", [2]), p("d", [3]), p("e", [4]), p("f", [5]), p("g", [5]), p("s", [0, 1, 2, 3, 4, 5, 6]), p("pit", [4])];
 
 /** A load the test settles by hand, reporting bytes as it likes. */

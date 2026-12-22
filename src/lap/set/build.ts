@@ -1,4 +1,5 @@
-import { BoxGeometry, Color, CylinderGeometry, EdgesGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, Quaternion, Vector3 } from "three";
+import { BoxGeometry, Color, CylinderGeometry, EdgesGeometry, Group, InstancedMesh, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, Quaternion, Vector3 } from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { StopId } from "../chapters";
 import type { Vec3 } from "../keyframes";
 import { PIT } from "../path";
@@ -35,6 +36,26 @@ function put(o: Object3D, at: Vec3, turn: number, tilt = 0): Object3D {
   o.position.set(...at);
   o.rotation.set(tilt, turn, 0, "YXZ");
   return o;
+}
+
+/** Makes one mesh of all a group's own meshes that share a material and stand still, so that a set is a few
+    draws, not one a strut. Named ones are left: something else looks for them. */
+function fuse(group: Group): Group {
+  const by = new Map<Material, Mesh[]>();
+  for (const o of group.children) {
+    if (!(o instanceof Mesh) || o instanceof InstancedMesh || o.name) continue;
+    by.set(o.material as Material, [...(by.get(o.material as Material) ?? []), o]);
+  }
+  for (const [material, meshes] of by) {
+    if (meshes.length < 2) continue;
+    const parts = meshes.map((m) => (m.updateMatrix(), m.geometry.clone().applyMatrix4(m.matrix)));
+    const one = new Mesh(mergeGeometries(parts), material);
+    one.castShadow = meshes.some((m) => m.castShadow);
+    one.receiveShadow = meshes.some((m) => m.receiveShadow);
+    group.remove(...meshes);
+    group.add(one);
+  }
+  return group;
 }
 
 /** The five start lights, over the grid: each a black box of four lamps in two rows. */
@@ -254,7 +275,7 @@ function finish(): SetProps {
   return { group, trails, update() {} };
 }
 
-export function buildSet(stop: StopId, tier: Tier): SetProps {
+function build(stop: StopId, tier: Tier): SetProps {
   if (stop === "grid") return grid();
   if (stop === "scam-detection") return scam();
   if (stop === "resume-analyzer") return resume();
@@ -262,4 +283,10 @@ export function buildSet(stop: StopId, tier: Tier): SetProps {
   if (stop === "pit-lane") return pits(tier);
   if (stop === "contact") return finish();
   return { group: new Group(), update() {} };
+}
+
+export function buildSet(stop: StopId, tier: Tier): SetProps {
+  const set = build(stop, tier);
+  fuse(set.group);
+  return set;
 }

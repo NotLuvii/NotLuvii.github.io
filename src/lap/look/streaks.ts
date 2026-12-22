@@ -5,7 +5,7 @@ import { FULLSCREEN_VERT, fullScreenTriangle } from "./shaders";
 export { lensDirt } from "./dirt";
 
 /** Anamorphic streaks (spec 6.4), loaded after the depth of field: only light far brighter than white
-    (the start lights, the line's pulse at a reading moment) streaks, sideways, across a third of the
+    (the start lights, the lamps) streaks, sideways, across a third of the
     screen. Drawn at half width and a quarter height. */
 export const STREAKS = { threshold: 2.5, knee: 0.5, steps: [1, 3, 9, 27] };
 

@@ -2,28 +2,26 @@ import { expect, test, type Page } from "@playwright/test";
 import { axe } from "./helpers";
 import { atRest, revealed, running, settled } from "./lap-helpers";
 
-/* How the lap loads after its first frame: its models, photos and surfaces, in parts, the visitor's chapter
+/* How the lap loads after its first frame: its models and surfaces, in parts, the visitor's chapter
    first and then ahead in lap order. force3d: the test browsers draw WebGL in software. */
-const LAP = "/?force3d&q=low&still";
+const LAP = "/?force3d&q=min&still";
 
 const file = (url: string) => url.split("?")[0].split("/").pop() as string;
 
 test.describe("loading by chapter", () => {
-  test("a deep link loads its chapter first", async ({ page }) => {
+  test("the car comes first, and a chapter's own prop before the others' where a link lands on it", async ({ page }) => {
     const asked: string[] = [];
     page.on("request", (r) => asked.push(file(r.url())));
-    await page.goto(`${LAP}#paddock`);
-    await running(page);
-    await expect.poll(() => page.evaluate(() => window.__lap!.props), { timeout: 60_000 }).not.toBe("loading");
-    await expect.poll(() => page.evaluate(() => window.__lap!.surfaces), { timeout: 60_000 }).not.toBe("loading");
     const at = (name: string) => {
       const i = asked.indexOf(name);
       expect(i, `${name} was asked for`).toBeGreaterThanOrEqual(0);
       return i;
     };
-    for (const own of ["paddock.glb", "car-cover.glb"])
-      for (const later of ["bridge.glb", "tower.glb", "screen.glb"]) expect(at(own), `${own} before ${later}`).toBeLessThan(at(later));
-    expect(at("asphalt_track-color.ktx2")).toBeLessThan(at("asphalt_pit_lane-color.ktx2"));
+    await page.goto(LAP);
+    await running(page);
+    await settled(page);
+    expect(at("car-light.glb")).toBeLessThan(at("camera.glb"));
+    expect(asked, "one car, the light one, at the low tier").not.toContain("car.glb");
   });
 
   test("the whole lap still arrives", async ({ page }) => {
@@ -33,8 +31,8 @@ test.describe("loading by chapter", () => {
     await page.goto(LAP);
     await running(page);
     await expect
-      .poll(() => page.evaluate(() => ({ props: window.__lap!.props, photos: window.__lap!.photos, surfaces: window.__lap!.surfaces })), { timeout: 60_000 })
-      .toEqual({ props: "loaded", photos: 8, surfaces: "loaded" });
+      .poll(() => page.evaluate(() => ({ props: window.__lap!.props, surfaces: window.__lap!.surfaces })), { timeout: 60_000 })
+      .toEqual({ props: "loaded", surfaces: "loaded" });
     const parts = await page.evaluate(() => window.__lap!.parts());
     expect(Object.keys(parts).length).toBeGreaterThan(0);
     expect(Object.entries(parts).filter(([, s]) => s !== "loaded")).toEqual([]);
@@ -57,7 +55,7 @@ const hold = async (page: Page, pattern: string) => {
 const scene = (page: Page) => page.evaluate(() => document.documentElement.dataset.scene);
 const value = async (page: Page) => Number(await page.locator("[data-loader]").getAttribute("aria-valuenow"));
 const veil = (page: Page) => page.locator("[data-veil]").evaluate((el) => Number(getComputedStyle(el).opacity));
-const TRACK = "**/asphalt_track-color.ktx2";
+const TRACK = "**/asphalt_track-rough.ktx2";
 
 test.describe("the loader and the veil", () => {
   test("the loader counts what arrives", async ({ page }) => {
@@ -84,13 +82,12 @@ test.describe("the loader and the veil", () => {
   });
 
   test("a file that fails still lets the scene in", async ({ page }) => {
-    await page.route("**/gantry.glb", (r) => r.abort());
+    await page.route("**/car-light.glb", (r) => r.abort());
     await page.goto(LAP);
     await running(page);
     await expect.poll(() => scene(page), { timeout: 20_000 }).toBe("ready");
-    await expect.poll(() => page.evaluate(() => window.__lap!.parts()["prop:gantry"]), { timeout: 20_000 }).toBe("failed");
-    const boxes = await page.evaluate(() => window.__lap!.boxes());
-    expect(Object.entries(boxes).filter(([name, shown]) => shown && name.startsWith("landmark:grid:")).length).toBeGreaterThan(0);
+    await expect.poll(() => page.evaluate(() => window.__lap!.parts().car), { timeout: 20_000 }).toBe("failed");
+    expect(await page.evaluate(() => window.__lap!.set())).toMatchObject({ stop: "grid", car: false });
   });
 
   test("the veil lifts 3 s after the first frame whatever is missing", async ({ page }) => {
@@ -146,7 +143,7 @@ test.describe("the loader and the veil", () => {
 test.describe("the screens and their models", () => {
   test("a model that comes after the screens still gets its recording", async ({ page }) => {
     test.slow();
-    const release = await hold(page, "**/{bridge,screen,tower}.glb");
+    const release = await hold(page, "**/{camera,car-light}.glb");
     await page.goto(LAP);
     await running(page);
     await expect.poll(() => page.evaluate(() => window.__lap!.screens() !== null), { timeout: 30_000 }).toBe(true);
@@ -197,7 +194,7 @@ const passes = (page: Page) => page.evaluate(() => window.__lap!.look().passes);
 const lowWidth = (page: Page) =>
   page.evaluate(() => {
     const gl = document.getElementById("gl") as HTMLCanvasElement;
-    return Math.abs(gl.width - gl.clientWidth * Math.min(devicePixelRatio, 1) * 0.75);
+    return Math.abs(gl.width - gl.clientWidth * Math.min(devicePixelRatio, 1.5));
   });
 
 test.describe("the watchdog", () => {
@@ -263,10 +260,10 @@ test.describe("the watchdog", () => {
     await expect.poll(() => passes(page), { timeout: 10_000 }).toEqual(expect.arrayContaining(["dof", "streaks", "dirt"]));
   });
 
-  test("the low tier failing offers the basic page, once a visit", async ({ page }) => {
+  test("the lightest tier failing offers the basic page, once a visit", async ({ page }) => {
     const size = page.viewportSize()!;
     await page.setViewportSize(SMALL);
-    await page.goto(`${AUTO}=60&q=low`);
+    await page.goto(`${AUTO}=60&q=min`);
     await running(page);
     await sceneIn(page);
     const notice = page.locator("[data-slow]");

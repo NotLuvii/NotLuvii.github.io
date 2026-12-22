@@ -1,11 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import { checkerCopy } from "../src/content";
+import { PROJECTS } from "../src/lap/projects";
 import { axe } from "./helpers";
 import { atRest, revealed, running, toMiddle } from "./lap-helpers";
 
 /* Phase 6: sound. Off until the visitor chooses it (spec 5.1, 5.7). */
 
-const LAP = "/?force3d&q=low&still";
+const LAP = "/?force3d&q=min&still";
 const SOUND_CHUNK = /\/assets\/sound-[^/]+\.js$/;
 
 /** Counts AudioContexts the page makes, in window.__ctxMade. */
@@ -362,8 +363,7 @@ test.describe("the lap's moments", () => {
     await running(page);
     await startSound(page);
     await driveToFinish(page, 1 / 8);
-    const garages = await page.locator("li[data-garage]").count();
-    expect(await cues(page)).toEqual({ lights: 1, sector: 6, verdict: 1, garage: garages, finish: 1 });
+    expect(await cues(page)).toEqual({ lights: 1, sector: 6, verdict: 1, garage: PROJECTS.length, finish: 1 });
     expect((await sound(page)).peakMax).toBeLessThan(1);
   });
 

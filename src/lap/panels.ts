@@ -79,7 +79,9 @@ export function createPanels(track: HTMLElement) {
     const p = panels.find((p) => p.el.contains(el));
     if (!p) return;
     const r = el.getBoundingClientRect();
-    if (p.at > 0.9 && r.top >= 0 && r.bottom <= vh) return;
+    // Clear of the header and the strip, which its padding stands for.
+    const style = getComputedStyle(p.el);
+    if (p.at > 0.9 && r.top >= parseFloat(style.paddingTop) - 1 && r.bottom <= vh - parseFloat(style.paddingBottom) + 1) return;
     scrollTo({ top: settled(p, el), behavior: "instant" });
   });
 

@@ -10,7 +10,7 @@
  *   desktop-med   1440×900, no throttling
  *   desktop-high  the same at ?q=high
  * For each it records first contentful paint, the first frame (`lap:first-frame`, behind the veil), when the
- * scene comes in (`lap:scene-ready`), when the whole lap has loaded (the props, photos and surfaces all
+ * scene comes in (`lap:scene-ready`), when the whole lap has loaded (the models and surfaces all
  * settled), the KB transferred up to each, and the frames drawn during 6 s of steady scrolling after that
  * (0.6 screen heights a second, driven in the page).
  * A desktop CPU slowed 4× stands in for a mid-range phone's CPU; its GPU does not.
@@ -80,7 +80,7 @@ async function measure(browser, p) {
     await page.waitForFunction(
       () => {
         const l = window.__lap;
-        return l.props !== "loading" && l.photos >= 0 && l.surfaces !== "loading";
+        return l.props !== "loading" && l.surfaces !== "loading";
       },
       null,
       { timeout: 180_000 },

@@ -49,7 +49,8 @@ export function buildHaze(): Haze {
   const mesh = new Mesh(new SphereGeometry(60, 32, 24), material);
   mesh.name = "haze";
   mesh.frustumCulled = false;
-  mesh.renderOrder = -2;
+  // After everything solid, so none of it is worked out behind the car or a screen.
+  mesh.renderOrder = 1;
   const u = material.uniforms;
   return {
     mesh,

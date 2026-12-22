@@ -6,11 +6,10 @@ import { join } from "node:path";
 /** The folders the lap loads after its first frame, and which of their files count. */
 const FOLDERS: [dir: string, keep: (name: string) => boolean][] = [
   ["models", () => true],
-  ["photos", (name) => name.endsWith(".ktx2")],
   ["textures", () => true],
 ];
 
-/** Every model, photo (KTX2) and texture under `publicDir`, with its size in bytes: paths relative to
+/** Every model and texture under `publicDir`, with its size in bytes: paths relative to
     `publicDir` with forward slashes, sorted. The lap's loader counts real bytes against these. */
 export function assetSizes(publicDir = "public"): Record<string, number> {
   const found: [string, number][] = [];

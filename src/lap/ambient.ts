@@ -1,7 +1,7 @@
 import { isLight, type Tier } from "./tier";
 
 /* The lap's life at rest: how often it draws when nothing scrolls, and the camera's breathing. A reader
-   parked on a chapter still sees the grain, the dust and the mist move, at a film's pace rather than the
+   parked on a chapter still sees the grain, the dust and the haze move, at a film's pace rather than the
    screen's, so resting costs a quarter of a 120 Hz screen's frames. */
 
 /** Frames a second when nothing moves, on every tier; and the light tiers' cap on every frame. */
@@ -65,7 +65,7 @@ export function breath(time: number): { x: number; y: number } {
     (or a request that never answers) the lap comes alive anyway, rather than sit still. */
 export const REST_WAIT_MS = 8000;
 
-/** Whether the life at rest may start: once the loading has settled (the props, the photos, the surfaces),
+/** Whether the life at rest may start: once the loading has settled (the models and the surfaces),
     so a weak device spends its first seconds on what it is fetching; or REST_WAIT_MS after the first frame. */
 export function restReady(settled: boolean, sinceFirstFrameMs: number): boolean {
   return settled || sinceFirstFrameMs >= REST_WAIT_MS;

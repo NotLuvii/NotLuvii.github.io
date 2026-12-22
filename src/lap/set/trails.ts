@@ -1,4 +1,5 @@
 import { AdditiveBlending, CatmullRomCurve3, Color, DoubleSide, Group, Mesh, ShaderMaterial, TubeGeometry, Vector3 } from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Vec3 } from "../keyframes";
 
 /* The lap's motif: the trails a long exposure draws from a passing car's lights. A bundle of thin lines
@@ -52,17 +53,18 @@ export function buildTrails(points: Vec3[], spread = 1): Trails {
   const group = new Group();
   group.name = "trails";
   const flat = new Vector3(0, 1, 0);
-  LINES.forEach(([across, up, thick], n) => {
+  const lines = LINES.map(([across, up, thick], n) => {
     const pts = base.getSpacedPoints(24).map((p, i, all) => {
       const dir = all[Math.min(i + 1, all.length - 1)].clone().sub(all[Math.max(i - 1, 0)]).normalize();
       const side = new Vector3().crossVectors(dir, flat).normalize();
       const sway = Math.sin(i * 0.55 + n * 2.1) * 0.05;
       return p.clone().addScaledVector(side, (across + sway) * spread).addScaledVector(flat, Math.max(up * spread, thick - p.y));
     });
-    const m = new Mesh(new TubeGeometry(new CatmullRomCurve3(pts, false, "centripetal"), 140, thick * spread, 6, false), material);
-    m.frustumCulled = false;
-    group.add(m);
+    return new TubeGeometry(new CatmullRomCurve3(pts, false, "centripetal"), 140, thick * spread, 6, false);
   });
+  const bundle = new Mesh(mergeGeometries(lines), material);
+  bundle.frustumCulled = false;
+  group.add(bundle);
   const u = material.uniforms;
   return {
     group,

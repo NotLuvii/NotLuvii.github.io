@@ -1,7 +1,7 @@
 import type { WebGLRenderer } from "three";
 import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 
-/* One KTX2 decoder for the page, shared by the photos and the surfaces: three.js warns that several at
+/* One KTX2 decoder for the page, for every surface: three.js warns that several at
    once fight over the CPU, and one decoding worker keeps it from taking a phone's frames. Imported only by
    the lazy chunks (and by the lap lazily), so the decoder never rides in the first load. */
 

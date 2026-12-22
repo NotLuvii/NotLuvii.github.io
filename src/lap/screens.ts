@@ -14,7 +14,7 @@ export const READING: Record<ToolStop, [number, number]> = {
   "scam-detection": [0.1, 0.62],
   "resume-analyzer": [0.1, 0.62],
   "vehicle-counter": [0.1, 0.8],
-  "pit-lane": [0.02, 1.1 / PROJECTS.length],
+  "pit-lane": [0.04, 1.1 / PROJECTS.length],
 };
 
 /** The recording's frame at local progress `local`: the first before the window, the last after it. */

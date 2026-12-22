@@ -393,6 +393,7 @@ export const lap = {
     { id: "contact", label: "Finish" },
   ],
   limits: "Track limits",
+  intro: "Software engineer in Fredericton, New Brunswick.",
   again: "Another lap",
   basic: "Basic portfolio",
   emailMe: "Email me",

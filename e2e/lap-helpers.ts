@@ -1,4 +1,6 @@
 import { expect, type Page } from "@playwright/test";
+import { lap } from "../src/content";
+import { BEATS, globalT } from "../src/lap/chapters";
 
 /* The lap's browser-test helpers, shared by lap.spec.ts and look.spec.ts. */
 
@@ -9,7 +11,7 @@ export const lapState = (page: Page) => page.evaluate(() => {
   return { t: l.t, target: l.target, velocity: l.velocity, chapter: l.chapter, keys: l.keys, frames: l.frames };
 });
 export const running = (page: Page) => expect(page.locator("html[data-lap=running]")).toHaveCount(1, { timeout: 15_000 });
-/** Waits until the props, the photos and the surfaces have all arrived (or failed): they load in lap order
+/** Waits until the models and the surfaces have all arrived (or failed): they load in lap order
     from the visitor's chapter, so any of them may be last. And until the veil has gone, so a screenshot
     shows the scene, not the page's background over it. */
 export const settled = (page: Page) =>
@@ -17,7 +19,7 @@ export const settled = (page: Page) =>
     .poll(
       () =>
         page.evaluate(
-          () => window.__lap!.props !== "loading" && window.__lap!.photos >= 0 && window.__lap!.surfaces !== "loading" && document.querySelector<HTMLElement>("[data-veil]")!.hidden,
+          () => window.__lap!.props !== "loading" && window.__lap!.surfaces !== "loading" && document.querySelector<HTMLElement>("[data-veil]")!.hidden,
         ),
       { timeout: 30_000 },
     )
@@ -63,9 +65,26 @@ export const canvasStats = (page: Page) =>
       })
   );
 export const canvasSpread = async (page: Page) => (await canvasStats(page)).spread;
-/** Waits until no text is partway through fading up as its chapter arrives (src/lap/reveal.ts): its
-    contrast is measured at full strength. */
+/** Waits until no panel is partway through coming or going (src/lap/panels.ts): its contrast is measured
+    at full strength. */
 export const revealed = (page: Page) =>
   expect
-    .poll(() => page.evaluate(() => document.getAnimations().filter((a) => a.id === "reveal" && a.playState === "running").length), { timeout: 10_000 })
+    .poll(
+      () =>
+        page.evaluate(
+          () =>
+            [...document.querySelectorAll<HTMLElement>("html[data-live] .panel")].filter((p) => {
+              const at = Number(p.style.getPropertyValue("--at"));
+              return at > 0 && at < 1;
+            }).length,
+        ),
+      { timeout: 10_000 },
+    )
     .toBe(0);
+/** Every panel of the lap: its stop, its place among the stop's, and the lap progress where it stands in full. */
+export const PANELS = lap.stops.flatMap((s, i) => Array.from({ length: BEATS[s.id] }, (_, b) => ({ stop: s.id, beat: b, t: globalT(i, (b + 0.5) / BEATS[s.id]) })));
+/** Goes straight to a lap progress, camera and all, and waits until it is drawn. */
+export const goTo = async (page: Page, t: number) => {
+  await page.evaluate((t) => (window.__lap!.to(t), window.__lap!.redraw()), t);
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 60)))));
+};

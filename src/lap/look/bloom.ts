@@ -2,9 +2,9 @@ import { AdditiveBlending, HalfFloatType, LinearFilter, NoBlending, ShaderMateri
 import type { Tier } from "../tier";
 import { FULLSCREEN_VERT } from "./shaders";
 
-/** Bloom (spec 6.4): only what's brighter than white glows — the racing line and the start lights — with
+/** Bloom (spec 6.4): only what's brighter than white glows (lamps, trails, glints on the car), with
     a soft knee so it doesn't switch on at an edge. Four levels on the low tier (spec 6.5), six elsewhere. */
-export const BLOOM = { levels: { low: 4, med: 6, high: 6 } as Record<Tier, number>, threshold: 1, knee: 0.5, strength: 0.55, radius: 1 };
+export const BLOOM = { levels: { min: 4, low: 4, med: 6, high: 6 } satisfies Record<Tier, number>, threshold: 1, knee: 0.5, strength: 0.55, radius: 1 };
 
 /** Each level's size: half the one above, rounded up, from half the screen; never below a pixel. */
 export function bloomSizes(width: number, height: number, levels: number): [number, number][] {

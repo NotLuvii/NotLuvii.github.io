@@ -45,10 +45,9 @@ if (base) {
   try {
     const page = await browser.newPage({ viewport: { width: 1600, height: 630 }, deviceScaleFactor: 1 });
     await page.goto(`${base}/?force3d&q=high&still&clean`);
-    await page.waitForFunction(() => document.querySelector("[data-veil]")?.hidden && window.__lap.surfaces !== "loading" && window.__lap.photos >= 0, null, { timeout: 60_000 });
-    // On the straight, the start lights lit ahead. The picture is the left 1200 of 1600 px, so what the
-    // camera looks at sits right of centre, clear of the words.
-    await page.evaluate(() => scrollTo({ top: innerHeight * 0.9, behavior: "instant" }));
+    await page.waitForFunction(() => document.querySelector("[data-veil]")?.hidden && window.__lap.surfaces !== "loading" && window.__lap.props !== "loading", null, { timeout: 60_000 });
+    // The grid: the car under the start lights, right of centre and clear of the words.
+    await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
     await page.waitForTimeout(3500);
     const text = await page.evaluate(() => document.querySelector('meta[property="og:title"]').content.split(": "));
     await page.evaluate(([name, title]) => {

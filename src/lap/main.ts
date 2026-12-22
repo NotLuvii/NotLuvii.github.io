@@ -69,6 +69,8 @@ type LapDebug = {
   /** The timing tower's rows, top down, and how many are lit (null until they're painted). */
   tower(): { rows: { skill: string; shared: boolean }[]; lit: number } | null;
   jump(key: string | number): void;
+  /** Goes straight to a lap progress, with the camera already there. */
+  to(t: number): void;
   redraw(): void;
   /** The sound: off until the visitor chooses it. */
   sound: SoundDebug;
@@ -133,8 +135,8 @@ function boot() {
   const panels = createPanels(track);
 
   const progress = new Progress();
-  // A jump (a deep link, ?s, the page settling at load) puts the camera straight there: the speed trace
-  // starts afresh from that point rather than drawing the jump.
+  // A jump (a deep link, ?s, the page settling at load) puts the camera straight there,
+  // rather than flying the lap between.
   let jumped = true;
   const settle = () => {
     progress.target = tFromBounds(scrollY, bounds);
@@ -256,6 +258,11 @@ function boot() {
     pins: () => pinState(),
     tower: () => screens?.tower() ?? null,
     jump,
+    to: (t) => {
+      bounds = measure();
+      scrollToY(scrollFromT(t, bounds));
+      settle();
+    },
     redraw: () => (stage.stale = true),
     sound: sound.debug,
     get tier() {
@@ -363,7 +370,7 @@ function boot() {
   let first = true;
   // The chapter the loading last ordered itself from.
   let focused = -1;
-  // At rest the lap still draws, at most 30 frames a second (the grain, the dust, the mist, the breathing);
+  // At rest the lap still draws, at most 30 frames a second (the grain, the dust, the haze, the breathing);
   // while something moves, every frame the screen gives (the low tier: 30 at most). Nothing with ?still,
   // and nothing at all in a hidden tab.
   let gate = frameGate(tier);

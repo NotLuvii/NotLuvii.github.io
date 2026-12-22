@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { hashId, parseFlags, startId } from "../src/lap/flags";
-import { TIERS, chooseTier } from "../src/lap/tier";
+import { TIERS, chooseTier, isLight } from "../src/lap/tier";
 
 const none = parseFlags("");
 
@@ -50,16 +50,17 @@ describe("quality tiers", () => {
 
   it("caps the pixel ratio per tier as the spec sets", () => {
     expect(TIERS).toMatchObject({
-      low: { maxDpr: 1, renderScale: 0.75, msaa: false },
+      min: { maxDpr: 1, renderScale: 0.75, msaa: false },
+      low: { maxDpr: 1.5, renderScale: 1, msaa: true },
       med: { maxDpr: 1.5, renderScale: 1, msaa: true },
       high: { maxDpr: 2, renderScale: 1, msaa: true },
     });
   });
 
-  it("thins the scenery on the low tier and adds to it on the high one", () => {
-    expect(TIERS.med.density).toBe(1);
-    expect(TIERS.low.density).toBeLessThan(TIERS.med.density);
-    expect(TIERS.high.density).toBeGreaterThan(TIERS.med.density);
+  it("never starts a device on the tier that is only stepped down to", () => {
+    for (const env of [{ coarse: true, minDim: 320 }, { coarse: false, minDim: 320 }, { coarse: true, minDim: 1400 }]) expect(chooseTier(none, env)).not.toBe("min");
+    expect(chooseTier({ ...none, q: "min" }, { coarse: false, minDim: 900 })).toBe("min");
+    expect([isLight("min"), isLight("low"), isLight("med"), isLight("high")]).toEqual([true, true, false, false]);
   });
 });
 

@@ -34,7 +34,7 @@ const COC = /* glsl */ `
   uniform float uSky;
   float coc(vec2 uv) {
     float d = texture2D(tDepth, uv).x;
-    // The sky writes no depth: a light, fixed blur there keeps the stars.
+    // The haze writes no depth: it gets a light, fixed blur.
     if (d > 0.99999) return uSky;
     float z = (uNear * uFar) / (uFar - d * (uFar - uNear));
     float c = (z - uFocus) / z;

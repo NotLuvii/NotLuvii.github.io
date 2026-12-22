@@ -59,7 +59,7 @@ function grid() {
     {
       html: `
       <h1 id="grid-title" class="display" aria-label="${esc(greeting.label)}">${esc(greeting.lead)} ${esc(greeting.phrases[0])}</h1>
-      <p class="lede">${esc(site.role)} in ${esc(site.city)}, ${esc(site.region)}. ${esc(site.lede)}</p>
+      <p class="lede">${esc(lap.intro)} ${esc(site.lede)}</p>
       <p class="actions">
         <a class="pill primary" href="#scam-detection">${esc(labels.seeWork)}</a>
         <a class="pill" href="${esc(site.resume)}" download>${esc(labels.resume)} <span class="pill-note">${esc(labels.pdf)}</span></a>

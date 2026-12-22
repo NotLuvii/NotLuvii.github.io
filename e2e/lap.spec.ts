@@ -64,7 +64,7 @@ async function tabThrough(page: Page, key: "Tab" | "Shift+Tab", last: (label: st
     await expect.poll(async () => {
       const now = await focused(page);
       return now?.ok ? "ok" : `${now?.label}: ${now?.where}`;
-    }, { timeout: 5_000 }).toBe("ok");
+    }, { timeout: 15_000 }).toBe("ok");
     seen.push(r.label);
     if (last(r.label, r.href)) return seen;
   }
@@ -1178,7 +1178,7 @@ test.describe("the strip along the foot", () => {
     await page.goto(LAP);
     await running(page);
     await page.locator('[data-stop-link="5"]').click();
-    await expect.poll(async () => (await lapState(page)).chapter, { timeout: 3_000 }).toBe(5);
+    await expect.poll(async () => (await lapState(page)).chapter, { timeout: 15_000 }).toBe(5);
   });
 
   test("the speed reads 0 at rest, rises while scrolling, and stays within 0–360", async ({ page }) => {

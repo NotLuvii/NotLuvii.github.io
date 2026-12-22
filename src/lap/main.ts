@@ -326,11 +326,14 @@ function boot() {
   });
   const programs = () => (stage.renderer.info.programs ?? []) as { id: number; name: string }[];
 
-  /** The other sets' reflections, one at a time while the page is idle, so no chapter line stalls for its own. */
+  /** The other sets' reflections, one at a time while the lap rests and the page is idle, so neither a chapter
+      line nor a scroll stalls for them. One reached before its turn is made as its chapter comes. */
   const idle = window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 200));
-  const reflectAhead = () =>
+  const reflectAhead = (): void =>
     void idle(() => {
-      if (!stage.lost && world.ahead()) reflectAhead();
+      if (stage.lost) return;
+      const resting = progress.velocity === 0 && progress.value === progress.target;
+      if (!resting || world.ahead()) setTimeout(reflectAhead, 150);
     });
 
   /** Everything after the first frame, in parts (the car, the asphalt's grain, the camera), the visitor's
@@ -370,7 +373,7 @@ function boot() {
     void queue.first.then(() => {
       firstIn = true;
       chapterIn();
-      reflectAhead();
+      void loader.gone.then(reflectAhead);
     });
     // The heavier passes and the recordings leave the start chapter the connection, but not for ever: a file
     // of its that never answers mustn't keep the screens dark.

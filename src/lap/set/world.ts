@@ -58,7 +58,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
     s.group.visible = false;
     group.add(s.group);
   }
-  const studios = createStudios(renderer);
+  const studios = createStudios(renderer, isLight(tier) ? 128 : 256);
   const fog = new Fog(0, 8, 30);
   scene.fog = fog;
   const background = scene.background as Color;

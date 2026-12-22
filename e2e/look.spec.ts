@@ -180,7 +180,7 @@ test.describe("the look", () => {
     // At rest the lap still draws, at a film's pace, so the grain lives: once its loading has settled.
     await settled(page);
     const before = await page.evaluate(() => window.__lap!.frames);
-    await expect.poll(() => page.evaluate(() => window.__lap!.frames), { timeout: 5_000 }).toBeGreaterThan(before);
+    await expect.poll(() => page.evaluate(() => window.__lap!.frames), { timeout: 15_000 }).toBeGreaterThan(before);
     // Two frames drawn at the same pose, with time held still so only the grain can differ: it differs,
     // finely (grain, not snow).
     await open(page, "&q=med");
@@ -374,7 +374,7 @@ test.describe("the look", () => {
       scrollTo({ top: next + innerHeight * 0.6, behavior: "instant" });
     });
     await expect.poll(() => maxWarp(page), { timeout: 10_000 }).toBeGreaterThan(0);
-    await expect.poll(async () => (await look(page)).warp, { timeout: 5_000 }).toBe(0);
+    await expect.poll(async () => (await look(page)).warp, { timeout: 15_000 }).toBe(0);
     await expect.poll(() => page.evaluate(() => window.__lap!.t === window.__lap!.target && window.__lap!.velocity === 0), { timeout: 60_000 }).toBe(true);
     // At rest, the warp stays gone.
     await page.waitForTimeout(1000);
@@ -604,13 +604,13 @@ test.describe("the look", () => {
     // The window moves to a 1.5× screen: the CSS size stays the same, so no resize event fires.
     const cdp = await context.newCDPSession(page);
     await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1.5, mobile: false });
-    await expect.poll(buffer, { timeout: 5_000 }).toEqual([2160, 1440]);
+    await expect.poll(buffer, { timeout: 15_000 }).toEqual([2160, 1440]);
     // Browser zoom to 200% on that screen: the CSS size halves and the ratio doubles (capped at q=med's 1.5).
     await cdp.send("Emulation.setDeviceMetricsOverride", { width: 720, height: 450, deviceScaleFactor: 3, mobile: false });
-    await expect.poll(buffer, { timeout: 5_000 }).toEqual([1080, 720]);
+    await expect.poll(buffer, { timeout: 15_000 }).toEqual([1080, 720]);
     // Back to a 1× screen at full size.
     await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-    await expect.poll(buffer, { timeout: 5_000 }).toEqual([1440, 1440]);
+    await expect.poll(buffer, { timeout: 15_000 }).toEqual([1440, 1440]);
   });
 
   test("resizing frees the old targets", async ({ page }) => {

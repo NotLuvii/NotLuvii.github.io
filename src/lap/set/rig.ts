@@ -39,8 +39,9 @@ export function buildRig(): Rig {
 }
 
 /** The studios' reflections: each made once, by one generator, so its shaders are made once too. `of` makes
-    one that is wanted and not there yet; `next` makes them ahead, one a call. */
-export function createStudios(renderer: WebGLRenderer) {
+    one that is wanted and not there yet; `next` makes them ahead, one a call. `size`: a reflection's side, in
+    pixels. */
+export function createStudios(renderer: WebGLRenderer, size: number) {
   let made = new Map<Studio, WebGLRenderTarget>();
   let gen = new PMREMGenerator(renderer);
   return {
@@ -58,7 +59,7 @@ export function createStudios(renderer: WebGLRenderer) {
         m.scale.set(...s.size);
         scene.add(m);
       }
-      const target = gen.fromScene(scene, 0.015, 0.1, 60);
+      const target = gen.fromScene(scene, 0.015, 0.1, 60, { size });
       scene.traverse((o) => o instanceof Mesh && (o.material as MeshBasicMaterial).dispose());
       box.dispose();
       made.set(studio, target);

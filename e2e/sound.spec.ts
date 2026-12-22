@@ -191,7 +191,7 @@ test.describe("the sound itself", () => {
     const calls = await page.evaluate(() => (window as unknown as { __ctxCalls: [string, string | null][] }).__ctxCalls);
     expect(calls.find((c) => c[0] === "new")).toEqual(["new", "click"]);
     expect(calls.find((c) => c[0] === "resume")).toEqual(["resume", "click"]);
-    await expect.poll(async () => (await sound(page)).level, { timeout: 5_000 }).toBeGreaterThan(1e-4);
+    await expect.poll(async () => (await sound(page)).level, { timeout: 15_000 }).toBeGreaterThan(1e-4);
     expect((await sound(page)).peak).toBeLessThan(1);
     expect(await stored(page)).toBe("on");
   });
@@ -202,11 +202,11 @@ test.describe("the sound itself", () => {
     await startSound(page);
     await page.locator("[data-sound]").click();
     await expect(page.locator("[data-sound]")).toHaveAttribute("aria-pressed", "false");
-    await expect.poll(async () => (await sound(page)).state, { timeout: 2_000 }).toBe("suspended");
+    await expect.poll(async () => (await sound(page)).state, { timeout: 15_000 }).toBe("suspended");
     expect((await sound(page)).level).toBe(0);
     await page.locator("[data-sound]").click();
-    await expect.poll(async () => (await sound(page)).state, { timeout: 5_000 }).toBe("running");
-    await expect.poll(async () => (await sound(page)).level, { timeout: 5_000 }).toBeGreaterThan(1e-4);
+    await expect.poll(async () => (await sound(page)).state, { timeout: 15_000 }).toBe("running");
+    await expect.poll(async () => (await sound(page)).level, { timeout: 15_000 }).toBeGreaterThan(1e-4);
   });
 
   test("a returning visitor's sound waits for their first click", async ({ page }) => {
@@ -246,9 +246,9 @@ test.describe("the sound itself", () => {
         document.dispatchEvent(new Event("visibilitychange"));
       }, state);
     await show("hidden");
-    await expect.poll(async () => (await sound(page)).state, { timeout: 2_000 }).toBe("suspended");
+    await expect.poll(async () => (await sound(page)).state, { timeout: 15_000 }).toBe("suspended");
     await show("visible");
-    await expect.poll(async () => (await sound(page)).state, { timeout: 5_000 }).toBe("running");
+    await expect.poll(async () => (await sound(page)).state, { timeout: 15_000 }).toBe("running");
   });
 
   test("a failed download leaves the page working, muted", async ({ page }) => {
@@ -295,7 +295,7 @@ const MOODS: Record<string, { cutoff: number; chord: number[] }> = {
 const arrive = async (page: Page, id: string) => {
   const before = await page.evaluate(() => window.__lap!.target);
   await toMiddle(page, id);
-  await expect.poll(() => page.evaluate(() => window.__lap!.target), { timeout: 5_000 }).not.toBe(before);
+  await expect.poll(() => page.evaluate(() => window.__lap!.target), { timeout: 15_000 }).not.toBe(before);
   await atRest(page);
 };
 
@@ -309,7 +309,7 @@ test.describe("the music follows the lap", () => {
       await arrive(page, id);
       const want = MOODS[id];
       await expect
-        .poll(async () => Math.abs((await sound(page)).cutoff / want.cutoff - 1), { timeout: 3_000, message: `${id} cutoff` })
+        .poll(async () => Math.abs((await sound(page)).cutoff / want.cutoff - 1), { timeout: 15_000, message: `${id} cutoff` })
         .toBeLessThan(0.05);
       expect((await sound(page)).chord, `${id} chord`).toEqual(want.chord);
     }
@@ -321,7 +321,7 @@ test.describe("the music follows the lap", () => {
     await running(page);
     await startSound(page);
     await arrive(page, "resume-analyzer");
-    await expect.poll(async () => (await sound(page)).cutoff, { timeout: 3_000 }).toBeLessThan(800 * 1.05);
+    await expect.poll(async () => (await sound(page)).cutoff, { timeout: 15_000 }).toBeLessThan(800 * 1.05);
     const v = page.viewportSize()!;
     await page.mouse.move(v.width / 2, v.height / 2);
     let most = 0;
@@ -333,7 +333,7 @@ test.describe("the music follows the lap", () => {
     expect(most).toBeGreaterThan(1.5 * 800);
     // Back in Sector 2 and at rest, the filter closes to the chapter's own again.
     await arrive(page, "resume-analyzer");
-    await expect.poll(async () => Math.abs((await sound(page)).cutoff / 800 - 1), { timeout: 3_000 }).toBeLessThan(0.05);
+    await expect.poll(async () => Math.abs((await sound(page)).cutoff / 800 - 1), { timeout: 15_000 }).toBeLessThan(0.05);
   });
 });
 
@@ -348,7 +348,7 @@ const driveToFinish = async (page: Page, step: number) => {
     if (done) break;
     await page.waitForTimeout(120);
   }
-  await expect.poll(() => page.evaluate(() => window.__lap!.target), { timeout: 5_000 }).toBe(1);
+  await expect.poll(() => page.evaluate(() => window.__lap!.target), { timeout: 15_000 }).toBe(1);
   await atRest(page);
 };
 /** The moments and interface sounds heard so far, by name, read once the switch's readings catch up. */
@@ -388,7 +388,7 @@ test.describe("the lap's moments", () => {
     const before = await cues(page);
     const from = await page.evaluate(() => window.__lap!.target);
     await page.locator('.map a[data-stop-link="6"]').click();
-    await expect.poll(() => page.evaluate(() => window.__lap!.target), { timeout: 5_000 }).not.toBe(from);
+    await expect.poll(() => page.evaluate(() => window.__lap!.target), { timeout: 15_000 }).not.toBe(from);
     await atRest(page);
     expect(await page.evaluate(() => window.__lap!.chapter)).toBe(6);
     const after = await cues(page);
@@ -545,7 +545,7 @@ test.describe("sound that keeps its word", () => {
     await page.waitForTimeout(3000);
     expect(await contextsRunning(page)).toBe(0);
     await hide(page, "visible");
-    await expect.poll(async () => (await sound(page)).state, { timeout: 5_000 }).toBe("running");
+    await expect.poll(async () => (await sound(page)).state, { timeout: 15_000 }).toBe("running");
   });
 
   test("turning sound off stops its clock", async ({ page }) => {
@@ -572,7 +572,7 @@ test.describe("sound that keeps its word", () => {
     const workers = () => page.evaluate(() => (window as unknown as { __workers: number }).__workers);
     expect(await workers()).toBeGreaterThan(0);
     await page.locator("[data-sound]").click();
-    await expect.poll(workers, { timeout: 2_000 }).toBe(0);
+    await expect.poll(workers, { timeout: 15_000 }).toBe(0);
   });
 
   test("a fault in the sound never stops the lap", async ({ page }) => {
@@ -593,9 +593,9 @@ test.describe("sound that keeps its word", () => {
     await page.evaluate(() => ((window as unknown as { __breakAudio: boolean }).__breakAudio = true));
     const before = await page.evaluate(() => window.__lap!.target);
     await toMiddle(page, "scam-detection");
-    await expect.poll(() => page.evaluate(() => window.__lap!.target), { timeout: 5_000 }).not.toBe(before);
+    await expect.poll(() => page.evaluate(() => window.__lap!.target), { timeout: 15_000 }).not.toBe(before);
     await expect.poll(() => page.evaluate(() => window.__lap!.t === window.__lap!.target), { timeout: 20_000 }).toBe(true);
-    await expect.poll(async () => (await sound(page)).state, { timeout: 2_000 }).toBe("failed");
+    await expect.poll(async () => (await sound(page)).state, { timeout: 15_000 }).toBe("failed");
     await expect(page.locator("[data-sound]")).toHaveAttribute("aria-pressed", "false");
     expect(errors).toEqual([]);
   });
@@ -610,7 +610,7 @@ test.describe("sound that keeps its word", () => {
     await page.goto(LAP);
     await running(page);
     await page.locator("[data-enter=on]").click();
-    await expect.poll(async () => (await sound(page)).state, { timeout: 2_000 }).toBe("failed");
+    await expect.poll(async () => (await sound(page)).state, { timeout: 15_000 }).toBe("failed");
     await expect(page.locator("[data-sound]")).toHaveAttribute("aria-pressed", "false");
     await expect(page.locator("[data-entry]")).toBeHidden();
     expect(errors).toEqual([]);

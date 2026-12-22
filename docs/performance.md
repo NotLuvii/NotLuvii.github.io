@@ -38,12 +38,14 @@ Measured 2026-12-22, the same way on the same machine, on the lap rebuilt round 
 
 | Profile | First contentful paint | First frame | Scene in | KB to scene in | All loaded | KB to all loaded | Scrolling fps | p50 / p95 interval |
 |---|---|---|---|---|---|---|---|---|
-| phone-slow | 0.90 s | 2.68 s | 5.70 s | 625 | 12.4 s | 2,037 | 28.2 | 34.7 / 55.6 ms |
-| phone | 0.42 s | 1.19 s | 1.83 s | 2,032 | 1.89 s | 2,037 | 27.6 | 34.7 / 48.5 ms |
-| desktop-med | 0.10 s | 0.35 s | 1.52 s | 2,333 | 1.81 s | 5,256 | 143.8 | 6.9 / 7.1 ms |
-| desktop-high | 0.09 s | 0.26 s | 0.61 s | 2,340 | 0.66 s | 2,485 | 143.6 | 6.9 / 7.1 ms |
+| phone-slow | 1.02 s | 2.76 s | 5.77 s | 626 | 13.7 s | 2,336 | 28.3 | 34.7 / 48.6 ms |
+| phone | 0.44 s | 1.27 s | 1.74 s | 2,033 | 1.79 s | 2,038 | 27.6 | 34.8 / 48.6 ms |
+| desktop-med | 0.10 s | 0.30 s | 0.44 s | 2,334 | 0.46 s | 2,341 | 143.6 | 6.9 / 7.1 ms |
+| desktop-high | 0.11 s | 0.27 s | 0.41 s | 2,334 | 0.43 s | 2,341 | 143.3 | 6.9 / 7.1 ms |
 
-"KB to all loaded" on desktop-med includes part of the next chapter's recording, which had begun by then.
+No frame of the lap compiles a shader once everything is in, and the other sets' reflections are made one at a
+time while the page is idle: 9–37 ms each on a Radeon 780M. The floor's mirror draws the scene a second time:
+with it, a frame is 72–102 draw calls on the low tier and 84–114 on the medium one.
 
 The GPU's own time a frame, by chapter, at 1440×900 (med) and a Pixel 7's size (low, min):
 
@@ -61,10 +63,10 @@ The tool used leaves out Lighthouse's own performance score.
 
 | Budget | Result |
 |---|---|
-| Initial JavaScript under 300 KB compressed | Met: 187.5 KB |
-| First frame under 3 s on a mid-range phone | Met by the first frame (2.68 s on phone-slow), drawn behind the loader. The scene is uncovered at 5.7 s; the text reads from 0.9 s |
+| Initial JavaScript under 300 KB compressed | Met: 187.9 KB |
+| First frame under 3 s on a mid-range phone | Met by the first frame (2.76 s on phone-slow), drawn behind the loader. The scene is uncovered at 5.8 s; the text reads from 1.0 s |
 | 60 fps on desktop | Met: 144 fps, this screen's refresh |
-| At least 30 fps on a mid-range Android phone, low tier | **Not proven.** The simulated phones drew 27.6–28.2 fps (the cap falls on every fifth refresh of a 144 Hz screen: 34.7 ms). The redesign has not been opened on a real phone; the check on 2026-12-22 was of the version before it |
+| At least 30 fps on a mid-range Android phone, low tier | **Not proven.** The simulated phones drew 27.6–28.3 fps (the cap falls on every fifth refresh of a 144 Hz screen: 34.7 ms). The redesign has not been opened on a real phone; the check on 2026-12-22 was of the version before it |
 | Lighthouse accessibility at least 95 | Met: 100 |
 
 ## Before Phase 7 (the first design)

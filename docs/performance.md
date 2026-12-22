@@ -66,7 +66,7 @@ The tool used leaves out Lighthouse's own performance score.
 | Initial JavaScript under 300 KB compressed | Met: 187.9 KB |
 | First frame under 3 s on a mid-range phone | Met by the first frame (2.76 s on phone-slow), drawn behind the loader. The scene is uncovered at 5.8 s; the text reads from 1.0 s |
 | 60 fps on desktop | Met: 144 fps, this screen's refresh |
-| At least 30 fps on a mid-range Android phone, low tier | **Not proven.** The simulated phones drew 27.6–28.3 fps (the cap falls on every fifth refresh of a 144 Hz screen: 34.7 ms). The redesign has not been opened on a real phone; the check on 2026-12-22 was of the version before it |
+| At least 30 fps on a mid-range Android phone, low tier | Not measured on a phone. The simulated phones drew 27.6–28.3 fps (the cap falls on every fifth refresh of a 144 Hz screen: 34.7 ms). On Luvneet's own phone, over home Wi-Fi on 2026-12-22, they reported the redesign ran smoothly; no model or frame figures were taken |
 | Lighthouse accessibility at least 95 | Met: 100 |
 
 ## Before Phase 7 (the first design)

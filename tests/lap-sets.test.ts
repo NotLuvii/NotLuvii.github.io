@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import { lap, more, roles } from "../src/content";
 import { BEATS, type StopId } from "../src/lap/chapters";
 import { projectAt, PROJECTS } from "../src/lap/projects";
-import { BOARDS, carAt, lightsLit, LOOKS } from "../src/lap/set/sets";
+import { BOARDS, carAt, lightsLit, LOOKS, boardUp } from "../src/lap/set/sets";
+import { SPANS } from "../src/lap/chapters";
+import { FADE } from "../src/lap/panels";
 
 const ids = lap.stops.map((s) => s.id) as StopId[];
 
@@ -71,5 +73,17 @@ describe("the pit lane's projects", () => {
     expect(projectAt(0.5, 7)).toBe(3);
     expect(projectAt(1, 7)).toBe(6);
     expect(projectAt(-1, 7)).toBe(0);
+  });
+
+  it("each board stands alone while its panel is read, and none jumps", () => {
+    const n = BOARDS + 1;
+    const share = FADE / (SPANS["pit-lane"] / n);
+    const all = (here: number) => Array.from({ length: n }, (_, k) => boardUp(k, here, n));
+    for (let k = 0; k < n; k++)
+      for (const x of [share, 0.5, 1 - share]) expect(all(k + x).map((up) => Math.round(up * 1000) / 1000), `${k} at ${x}`).toEqual(all(0).map((_, i) => (i === k ? 1 : 0)));
+    // The chapter opens on the first and closes on the last.
+    expect(boardUp(0, 0, n)).toBe(1);
+    expect(boardUp(n - 1, n, n)).toBe(1);
+    for (let h = 0; h < n; h += 0.01) all(h).forEach((up, k) => expect(Math.abs(boardUp(k, h + 0.01, n) - up), `${k} at ${h}`).toBeLessThan(0.12));
   });
 });

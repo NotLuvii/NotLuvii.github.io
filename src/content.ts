@@ -23,7 +23,7 @@ export const site = {
   description:
     "Luvneet Bamrah, a software engineer in Fredericton, New Brunswick. Three tools that explain each answer they give: a scam detector, a resume analyzer and a vehicle counter.",
   /** What the image in a link's preview shows. */
-  shareAlt: "A racetrack at night, a glowing lime racing line running under the start lights. Luvneet Bamrah: Software that shows its work.",
+  shareAlt: "A white racing car on the grid under five red start lights. Luvneet Bamrah: Software that shows its work.",
   availability: "Open to software engineering roles building web apps and data tools.",
 };
 

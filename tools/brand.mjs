@@ -43,7 +43,7 @@ if (base) {
   const { chromium } = await import("@playwright/test");
   const browser = await chromium.launch({ channel: "msedge", args: ["--use-angle=d3d11", "--ignore-gpu-blocklist"] });
   try {
-    const page = await browser.newPage({ viewport: { width: 1600, height: 630 }, deviceScaleFactor: 1 });
+    const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1 });
     await page.goto(`${base}/?force3d&q=high&still&clean`);
     await page.waitForFunction(() => document.querySelector("[data-veil]")?.hidden && window.__lap.surfaces !== "loading" && window.__lap.props !== "loading", null, { timeout: 60_000 });
     // The grid: the car under the start lights, right of centre and clear of the words.
@@ -58,8 +58,8 @@ if (base) {
         p.style.cssText = `margin:0;${css}`;
         box.append(p);
       };
-      line(name, "font-size:34px;font-weight:600;color:#d4ff3a");
-      line(title, "margin-top:14px;font-size:68px;font-weight:700;line-height:1.02;letter-spacing:-.03em;color:#efece4;max-width:480px");
+      line(name, "font-size:30px;font-weight:600;color:#f4f1ea");
+      line(title, "margin-top:14px;font-size:60px;font-weight:800;font-stretch:120%;line-height:1;letter-spacing:-.02em;color:#f4f1ea;max-width:480px");
       box.style.cssText = "position:fixed;inset:0;z-index:99;display:flex;flex-direction:column;justify-content:center;padding:0 64px;font-family:inherit;background:linear-gradient(90deg,rgba(5,5,5,.8) 0,rgba(5,5,5,.55) 280px,rgba(5,5,5,0) 520px)";
       document.getElementById("track").style.visibility = "hidden";
       document.body.append(box);

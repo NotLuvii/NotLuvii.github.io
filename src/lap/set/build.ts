@@ -7,7 +7,7 @@ import { isLight, type Tier } from "../tier";
 import { BOARD, boardProjects, paintBoard } from "./boards";
 import { ledPanel, panelTexture } from "./led";
 import { buildTrails, type Trails } from "./trails";
-import { HUES, lightsLit } from "./sets";
+import { boardUp, HUES, lightsLit } from "./sets";
 
 /* What stands on each set besides the car. Everything is close, and lit; nothing is there to fill space. */
 
@@ -274,17 +274,20 @@ function pits(tier: Tier): SetProps {
   const trails = buildTrails([[-8, 0.2, 3], [-2.6, 0.12, 2.6], [-1.3, 0.1, 0.2], [-1.4, 0.1, -2.4], [0.6, 0.12, -3.7], [6, 0.3, -5.2]]);
   group.add(trails.group);
   const n = boards.length + 1;
+  const stand = (board: Group, up: number) => {
+    board.visible = up > 0;
+    board.position.y = 1.62 - 3.2 * (1 - up);
+  };
   return {
     group,
     trails,
     update(local) {
       const here = local * n;
-      big.group.visible = here < 1.2;
+      stand(big.group, boardUp(0, here, n));
       for (const b of boards) {
-        // Its turn: from just before its panel's until just after it.
-        const x = here - (b.k + 1);
-        b.panel.group.visible = x > -0.25 && x < 1.25;
-        b.panel.face.material.uniforms.uWipe.value = Math.min(1, Math.max(0, (x + 0.12) / 0.4));
+        stand(b.panel.group, boardUp(b.k + 1, here, n));
+        // Its picture comes as it rises.
+        b.panel.face.material.uniforms.uWipe.value = Math.min(1, Math.max(0, (here - (b.k + 1) + 0.06) / 0.3));
       }
     },
   };

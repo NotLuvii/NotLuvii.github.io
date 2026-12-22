@@ -187,3 +187,12 @@ export function lightsLit(local: number, sinceStart: number): number {
 
 /** The pit lane's boards: one per project after the first, which has the big screen. */
 export const BOARDS = more.length - 1;
+
+/** How far up project `k`'s board stands (0: under the floor, 1: in place), `here` projects into the chapter's
+    `n`: it rises as its panel comes and sinks as that goes, so no other stands before it while it is read. */
+export function boardUp(k: number, here: number, n: number): number {
+  const x = here - k;
+  const come = k === 0 ? 1 : smooth(-0.1, 0.12, x);
+  const go = k === n - 1 ? 1 : 1 - smooth(0.88, 1.1, x);
+  return Math.min(come, go);
+}

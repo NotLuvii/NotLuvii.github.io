@@ -23,7 +23,7 @@ on Direct3D 11. Each profile runs in a fresh context with the cache disabled, at
 - **Scene in:** the `lap:scene-ready` mark, when the veil lifts: the visitor's first chapter has arrived, or
   3 s have passed since the first frame. Until then the text reads over a dark page with a loading bar. (Before
   Phase 7 there was no veil: the first frame was the scene, in grey boxes.)
-- **All loaded:** when the props, photos and surfaces have all settled.
+- **All loaded:** when the models and surfaces have all settled.
 - **KB:** bytes transferred (compressed, as sent) up to each of those moments.
 - **While scrolling:** 6 s of steady scrolling at 0.6 screen heights a second, driven inside the page. Frames
   are the lap's drawn frames; p50 and p95 are the intervals between them.
@@ -32,7 +32,42 @@ What the profiles can't stand in for: a mid-range phone's GPU. A desktop CPU slo
 CPU, but the drawing here is done by a laptop RTX 4070. The phone profiles get the low tier, as a phone would,
 and the low tier caps drawing at 30 fps, so their scroll rate shows the cap held, not the headroom a phone has.
 
-## Before Phase 7
+## The redesign
+
+Measured 2026-12-22, the same way on the same machine, on the lap rebuilt round a racing car in seven lit sets.
+
+| Profile | First contentful paint | First frame | Scene in | KB to scene in | All loaded | KB to all loaded | Scrolling fps | p50 / p95 interval |
+|---|---|---|---|---|---|---|---|---|
+| phone-slow | 0.90 s | 2.68 s | 5.70 s | 625 | 12.4 s | 2,037 | 28.2 | 34.7 / 55.6 ms |
+| phone | 0.42 s | 1.19 s | 1.83 s | 2,032 | 1.89 s | 2,037 | 27.6 | 34.7 / 48.5 ms |
+| desktop-med | 0.10 s | 0.35 s | 1.52 s | 2,333 | 1.81 s | 5,256 | 143.8 | 6.9 / 7.1 ms |
+| desktop-high | 0.09 s | 0.26 s | 0.61 s | 2,340 | 0.66 s | 2,485 | 143.6 | 6.9 / 7.1 ms |
+
+"KB to all loaded" on desktop-med includes part of the next chapter's recording, which had begun by then.
+
+The GPU's own time a frame, by chapter, at 1440×900 (med) and a Pixel 7's size (low, min):
+
+| GPU | Desktop, med | Phone, low | Phone, min |
+|---|---|---|---|
+| RTX 4070 laptop | 1.0–1.7 ms at every tier | | |
+| Radeon 780M (built into the processor) | 5.4–6.7 ms | 3.1–4.3 ms | 1.4–1.7 ms |
+
+60 fps allows 16.7 ms and 30 fps allows 33.3 ms.
+
+Lighthouse, on both `/` and `/basic.html`, mobile and desktop: accessibility, best practices and SEO all 100.
+The tool used leaves out Lighthouse's own performance score.
+
+### Against the budgets
+
+| Budget | Result |
+|---|---|
+| Initial JavaScript under 300 KB compressed | Met: 187.5 KB |
+| First frame under 3 s on a mid-range phone | Met by the first frame (2.68 s on phone-slow), drawn behind the loader. The scene is uncovered at 5.7 s; the text reads from 0.9 s |
+| 60 fps on desktop | Met: 144 fps, this screen's refresh |
+| At least 30 fps on a mid-range Android phone, low tier | **Not proven.** The simulated phones drew 27.6–28.2 fps (the cap falls on every fifth refresh of a 144 Hz screen: 34.7 ms). The redesign has not been opened on a real phone; the check on 2026-12-22 was of the version before it |
+| Lighthouse accessibility at least 95 | Met: 100 |
+
+## Before Phase 7 (the first design)
 
 Build `a595f6c`, measured 2026-12-17.
 
@@ -47,7 +82,7 @@ A CPU profile of the phone-like first frame showed about 0.7 s building the worl
 scenery's clearance search) and 0.8 s drawing the first frame, 0.53 s of it blocked on shaders compiled and
 linked one at a time.
 
-## After Phase 7
+## After Phase 7 (the first design)
 
 Build `d778b09`, measured 2026-12-22, the same way on the same machine.
 
@@ -66,7 +101,7 @@ Lighthouse, on both `/` and `/basic.html`, mobile and desktop (build `c8bbdbb`):
 practices 96, SEO 100. The one audit that fails is a missing `/favicon.ico`. The tool used leaves out
 Lighthouse's own performance score.
 
-### Against the budgets
+### Against the budgets then
 
 | Budget | Result |
 |---|---|

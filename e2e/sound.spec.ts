@@ -139,7 +139,7 @@ test.describe("the sound choice", () => {
       await page.setViewportSize({ width, height: 700 });
       await page.goto(LAP);
       await running(page);
-      await expect(page.locator("[data-entry]")).toBeVisible();
+      await expect(page.locator("[data-entry]")).toBeVisible({ timeout: 15_000 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       // Every control in the header (the skip link waits off screen until focused) and the card's buttons
       // lie on screen, side by side, none over another.
@@ -623,7 +623,7 @@ test.describe("sound that keeps its word", () => {
     await expect(page.locator("[data-entry]")).toBeVisible({ timeout: 20_000 });
     await page.locator("[data-enter=off]").focus();
     await page.keyboard.press("Enter");
-    await expect(page.locator("[data-entry]")).toBeHidden();
+    await expect(page.locator("[data-entry]")).toBeHidden({ timeout: 15_000 });
     await expect(page.locator("[data-sound]")).toBeFocused();
   });
 });

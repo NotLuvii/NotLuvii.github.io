@@ -800,7 +800,10 @@ test.describe("the running lap", () => {
     // The models and the surfaces, arriving after the first frame, each ask for one redraw:
     // let them settle.
     await settled(page);
-    await page.waitForTimeout(300);
+    // The recordings' first pictures too, and the other sets' reflections, made while nothing else runs.
+    await screensIn(page);
+    await expect.poll(() => page.evaluate(() => window.__lap!.set().studios), { timeout: 20_000 }).toBe(lap.stops.length);
+    await page.waitForTimeout(1500);
     const a = (await lapState(page)).frames;
     await page.waitForTimeout(500);
     expect((await lapState(page)).frames).toBe(a);
@@ -1157,7 +1160,7 @@ test.describe("the sheets", () => {
 });
 
 test.describe("the strip along the foot", () => {
-  const fill = (page: Page, i: number) => page.locator(`[data-stop-link="${i}"]`).evaluate((a: HTMLElement) => Number(a.style.getPropertyValue("--fill") || 0));
+  const fill = (page: Page, i: number) => page.locator(`[data-stop-link="${i}"]`).evaluate((a: HTMLElement) => Number(a.style.getPropertyValue("--driven") || 0));
 
   test("its bars, its current stop and the page's colour follow the lap", async ({ page }) => {
     await page.goto(LAP);

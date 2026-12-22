@@ -7,8 +7,8 @@ import { axe } from "./helpers";
 import { canvasSpread, canvasStats, lapState, revealed, running, settled } from "./lap-helpers";
 
 /** The lap, with the WebGL checks skipped so it can be tested on browsers with software GL. */
-/* force3d: the test browsers draw WebGL in software (no float colour buffers, so the gate would send
-   them to the basic page). q=low: these tests check scrolling, the camera and the page, not image
+/* force3d: the test browsers draw WebGL in software, and one without float colour buffers would be sent to
+   the basic page by the gate. q=low: these tests check scrolling, the camera and the page, not image
    quality, and software rendering at the low tier is about 2.4× cheaper per frame, which keeps the
    damped camera's timing real when every worker is drawing at once. still: time stands still, so frames
    compare exactly and the software renderer isn't kept busy at rest; the tests of the lap's life at rest
@@ -77,6 +77,62 @@ test.describe("the gate", () => {
     const page = await ctx.newPage();
     await page.goto("/#resume-analyzer");
     await expect(page).toHaveURL(/\/basic\.html#resume-analyzer$/);
+    await ctx.close();
+  });
+
+  test("with everything it needs, the lap stays: nothing below is sent away for another reason", async ({ page }) => {
+    await page.goto("/#paddock");
+    const able = await page.evaluate(() => {
+      const gl = document.createElement("canvas").getContext("webgl2");
+      return !!gl && !!(gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float"));
+    });
+    test.skip(!able, "this browser lacks what the lap needs, so the gate is right to send it away");
+    await running(page);
+    await expect(page).toHaveURL(/\/#paddock$/);
+  });
+
+  test("no WebGL2 goes to the basic page, keeping the place", async ({ page }) => {
+    await page.addInitScript(() => {
+      const real = HTMLCanvasElement.prototype.getContext as (this: HTMLCanvasElement, type: string, ...rest: unknown[]) => unknown;
+      HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
+        return type === "webgl2" ? null : real.call(this, type, ...rest);
+      } as typeof HTMLCanvasElement.prototype.getContext;
+    });
+    await page.goto("/#paddock");
+    await expect(page).toHaveURL(/\/basic\.html#paddock$/);
+    await expect(page.locator("h1")).toBeVisible();
+  });
+
+  test("no float render targets go to the basic page", async ({ page }) => {
+    await page.addInitScript(() => {
+      const real = WebGL2RenderingContext.prototype.getExtension as (this: WebGL2RenderingContext, name: string) => unknown;
+      WebGL2RenderingContext.prototype.getExtension = function (this: WebGL2RenderingContext, name: string) {
+        return /^EXT_color_buffer_(half_)?float$/.test(name) ? null : real.call(this, name);
+      } as typeof WebGL2RenderingContext.prototype.getExtension;
+    });
+    await page.goto("/");
+    await expect(page).toHaveURL(/\/basic\.html$/);
+  });
+
+  test("a renderer that can't start goes to the basic page, keeping the place", async ({ page }) => {
+    // Past the gate, the lap's own canvas gives no context.
+    await page.addInitScript(() => {
+      const real = HTMLCanvasElement.prototype.getContext as (this: HTMLCanvasElement, type: string, ...rest: unknown[]) => unknown;
+      HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
+        if (type === "webgl2" && this.id === "gl") throw new Error("no context for the lap");
+        return real.call(this, type, ...rest);
+      } as typeof HTMLCanvasElement.prototype.getContext;
+    });
+    await page.goto("/?force3d#scam-detection");
+    await expect(page).toHaveURL(/\/basic\.html#scam-detection$/);
+    await expect(page.locator("h1")).toBeVisible();
+  });
+
+  test("force3d never overrides reduced motion", async ({ browser }) => {
+    const ctx = await browser.newContext({ reducedMotion: "reduce" });
+    const page = await ctx.newPage();
+    await page.goto("/?force3d");
+    await expect(page).toHaveURL(/\/basic\.html$/);
     await ctx.close();
   });
 

@@ -1,5 +1,5 @@
 import { Vector3 } from "three";
-import { breath, frameCost, frameGate, restReady } from "./ambient";
+import { breath, frameCost, frameGate, REST_WAIT_MS, restReady } from "./ambient";
 import { chapterAt, chapterFromScroll, scrollFromT, tFromBounds, type Bounds } from "./chapters";
 import { bindDialogs } from "./dialog";
 import { bindPins, overlays, pinState, updatePins } from "./pins";
@@ -54,7 +54,7 @@ type LapDebug = {
   parts(): Record<string, PartState>;
   /** The photos placed on the boards, once they have all settled (−1 until then). */
   photos: number;
-  /** The scanned surfaces and the night sky's light: loading after the photos, then all loaded or some
+  /** The scanned surfaces and the night sky's light: loading, then all loaded or some
       missing (their surfaces stay as they were). */
   surfaces: "loading" | "loaded" | "partial";
   /** The maps on the road's material: its colour, normals, roughness, and the night sky it reflects. */
@@ -76,7 +76,7 @@ type LapDebug = {
   look(): { passes: FxName[]; from: string; to: string; blend: number; warp: number };
   /** The pit-lane garage the camera is at (its project's index), −1 elsewhere. */
   garage: number;
-  /** The recordings on the screens (null until their chunk loads, after the surfaces): each one's frame
+  /** The recordings on the screens (null until their chunk loads, after the start chapter's parts): each one's frame
       drawn, frames in, frames in all, draws so far, and for the bridge the totals it shows. */
   screens(): Record<ToolStop, ScreenState> | null;
   /** The garages' pins: each one's name, where it stands on screen (CSS pixels), and whether it shows. */
@@ -346,6 +346,7 @@ function boot() {
       its chunk: the visitor's chapter first, then ahead in lap order, re-ordered as they move. */
   let queue: Queue | undefined;
   let firstIn = false;
+  let passesIn = false;
   const loadLater = async () => {
     // The hoardings are there from the start; the paddock's walls come with its model.
     const slots = () => [...world.slots.hoardings, ...world.slots.walls];
@@ -419,6 +420,7 @@ function boot() {
       onSettle: (part) => {
         stage.stale = true;
         if (part.id === "prop:paddock") paddockIn();
+        if (part.kind === "prop") screens?.attach();
         report();
       },
     });
@@ -428,6 +430,11 @@ function boot() {
     void queue.first.then(() => {
       firstIn = true;
       chapterIn();
+    });
+    // The heavier passes and the recordings leave the start chapter the connection, but not for ever: a file
+    // of its that never answers mustn't keep the screens dark.
+    void Promise.race([queue.first, new Promise((r) => setTimeout(r, REST_WAIT_MS))]).then(() => {
+      passesIn = true;
       loadPassesLater();
       void loadScreensLater();
     });
@@ -449,19 +456,34 @@ function boot() {
   if (watched) void loader.ready.then(() => setTimeout(() => (watchdog = createWatchdog(tier)), 2000));
   // When the last drawn frame came, if the camera had moved in it.
   let movedAt = NaN;
+  // A lighter tier being made ready, and then the change itself, which waits for the next frame drawn: it
+  // empties the canvas, and one emptied after its frame would show black.
+  let dropping = false;
+  let swapTier: (() => void) | undefined;
   const offer = slowNotice();
+  // Nothing drawn by the time the loader gave up: the basic page, with the text already here.
+  if (watched) void loader.ready.then(() => first && offer.show(stops[chapterAt(progress.target).index].id));
   const watch = (now: number, moved: boolean) => {
     const since = moved ? now - movedAt : NaN;
     movedAt = moved ? now : NaN;
-    if (!watchdog || Number.isNaN(since)) return;
+    if (!watchdog || dropping || Number.isNaN(since)) return;
     const verdict = watchdog.sample(typeof flags.watchdog === "number" ? flags.watchdog : since, refreshMs);
     if (verdict === "keep") return;
     if (verdict === "offer") return offer.show(stops[debug.chapter].id);
-    tier = verdict.drop;
-    fx = fxFor(tier, flags.fx);
-    stage.setTier(tier, fx);
-    gate = frameGate(tier);
-    if (firstIn) loadPassesLater();
+    const next = verdict.drop;
+    const nextFx = fxFor(next, flags.fx);
+    dropping = true;
+    void stage.prepareTier(next, nextFx).then((change) => {
+      swapTier = () => {
+        change();
+        tier = next;
+        fx = nextFx;
+        gate = frameGate(next);
+        dropping = false;
+        if (passesIn) loadPassesLater();
+      };
+      stage.stale = true;
+    });
   };
   let time = flags.time ?? 0;
   // A drawn frame's cost is known at the next frame: its CPU time, or how late the next frame came past the
@@ -557,6 +579,8 @@ function boot() {
     updateHud({ index: debug.chapter, pose, velocity: progress.velocity }, now);
     const want = moved || stage.stale || warped || warpStrength > 0 ? "motion" : flags.still || !restReady(loaded(), now - firstAt) ? undefined : "ambient";
     if (!stage.lost && !document.hidden && want && gate(now, want)) {
+      swapTier?.();
+      swapTier = undefined;
       world.cull(pose.pos);
       graded = gradeFor(progress.value, flags.grade);
       applyGrade(stage.scene, world.sky, graded.grade);
@@ -619,10 +643,16 @@ function slowNotice() {
   el?.querySelector("[data-stay]")?.addEventListener("click", () => {
     const focused = el.contains(document.activeElement);
     el.hidden = true;
-    // A keyboard user lands on the header's own way to the basic page, not back at the top.
-    if (focused) document.querySelector<HTMLElement>(".basic-link")?.focus({ preventScroll: true });
+    // A keyboard user lands back in the chapter they're reading.
+    const section = focused ? document.getElementById(chapter) : null;
+    if (section) section.tabIndex = -1;
+    section?.focus({ preventScroll: true });
   });
-  const at = (chapter: string) => link?.setAttribute("href", `basic.html#${chapter}`);
+  let chapter = "";
+  const at = (id: string) => {
+    chapter = id;
+    link?.setAttribute("href", `basic.html#${id}`);
+  };
   return {
     at,
     show(chapter: string) {

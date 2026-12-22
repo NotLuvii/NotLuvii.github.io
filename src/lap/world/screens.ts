@@ -6,7 +6,8 @@ import { canvasSize, coverRect, frameAt, READING, type ToolStop } from "../scree
 import type { Tier } from "../tier";
 import { paintTower, rowsLit, towerRows, type Row, type Tower } from "./tower";
 
-/* The recordings on the lap's screens, in a chunk of their own after the surfaces: the scam detector on
+/* The recordings on the lap's screens, in a chunk of their own after the first chapter's parts, each put on
+   its face when that model comes (`attach`): the scam detector on
    Sector 1's screen, the resume analyzer on the screen beside Sector 2's timing tower, the vehicle counter
    on the camera bridge's strip with its running totals beside it. Each plays across its chapter's reading
    window, scrubbed by the lap. A recording's frames load only while the reader is within one chapter of
@@ -64,11 +65,18 @@ export function createScreens(world: Group, tier: Tier, base: string) {
   // The timing tower beside Sector 2's screen, painted once the resume's recording says what it found.
   const towerStop = stops.indexOf("resume-analyzer");
   let tower: { rows: Row[]; paint: Tower; lit: number } | undefined;
+  let found: Row[] | undefined;
   const family = getComputedStyle(document.body).fontFamily;
   const screens: Screen[] = [];
-  for (const t of TOOLS) {
+  /** The tower needs both its model and what the resume's recording found, in whichever order they come. */
+  function raiseTower() {
+    const prop = found && !tower ? world.getObjectByName("tower-row-0")?.parent : undefined;
+    if (found && prop) tower = { rows: found, paint: paintTower(prop, found, tier), lit: -1 };
+  }
+
+  function addScreen(t: (typeof TOOLS)[number]) {
     const mesh = faceOf(world, t.stop);
-    if (!mesh) continue;
+    if (!mesh) return;
     const [w, h] = canvasSize(t.face, tier);
     const canvas = document.createElement("canvas");
     canvas.width = w;
@@ -87,6 +95,13 @@ export function createScreens(world: Group, tier: Tier, base: string) {
     screens.push({ ...t, index: stops.indexOf(t.stop), canvas, ctx, texture, images: [], ready: [], generation: 0, loading: false, shown: -1, dirty: false, drawn: 0 });
   }
 
+  /** Puts a screen on every face that has come and has none yet, and the rows on the tower. */
+  function attach() {
+    for (const t of TOOLS) if (!screens.some((s) => s.stop === t.stop)) addScreen(t);
+    raiseTower();
+  }
+  attach();
+
   // The strip's words in the site's own typeface, redrawn once it's ready.
   void document.fonts?.load(`600 40px ${family}`).then(() => {
     for (const s of screens) if (s.face === "strip" && s.shown >= 0) s.dirty = true;
@@ -100,13 +115,10 @@ export function createScreens(world: Group, tier: Tier, base: string) {
       })
       .then((m) => {
         s.form = m.desktop;
-        const found = m.result;
-        if (s.stop === "resume-analyzer" && found?.matched && found.missing) {
-          const prop = world.getObjectByName("tower-row-0")?.parent;
-          if (prop) {
-            const rows = towerRows({ matched: found.matched, missing: found.missing });
-            tower = { rows, paint: paintTower(prop, rows, tier), lit: -1 };
-          }
+        const r = m.result;
+        if (s.stop === "resume-analyzer" && r?.matched && r.missing) {
+          found = towerRows({ matched: r.matched, missing: r.missing });
+          raiseTower();
         }
       })
       .catch((e: unknown) => console.warn(`The ${s.name} recording didn't load, so its screen stays dark.`, e));
@@ -193,6 +205,8 @@ export function createScreens(world: Group, tier: Tier, base: string) {
   }
 
   return {
+    /** Call when more models have joined the scene: their screens light up. */
+    attach,
     /** Moves the screens to lap progress t: loads or lets go of frames by distance, and draws a frame that
         changed. True when a texture changed, so the lap draws. */
     update(t: number): boolean {

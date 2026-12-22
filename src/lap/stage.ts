@@ -12,11 +12,13 @@ export type Stage = {
   readonly camera: PerspectiveCamera;
   /** The renderer, for loaders that must know what the GPU supports (KTX2). */
   readonly renderer: WebGLRenderer;
-  /** The look's pass chain the scene draws through: a new one after setTier. */
+  /** The look's pass chain the scene draws through: a new one after a change of tier. */
   readonly post: Post;
-  /** Draws at another tier from the next frame: its pixel ratio and render scale, and the look's chain made
-      again for it (the old one freed). Passes that arrive later must be added again. */
-  setTier(tier: Tier, fx: readonly FxName[]): void;
+  /** Makes ready to draw at another tier: the look's chain made again for it and its shaders compiled, while
+      the old one goes on drawing. Call what it gives just before a render: it changes the pixel ratio and
+      the chain and frees the old one, and it empties the canvas, so a frame must follow at once. Passes that
+      arrive later must be added again. */
+  prepareTier(tier: Tier, fx: readonly FxName[]): Promise<() => void>;
   /** Draw the scene from a pose, swayed by the pointer parallax (each axis −1…1), through the look. */
   render(pose: Pose, sway?: { x: number; y: number }, look?: LookFrame): void;
   resize(): void;
@@ -38,6 +40,8 @@ export type Stage = {
 const BG = 0x050505;
 /** The most the pointer parallax turns the camera, each way. */
 const SWAY = MathUtils.degToRad(1.5);
+/** The longest a change of tier waits for its shaders. */
+const PREPARE_MS = 3000;
 
 /** The renderer, scene and camera behind the lap. The pixel ratio is capped by the quality tier and read
     afresh on every resize and whenever the screen's ratio changes (browser zoom, the window moving to
@@ -151,14 +155,23 @@ export function createStage(canvas: HTMLCanvasElement, tier: Tier, fx: readonly 
     }
   };
 
-  function setTier(next: Tier, nextFx: readonly FxName[]) {
-    ({ maxDpr, renderScale } = TIERS[next]);
-    const old = post;
-    post = createPost(renderer, next, nextFx);
-    resize();
-    // Compiled before the old chain goes, so the shaders both use are kept, not made again.
-    void compileAll();
-    old.dispose();
+  async function prepareTier(next: Tier, nextFx: readonly FxName[]) {
+    const chain = createPost(renderer, next, nextFx);
+    // Compiled before the old chain goes, so the shaders both use are kept, not made again. A driver that
+    // takes too long over it doesn't hold the change back: the first frame then compiles what's left.
+    if (!lost)
+      try {
+        await Promise.race([chain.compile(scene, camera), new Promise((r) => setTimeout(r, PREPARE_MS))]);
+      } catch (e) {
+        console.warn("The lap couldn't compile its lighter look ahead of its first frame:", e);
+      }
+    return () => {
+      ({ maxDpr, renderScale } = TIERS[next]);
+      const old = post;
+      post = chain;
+      resize();
+      old.dispose();
+    };
   }
 
   return {
@@ -168,7 +181,7 @@ export function createStage(canvas: HTMLCanvasElement, tier: Tier, fx: readonly 
     get post() {
       return post;
     },
-    setTier,
+    prepareTier,
     render,
     resize,
     dispose,

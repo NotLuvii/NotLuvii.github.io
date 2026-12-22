@@ -29,9 +29,9 @@ import { TILE } from "./surface";
 
 export { GLINT_LAMPS } from "./reflections";
 
-/* The lap's real surfaces, in a chunk of their own once the photos are in: photo-scanned asphalt, concrete
-   and ground from Poly Haven (CC0, `npm run textures`), and the night sky for the asphalt to reflect. The asphalt carries the racing line rubbered in, and wet patches that catch the
-   floodlights. A texture that fails to load leaves its surface as it was. */
+/* The lap's real surfaces, in a chunk of their own after the first frame: photo-scanned asphalt, concrete
+   and ground from Poly Haven (CC0, `npm run textures`), and the night sky for the asphalt to reflect. The
+   asphalt carries the racing line rubbered in, and wet patches that catch the floodlights. A texture that fails to load leaves its surface as it was. */
 
 /** Metres per texture repeat: the asphalt, and the ground beyond the track. */
 const ASPHALT_TILE = 3;

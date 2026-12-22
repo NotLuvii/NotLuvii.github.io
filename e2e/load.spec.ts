@@ -107,6 +107,24 @@ test.describe("the loader and the veil", () => {
     await expect(page.locator("[data-loader]")).toBeHidden();
   });
 
+  test("a lap that never draws lets the loader go", async ({ page }) => {
+    // The GPU context goes right after the renderer has it, and never comes back.
+    await page.addInitScript(() => {
+      const real = HTMLCanvasElement.prototype.getContext as (this: HTMLCanvasElement, type: string, ...rest: unknown[]) => unknown;
+      HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
+        const gl = real.call(this, type, ...rest) as WebGL2RenderingContext | null;
+        if (type === "webgl2" && this.id === "gl") setTimeout(() => gl?.getExtension("WEBGL_lose_context")?.loseContext(), 0);
+        return gl;
+      } as typeof HTMLCanvasElement.prototype.getContext;
+    });
+    await page.goto(LAP);
+    await expect(page.locator("[data-loader]")).toBeVisible();
+    await expect(page.locator("[data-loader]")).toBeHidden({ timeout: 15_000 });
+    expect(await page.evaluate(() => performance.getEntriesByName("lap:first-frame").length)).toBe(0);
+    await expect(page.locator("[data-entry]")).toBeVisible();
+    await expect(page.locator("#grid h1")).toBeVisible();
+  });
+
   test("the text reads while loading", async ({ page }) => {
     // The cap is held off too, so the page is still loading for as long as axe takes.
     await page.addInitScript(() => {
@@ -122,6 +140,30 @@ test.describe("the loader and the veil", () => {
     expect(await scene(page)).toBe("loading");
     release();
     await expect.poll(() => scene(page), { timeout: 20_000 }).toBe("ready");
+  });
+});
+
+test.describe("the screens and their models", () => {
+  test("a model that comes after the screens still gets its recording", async ({ page }) => {
+    test.slow();
+    const release = await hold(page, "**/{bridge,screen,tower}.glb");
+    await page.goto(LAP);
+    await running(page);
+    await expect.poll(() => page.evaluate(() => window.__lap!.screens() !== null), { timeout: 30_000 }).toBe(true);
+    release();
+    await settled(page);
+    for (const stop of ["vehicle-counter", "resume-analyzer", "scam-detection"] as const) {
+      await page.evaluate((id) => document.getElementById(id)!.scrollIntoView({ behavior: "instant" }), stop);
+      await expect.poll(() => page.evaluate((s) => window.__lap!.screens()![s].drawn, stop), { timeout: 30_000 }).toBeGreaterThan(0);
+    }
+    await expect.poll(() => page.evaluate(() => window.__lap!.tower()?.rows.length ?? 0), { timeout: 20_000 }).toBeGreaterThan(0);
+  });
+
+  test("a file of the first chapter that never answers doesn't keep the screens dark", async ({ page }) => {
+    await page.route(TRACK, () => undefined);
+    await page.goto(LAP);
+    await running(page);
+    await expect.poll(() => page.evaluate(() => window.__lap!.screens() !== null), { timeout: 20_000 }).toBe(true);
   });
 });
 
@@ -178,6 +220,39 @@ test.describe("the watchdog", () => {
     expect(await lowWidth(page)).toBeLessThanOrEqual(1);
   });
 
+  test("the lap a visitor gets, with no flags, watches itself", async ({ page }) => {
+    onDesktop();
+    await page.setViewportSize(SMALL);
+    await page.goto("/");
+    await running(page);
+    await sceneIn(page);
+    expect(await page.evaluate(() => window.__lap!.tier)).toBe("med");
+    // Nothing is pretended here: the software renderer really is this slow.
+    expect(await driveUntil(page, '__lap.tier === "low"', 60)).toBe(true);
+  });
+
+  test("a drop never shows an empty canvas", async ({ page }) => {
+    onDesktop();
+    await page.setViewportSize(SMALL);
+    await page.goto(`${AUTO}=40`);
+    await running(page);
+    await sceneIn(page);
+    // Read after the lap's own callback, in the frame its tier changes: what the visitor is about to see.
+    await page.evaluate(() => {
+      const c = document.createElement("canvas");
+      c.width = c.height = 32;
+      const ctx = c.getContext("2d", { willReadFrequently: true })!;
+      const step = () => {
+        if (window.__lap!.tier !== "low") return requestAnimationFrame(step);
+        ctx.drawImage(document.getElementById("gl") as HTMLCanvasElement, 0, 0, 32, 32);
+        (window as unknown as { __atDrop: number }).__atDrop = Math.max(...ctx.getImageData(0, 0, 32, 32).data.filter((_, i) => i % 4 !== 3));
+      };
+      requestAnimationFrame(step);
+    });
+    expect(await driveUntil(page, "window.__atDrop !== undefined", 60, 0.4)).toBe(true);
+    expect(await page.evaluate(() => (window as unknown as { __atDrop: number }).__atDrop)).toBeGreaterThan(40);
+  });
+
   test("a drop from high keeps the depth of field", async ({ page }) => {
     onDesktop();
     await page.setViewportSize(SMALL);
@@ -210,7 +285,10 @@ test.describe("the watchdog", () => {
     expect(box.y).toBeGreaterThanOrEqual(hud);
     await revealed(page);
     expect(await axe(page)).toEqual([]);
-    await notice.locator("[data-stay]").click();
+    // By keyboard, staying lands back in the chapter being read, not on the link just turned down.
+    await notice.locator("[data-stay]").focus();
+    await page.keyboard.press("Enter");
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe(chapter);
     await expect(notice).toBeHidden();
     await page.setViewportSize(SMALL);
     await page.reload();

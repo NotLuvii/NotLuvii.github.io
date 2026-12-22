@@ -3,7 +3,7 @@ import type { Tier } from "./tier";
 
 /* The recordings on the lap's screens: which part of each chapter plays them, which frame shows when,
    which part of a frame fills a screen, and how big the screens' canvases are. Pure; the screens
-   themselves (world/screens.ts) load after the surfaces. */
+   themselves (world/screens.ts) load after the first chapter's parts. */
 
 export type ToolStop = "scam-detection" | "resume-analyzer" | "vehicle-counter";
 

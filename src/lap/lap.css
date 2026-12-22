@@ -33,6 +33,10 @@ html[data-dialog] {
   outline: 2px solid var(--focus);
   outline-offset: 3px;
 }
+/* A chapter given the focus to read on from (the slow notice's "Stay") isn't a control. */
+.stop:focus {
+  outline: none;
+}
 .skip {
   background: var(--signal);
 }

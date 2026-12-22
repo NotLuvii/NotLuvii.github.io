@@ -63,7 +63,7 @@ export function breath(time: number): { x: number; y: number } {
 
 /** How long the life at rest waits for the loading, in ms after the first frame: on a slow connection
     (or a request that never answers) the lap comes alive anyway, rather than sit still. */
-const REST_WAIT_MS = 8000;
+export const REST_WAIT_MS = 8000;
 
 /** Whether the life at rest may start: once the loading has settled (the props, the photos, the surfaces),
     so a weak device spends its first seconds on what it is fetching; or REST_WAIT_MS after the first frame. */

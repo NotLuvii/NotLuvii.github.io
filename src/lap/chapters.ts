@@ -16,7 +16,7 @@ export const BEATS: Record<StopId, number> = {
 };
 
 /** How long each stop lasts, in viewport heights of scrolling: two a panel for the tools, which have a recording
-    to play, and one and a half for the roles; the drive to the next takes some of it (look/passage.ts). Its
+    to play, and a little less for the roles; the drive to the next takes some of it (look/passage.ts). Its
     section is this tall, so the text and the camera stay together. */
 export const SPANS: Record<StopId, number> = {
   grid: 2.4,
@@ -24,7 +24,8 @@ export const SPANS: Record<StopId, number> = {
   "lap-delta": 4,
   "vehicle-counter": 4,
   "pit-lane": 2 * pit.length,
-  paddock: 1.45 * (roles.length + 3),
+  // Long enough for the skills to be read before the car comes together again.
+  paddock: 1.75 * (roles.length + 3),
   contact: 2.5,
 };
 

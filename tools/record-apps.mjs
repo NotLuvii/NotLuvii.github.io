@@ -3,22 +3,24 @@
      node tools/record-apps.mjs f1    <the F1 project's docs folder>
      node tools/record-apps.mjs delta <Lap Delta's dist folder>
      node tools/record-apps.mjs pit   <a resume, as a PDF>
+   Add `phone` to f1 or delta, after the first, for the same again at a phone's size (the basic page's phone frame).
    `pit` is one recording of three apps, which must be running: the scam detector on 3035 (`npm start`), the
    resume analyzer on 5000 (`python app.py`) and StockPredict on 4303 (`PORT=4303 python StockPredict/app.py`).
    Writes public/sequences/<name>: the frames, a still per moment, and a manifest with what the app showed, so
    that the tests can hold the page's words to it. */
 import { chromium } from "@playwright/test";
 import { createServer } from "node:http";
-import { mkdirSync, readFile, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFile, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { extname, join } from "node:path";
 import sharp from "sharp";
 
-const [, , name, source] = process.argv;
-if (!["f1", "delta", "pit"].includes(name) || !source) throw new Error("usage: record-apps.mjs <f1|delta|pit> <folder or file>");
+const [, , name, source, size = "desktop"] = process.argv;
+const PHONE = size === "phone";
+if (!["f1", "delta", "pit"].includes(name) || !source || (PHONE && name === "pit")) throw new Error("usage: record-apps.mjs <f1|delta|pit> <folder or file> [phone]");
 const OUT = `public/sequences/${name}`;
 /** The page as the app lays it out, and a frame as it is kept. */
-const PAGE = { width: 1280, height: 800 };
-const FRAME = [1440, 900];
+const PAGE = PHONE ? { width: 390, height: 844 } : { width: 1280, height: 800 };
+const FRAME = PHONE ? [585, 1266] : [1440, 900];
 const QUALITY = { f1: 60, delta: 62, pit: 62 }[name];
 
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".woff2": "font/woff2", ".svg": "image/svg+xml" };
@@ -34,8 +36,8 @@ const serve = (root, port) =>
 const server = name === "pit" ? undefined : serve(source, 4190);
 const browser = await chromium.launch({ channel: "msedge", args: ["--use-angle=d3d11", "--ignore-gpu-blocklist"] });
 const page = await browser.newPage({ viewport: PAGE, deviceScaleFactor: 2, colorScheme: "dark" });
-rmSync(OUT, { recursive: true, force: true });
-mkdirSync(`${OUT}/desktop`, { recursive: true });
+rmSync(PHONE ? `${OUT}/phone` : OUT, { recursive: true, force: true });
+mkdirSync(`${OUT}/${size}`, { recursive: true });
 
 let n = 0;
 let last;
@@ -43,7 +45,7 @@ const moments = [];
 const stills = [];
 const shot = async () => {
   last = await page.screenshot();
-  await sharp(last).resize(...FRAME).webp({ quality: QUALITY, effort: 6 }).toFile(`${OUT}/desktop/${String(++n).padStart(3, "0")}.webp`);
+  await sharp(last).resize(...FRAME).webp({ quality: QUALITY, effort: 6 }).toFile(`${OUT}/${size}/${String(++n).padStart(3, "0")}.webp`);
 };
 const frames = async (k, step = () => page.waitForTimeout(45)) => {
   for (let i = 0; i < k; i++) {
@@ -54,6 +56,8 @@ const frames = async (k, step = () => page.waitForTimeout(45)) => {
 /** Ends a moment: a still of its last frame, whole or the part `sel` covers. */
 const moment = async (sel) => {
   moments.push([moments.at(-1)?.[1] ?? 0, n]);
+  // The stills are the first recording's.
+  if (PHONE) return;
   let img = sharp(last);
   if (sel) {
     const b = await page.locator(sel).first().boundingBox();
@@ -213,7 +217,11 @@ async function pit() {
 }
 
 const result = await { f1, delta, pit }[name]();
-writeFileSync(`${OUT}/manifest.json`, JSON.stringify({ app: name, recordedAt: new Date().toISOString(), desktop: { width: FRAME[0], height: FRAME[1], frames: n, moments, stills }, result }, null, 1) + "\n");
+const form = { width: FRAME[0], height: FRAME[1], frames: n, moments, ...(PHONE ? {} : { stills }) };
+const was = PHONE ? JSON.parse(readFileSync(`${OUT}/manifest.json`, "utf8")) : undefined;
+// The words on the page are held to the first recording's result: this one must say the same.
+if (was && JSON.stringify(was.result.outcomes ?? was.result.answer) !== JSON.stringify(result.outcomes ?? result.answer)) throw new Error("the app said something else this time");
+writeFileSync(`${OUT}/manifest.json`, JSON.stringify(was ? { ...was, phone: form } : { app: name, recordedAt: new Date().toISOString(), desktop: form, result }, null, 1) + "\n");
 await browser.close();
 server?.close();
 console.log(`${n} frames`, JSON.stringify(result, null, 1));

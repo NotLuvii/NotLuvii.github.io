@@ -76,7 +76,7 @@ export const chapters: Chapter[] = [
     ],
     recorded: `Recorded from the project’s ${BRANCH} branch, December 2026. An unofficial project, not associated with Formula 1.`,
     links: [
-      { label: "Code on GitHub", href: `${GH}/F1-Driver-Performance-Indicator` },
+      { label: "Code on GitHub", href: `${GH}/F1-Driver-Performance-Indicator/tree/${BRANCH}` },
       { label: "Live site", href: "https://notluvii.github.io/F1-Driver-Performance-Indicator/" },
     ],
     limitation:

@@ -59,5 +59,24 @@
    "step": 1
   },
   "finish": "P1 Max Verstappen (from P2); P3 Lewis Hamilton (from P4); P4 Ayrton Senna (from P3); Michael Schumacher retired on lap 36 (engine)"
+ },
+ "phone": {
+  "width": 585,
+  "height": 1266,
+  "frames": 96,
+  "moments": [
+   [
+    0,
+    24
+   ],
+   [
+    24,
+    64
+   ],
+   [
+    64,
+    96
+   ]
+  ]
  }
 }

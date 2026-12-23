@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { about, lap, pit } from "../src/content";
-import { BEATS, chapterStart, globalT, screensAt, SPANS, type StopId } from "../src/lap/chapters";
+import { passageAt, TOP } from "../src/lap/look/passage";
+import { BEATS, chapterStart, globalT, screensAt, SPANS, TOTAL_SPAN, type StopId } from "../src/lap/chapters";
 import { CUES, partsAt } from "../src/lap/set/choreography";
 import { OPEN } from "../src/lap/set/car";
 
@@ -37,6 +38,14 @@ describe("the parts that come forward", () => {
 
   it("is whole again to drive: every part is home on every chapter line", () => {
     for (let i = 1; i < ids.length; i++) expect(partsAt(chapterStart(i)), ids[i]).toEqual({});
+  });
+
+  it("clicks home before the car pulls away, and leaves once it has all but stopped", () => {
+    for (let i = 1; i < ids.length; i++)
+      for (let x = -0.7; x <= 0.7; x += 0.01) {
+        const t = chapterStart(i) + x / (TOTAL_SPAN - 1);
+        if (passageAt(t).flood * TOP > 25) expect(partsAt(t), `${ids[i]} ${x.toFixed(2)}`).toEqual({});
+      }
   });
 
   it("never jumps", () => {

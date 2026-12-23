@@ -22,7 +22,7 @@ const PIT_PARTS: Record<string, Place>[] = [
 ];
 const PIT_BEAT = SPANS["pit-lane"] / BEATS["pit-lane"];
 /** When a sector's part leaves and is home again: once the car has stopped, and before it pulls away. */
-const stay = (stop: StopId): Pick<Cue, "out" | "back"> => ({ out: [0.42, 1.2], back: [SPANS[stop] - 1.15, SPANS[stop] - 0.5] });
+const stay = (stop: StopId): Pick<Cue, "out" | "back"> => ({ out: [0.6, 1.2], back: [SPANS[stop] - 1.25, SPANS[stop] - 0.6] });
 
 export const CUES: Cue[] = [
   // The cover off, and the cockpit bare.

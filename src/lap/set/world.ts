@@ -59,6 +59,8 @@ const REST = createLaunch().still(0);
 const FINISH = lap.stops.length - 1;
 
 const ids = lap.stops.map((s) => s.id) as StopId[];
+/** How far a set stands out towards the camera from its middle, in metres. */
+const BEHIND = 4;
 /** A wheel's radius, for how far it turns as the car rolls. */
 const WHEEL = 0.33;
 
@@ -113,9 +115,11 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       const into = heard(screensAt(t, FINISH), screensAt(scroll, FINISH));
       launch = still ? finish.still(into) : finish.step(into, dt, there);
       // At the finish each column of lamps lights the set a little more, and lights out leaves it dim.
-      const lit = index === FINISH ? 0.16 + 0.168 * launch.lit : 1;
+      // On the way there and back the light goes with the colour, so that nothing jumps on the line.
+      const finishing = way.from !== way.to && way.to === ids[FINISH] ? way.turn : index === FINISH ? 1 : 0;
+      const lit = 1 + (0.16 + 0.168 * launch.lit - 1) * finishing;
       const seen = way.gate === undefined ? 1 : 1 - (1 - SHADE) * Math.exp(-((way.gate / SHADOW) ** 2));
-      haze.set(index === FINISH ? { ...look.haze, glow: look.haze.glow.map((c) => c * lit) as unknown as Vec3 } : look.haze, time, camera);
+      haze.set(finishing > 0 ? { ...look.haze, glow: look.haze.glow.map((c) => c * lit) as unknown as Vec3 } : look.haze, time, camera);
       floor.set(look.floor, run);
       rig.set(look.rig, seen, lit);
       scene.environment = studios.of(look.studio);
@@ -130,7 +134,8 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       shown = way.sets.map((s) => s.id);
       for (const { id: which, z } of way.sets) {
         const set = sets.get(which)!;
-        set.group.visible = true;
+        // One the fog hides whole isn't drawn (nor in the wet floor, which draws everything twice).
+        set.group.visible = Math.hypot(camera[0], camera[2] - z) < look.fog[1] + BEHIND;
         set.group.position.z = z;
         const into = screensAt(t, ids.indexOf(which));
         const left = SPANS[which] - into;

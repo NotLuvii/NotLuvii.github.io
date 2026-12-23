@@ -367,6 +367,13 @@ html[data-scene="ready"] .loader {
   flex: 1;
   scroll-margin-top: -60svh;
 }
+/* A chapter's first panel, like the chapter itself: once the car has stopped. */
+.stick:first-child {
+  scroll-margin-top: -90svh;
+}
+.stop-grid .stick:first-child {
+  scroll-margin-top: 0;
+}
 .panel {
   position: sticky;
   top: 0;

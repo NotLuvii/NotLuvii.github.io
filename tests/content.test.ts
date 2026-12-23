@@ -131,7 +131,7 @@ describe("the lap", () => {
     expect(f1.lede).toBe(
       "Puts any Formula 1 driver in any F1 car on any circuit and simulates the race thousands of times, with ratings learned from 1,155 Grands Prix (1950 to Singapore 2026)."
     );
-    expect(f1.links.map((l) => l.href)).toEqual(["https://github.com/NotLuvii/F1-Driver-Performance-Indicator", "https://notluvii.github.io/F1-Driver-Performance-Indicator/"]);
+    expect(f1.links.map((l) => l.href)).toEqual(["https://github.com/NotLuvii/F1-Driver-Performance-Indicator/tree/portfolio-2026", "https://notluvii.github.io/F1-Driver-Performance-Indicator/"]);
     expect(about.interests).toContain("an F1 race simulator");
   });
 });

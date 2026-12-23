@@ -172,12 +172,15 @@ test.describe("the lap page", () => {
     expect(await axe(page)).toEqual([]);
   });
 
-  test("a deep link lands past the light, where its chapter's first panel stands in full", async ({ page }) => {
-    for (const { id } of lap.stops.slice(1)) {
+  test("a deep link lands where the car has stopped, and its first panel stands in full", async ({ page }) => {
+    test.slow();
+    // Each chapter, and the two addresses that are a chapter's first panel.
+    const links = [...lap.stops.slice(1).map(({ id }) => [id, id]), [pit[0].id, "pit-lane"], ["experience", "paddock"]];
+    for (const [id, stop] of links) {
       await page.goto("about:blank");
       await page.goto(`${LAP}#${id}`);
       await running(page);
-      expect((await lapState(page)).chapter, id).toBe(lap.stops.findIndex((s) => s.id === id));
+      expect((await lapState(page)).chapter, id).toBe(lap.stops.findIndex((s) => s.id === stop));
       expect(await page.evaluate((id) => getComputedStyle(document.querySelector(`#${id} .panel`)!).opacity, id), id).toBe("1");
       expect(await page.evaluate(() => window.__lap!.look().flood), id).toBe(0);
     }
@@ -611,7 +614,7 @@ test.describe("the running lap", () => {
       ext.loseContext();
     });
     await page.waitForTimeout(300);
-    await expect(page.getByRole("heading", { level: 2, name: "It tells you why." })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: chapters[0].headline })).toBeVisible();
     await page.evaluate(() => (window as unknown as { __lose: WEBGL_lose_context }).__lose.restoreContext());
     await expect.poll(() => canvasSpread(page), { timeout: 20_000 }).toBeGreaterThan(20);
     // The same view as before the loss, give or take a little.

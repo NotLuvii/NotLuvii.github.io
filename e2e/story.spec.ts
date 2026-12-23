@@ -110,14 +110,14 @@ test.describe("the story", () => {
 
   test("phones get the phone recording; desktops the desktop one", async ({ page }) => {
     const requested: string[] = [];
-    page.on("request", (r) => r.url().includes("/sequences/scam/") && requested.push(r.url()));
+    page.on("request", (r) => r.url().includes("/sequences/f1/") && requested.push(r.url()));
     await page.goto(BASIC);
     await into(page, "f1-simulator", 0.5);
     await page.waitForTimeout(500);
     const form = isPhone(page) ? "phone" : "desktop";
     const other = isPhone(page) ? "desktop" : "phone";
-    expect(requested.some((u) => u.includes(`/scam/${form}/`))).toBe(true);
-    expect(requested.some((u) => u.includes(`/scam/${other}/`))).toBe(false);
+    expect(requested.some((u) => u.includes(`/f1/${form}/`))).toBe(true);
+    expect(requested.some((u) => u.includes(`/f1/${other}/`))).toBe(false);
   });
 
   test("footage loads only as its chapter approaches", async ({ page }) => {
@@ -366,7 +366,7 @@ test.describe("the old site's addresses", () => {
   for (const [from, to] of [
     ["/projects/scam-detection/", "#scam-detection"],
     ["/projects/resume-analyzer/", "#resume-analyzer"],
-    ["/projects/immensa-inquiry-app/", "#more"],
+    ["/projects/immensa-inquiry-app/", "#experience"],
   ]) {
     test(`${from} goes to where that project is now`, async ({ page }) => {
       await page.route(`**${from}`, (r) => r.fulfill({ status: 404, contentType: "text/html", body: notFound() }));

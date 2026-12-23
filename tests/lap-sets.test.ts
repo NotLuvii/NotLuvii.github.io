@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { lap, roles } from "../src/content";
-import { BEATS, type StopId } from "../src/lap/chapters";
+import { BEATS, chapterStart, SPANS, TOTAL_SPAN, type StopId } from "../src/lap/chapters";
+import { passageAt, TOP } from "../src/lap/look/passage";
 import { projectAt } from "../src/lap/projects";
 import { carAt, lightsLit, LOOKS, screenUp } from "../src/lap/set/sets";
 
@@ -37,12 +38,25 @@ describe("the car", () => {
     expect(BEATS.paddock).toBe(roles.length + 3);
   });
 
+  it("comes together before it pulls away: whole by the time it is rolling at 25 km/h", () => {
+    const i = ids.indexOf("paddock");
+    for (let left = 1; left >= 0; left -= 0.01) {
+      const { flood } = passageAt(chapterStart(i + 1) - left / (TOTAL_SPAN - 1));
+      if (flood * TOP > 25) expect(carAt("paddock", 1 - left / SPANS.paddock, 0).open, `${left.toFixed(2)} before the line`).toBe(0);
+    }
+  });
+
+  it("stands on its wheels where it is parked: they turn only with the road, or as it launches", () => {
+    for (const id of ids) expect(carAt(id, 0.5, 60).drive, id).toBe(0);
+  });
+
   it("never jumps", () => {
+    // A fiftieth of a screen at a time.
     for (const id of ids)
-      for (let l = 0; l < 1; l += 0.002) {
-        const [a, b] = [carAt(id, l, 0), carAt(id, l + 0.002, 0)];
+      for (let l = 0; l < 1; l += 0.02 / SPANS[id]) {
+        const [a, b] = [carAt(id, l, 0), carAt(id, l + 0.02 / SPANS[id], 0)];
         expect(Math.hypot(a.at[0] - b.at[0], a.at[2] - b.at[2]), `${id} ${l}`).toBeLessThan(0.1);
-        expect(Math.abs(a.open - b.open), `${id} ${l}`).toBeLessThan(0.06);
+        expect(Math.abs(a.open - b.open), `${id} ${l}`).toBeLessThan(0.12);
       }
   });
 });

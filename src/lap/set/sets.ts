@@ -172,8 +172,8 @@ export type CarPose = { at: Vec3; turn: number; open: number; drive: number; hea
 /** Where in the paddock the car starts to come apart, and is fully open: over the roles, so that it stands
     open when the way of working and the skills are read. */
 const OPENS: [number, number] = [0.5 / (roles.length + 3), (roles.length + 1.3) / (roles.length + 3)];
-/** And closes again as it leaves. */
-const SHUTS: [number, number] = [1 - 0.7 / SPANS.paddock, 1 - 0.25 / SPANS.paddock];
+/** And comes together again before it pulls away (the drive: look/passage.ts). */
+const SHUTS: [number, number] = [1 - 0.87 / SPANS.paddock, 1 - 0.6 / SPANS.paddock];
 
 /** The car stands at the middle of the stage all lap, so that one chapter can follow another round it; only
     the finish sends it off (`launch`). */
@@ -181,8 +181,6 @@ export function carAt(stop: StopId, local: number, time: number, launch?: Launch
   const rest: CarPose = { at: [0, 0, 0], turn: 0, open: 0, drive: 0, heat: 0, lamp: 0, squat: 0, scan: [0, 0] };
   // The bare hub, its brake still hot.
   if (stop === "lap-delta") return { ...rest, heat: smooth(0.1, 0.3, local) * (1 - smooth(0.8, 0.95, local)) };
-  // On the move: the tool counts what drives by.
-  if (stop === "vehicle-counter") return { ...rest, drive: 14 * local + 7 * time };
   if (stop === "paddock") return { ...rest, open: smooth(...OPENS, local) * (1 - smooth(...SHUTS, local)) };
   if (stop === "contact") {
     // The rain light flashes as it does on track.

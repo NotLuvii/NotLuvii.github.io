@@ -2,9 +2,9 @@
  * "Try it on your own text": the scam detection tool's own rules (public/vendor/detectors.js, a verbatim
  * copy from its portfolio-2026 branch) running in the page.
  *
- * Two guards sit outside the copy, against defects in the tool itself, both described in its case study:
- * - some of its regular expressions are global and reused with test(), so a second check could miss what
- *   the first found; every RegExp in the rules is reset before each run;
+ * Two guards sit outside the copy:
+ * - its rules are global regular expressions, which remember where they stopped; the tool resets its own
+ *   before each check, and every RegExp in the rules is reset here too, so a check never depends on the last;
  * - Chrome's URL parser accepts spaces in a host name where the URL standard rejects them, so text like
  *   "not a url at all" passes as a link; text with spaces is reported as not a valid URL, as the tool
  *   does in other browsers.

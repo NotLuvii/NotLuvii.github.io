@@ -100,10 +100,16 @@ describe("asset sizes", () => {
     expect(of("car-light.glb") + of("camera.glb") + of("car-shadow.webp")).toBeLessThanOrEqual(1024 * KB);
   });
 
-  it("keeps each app's recording under 4.5 MB", () => {
+  it("keeps each app's recording under 4.5 MB, whichever size of it a visitor gets", () => {
     for (const name of ["f1", "delta", "pit"]) {
-      const files = filesIn(`public/sequences/${name}`).concat(filesIn(`public/sequences/${name}/desktop`));
-      expect(sizes([...new Set(files)]).reduce((a, f) => a + f.bytes, 0), name).toBeLessThanOrEqual(4.5 * KB * KB);
+      const bytes = (files: string[]) => sizes(files).reduce((a, f) => a + f.bytes, 0);
+      const all = filesIn(`public/sequences/${name}`);
+      for (const [form, other] of [["desktop", "phone"], ["phone", "desktop"]]) {
+        const got = all.filter((f) => !f.includes(`/${other}/`));
+        expect(bytes(got), `${name}, ${form}`).toBeLessThanOrEqual(4.5 * KB * KB);
+        // The basic page has a phone's frame for each sector's app; the pit lane's are stills there.
+        if (name !== "pit") expect(got.some((f) => f.includes(`/${form}/`)), `${name} has a ${form} recording`).toBe(true);
+      }
     }
   });
 });

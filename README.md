@@ -91,7 +91,7 @@ chunk), and browsers only let it start from the visitor's own click, tap or key.
 Everything is synthesized in the browser with audiorective (`src/lap/sound/`): a slow pad and a soft
 pulse in each chapter's own chord, through a low-pass filter that each chapter sets (the vehicle
 counter's is the most muffled) and that opens as the scroll speeds up; the start lights, a whoosh
-at each sector line, the scam detector's verdict, each project's board, the finish, and its lights and
+at each sector line, the scam detector's verdict, each project's screen, the finish, and its lights and
 launch; and very quiet clicks
 for buttons and sheets, all through a generated room. A hidden tab goes quiet; turning sound off stops
 the pulse's clock and suspends the audio. A visitor who chose sound before hears it from their first

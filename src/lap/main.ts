@@ -60,11 +60,11 @@ type LapDebug = {
   lateCompiles: string[];
   /** The last frame's draw calls and triangles (every pass counted), and the geometries and textures on the GPU. */
   info(): { calls: number; triangles: number; geometries: number; textures: number };
-  /** The look: the passes running, the light between chapters (how much, and how far it has turned from one
-      hue to the next), and the warp's strength. */
+  /** The look: the passes running, the drive between chapters (how fast, and how far the colour has turned
+      from one to the next), and the warp's strength. */
   look(): { passes: FxName[]; warp: number } & Passage;
   /** The recordings on the screens (null until their chunk loads, after the start chapter's parts): each one's frame
-      drawn, frames in, frames in all, draws so far, and for the bridge the totals it shows. */
+      drawn, frames in, frames in all, draws so far, and for the vehicle counter the totals it shows. */
   screens(): Record<ToolStop, ScreenState> | null;
   /** The labels with a line to the car, in the panels on show: each one's part, and where its line ends on
       screen (CSS pixels). None on phones, where they stand in the words. */
@@ -133,7 +133,7 @@ function boot() {
   });
   let bounds = measure();
   let trackHeight = track.offsetHeight;
-  // The words: each panel stands still while its shot is on, and is gone while the light passes.
+  // The words: each panel stands still while its shot is on, and is gone while the car drives.
   // Set when the keyboard has moved the focus: "near" within the panel on screen, "far" to another.
   let arrived: false | "near" | "far" = false;
   const panels = createPanels(track, (elsewhere) => (arrived = elsewhere ? "far" : "near"));
@@ -177,7 +177,7 @@ function boot() {
   const start: string | number | undefined = flags.s ?? flags.chapter ?? (hash || undefined);
   if (start !== undefined) jump(start);
   else settle();
-  // The old /#try was the checker: Sector 1, with its sheet open. Opened once the page has loaded: the
+  // The old /#try was the checker: in the pit lane now, with its sheet open. Opened once the page has loaded: the
   // browser's own handling of the address's #try (after the page is parsed) focuses the page, and would
   // take focus from the sheet's heading.
   if (flags.s === undefined && !flags.chapter && hashId(location.hash) === "try") {

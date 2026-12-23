@@ -32,6 +32,19 @@ What the profiles can't stand in for: a mid-range phone's GPU. A desktop CPU slo
 CPU, but the drawing here is done by a laptop RTX 4070. The phone profiles get the low tier, as a phone would,
 and the low tier caps drawing at 30 fps, so their scroll rate shows the cap held, not the headroom a phone has.
 
+## The drive
+
+Measured 2026-12-23, the same way on the same machine, once the car drove from chapter to chapter and the new
+projects' recordings were in. A set the fog hides isn't drawn, so two sets, the gantry and the streaks of light
+stay within the same draw budget (110 calls at low, 120 at medium: `e2e/lap.spec.ts`).
+
+| Profile | First contentful paint | First frame | Scene in | KB to scene in | All loaded | KB to all loaded | Scrolling fps | p50 / p95 interval |
+|---|---|---|---|---|---|---|---|---|
+| phone-slow | 1.01 s | 2.73 s | 5.74 s | 631 | 13.9 s | 2,360 | 28.5 | 34.7 / 41.7 ms |
+| phone | 0.42 s | 1.24 s | 1.75 s | 2,038 | 1.80 s | 2,042 | 28.2 | 34.7 / 48.5 ms |
+| desktop-med | 0.10 s | 0.26 s | 0.39 s | 2,339 | 0.41 s | 2,345 | 144.0 | 6.9 / 7.1 ms |
+| desktop-high | 0.10 s | 0.26 s | 0.40 s | 2,339 | 0.41 s | 2,345 | 143.6 | 6.9 / 7.1 ms |
+
 ## One car, one shot
 
 Measured 2026-12-22, the same way on the same machine, once the car's parts led each chapter and the finish

@@ -76,6 +76,8 @@ export function createStage(canvas: HTMLCanvasElement, tier: Tier, fx: readonly 
     lost = false;
     resize();
   };
+  // The browser's word of a lost context can come frames after it: asked of the context itself, it's known at once.
+  const isLost = () => lost || renderer.getContext().isContextLost();
   let stale = true;
   canvas.addEventListener("webglcontextlost", onLost);
   canvas.addEventListener("webglcontextrestored", onRestored);
@@ -109,7 +111,7 @@ export function createStage(canvas: HTMLCanvasElement, tier: Tier, fx: readonly 
   watchRatio();
 
   function render(pose: Pose, sway = { x: 0, y: 0 }, look: LookFrame = { grade: NEUTRAL, warp: 0, focus: 0, seed: 0, time: 0 }) {
-    if (lost) return;
+    if (isLost()) return;
     camera.position.set(pose.pos[0], pose.pos[1], pose.pos[2]);
     camera.lookAt(pose.look[0], pose.look[1], pose.look[2]);
     camera.rotateZ(MathUtils.degToRad(pose.roll));
@@ -146,7 +148,7 @@ export function createStage(canvas: HTMLCanvasElement, tier: Tier, fx: readonly 
   // Compiled for where the scene draws (the look's half-float target, or the screen): the output's colour
   // space is part of each shader, and one compiled for the other would be compiled again on first use.
   const compile = (o: Object3D): Promise<void> => {
-    if (lost) return Promise.resolve();
+    if (isLost()) return Promise.resolve();
     const was = renderer.getRenderTarget();
     renderer.setRenderTarget(post.target);
     try {
@@ -157,7 +159,7 @@ export function createStage(canvas: HTMLCanvasElement, tier: Tier, fx: readonly 
   };
 
   const compileAll = (): Promise<void> => {
-    if (lost) return Promise.resolve();
+    if (isLost()) return Promise.resolve();
     try {
       return post.compile(scene, camera).catch((e) => console.warn("The lap couldn't compile its shaders ahead of the first frame:", e));
     } catch (e) {
@@ -170,7 +172,7 @@ export function createStage(canvas: HTMLCanvasElement, tier: Tier, fx: readonly 
     const chain = createPost(renderer, next, nextFx);
     // Compiled before the old chain goes, so the shaders both use are kept, not made again. A driver that
     // takes too long over it doesn't hold the change back: the first frame then compiles what's left.
-    if (!lost)
+    if (!isLost())
       try {
         await Promise.race([chain.compile(scene, camera), new Promise((r) => setTimeout(r, PREPARE_MS))]);
       } catch (e) {
@@ -202,7 +204,7 @@ export function createStage(canvas: HTMLCanvasElement, tier: Tier, fx: readonly 
     compile,
     compileAll,
     get lost() {
-      return lost;
+      return isLost();
     },
     get stale() {
       return stale;

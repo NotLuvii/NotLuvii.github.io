@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
+import { lap } from "../src/content";
 import { axe } from "./helpers";
-import { atRest, goTo, PANELS, revealed, running, settled } from "./lap-helpers";
+import { atRest, goTo, PANELS, revealed, running, settled, SMALL } from "./lap-helpers";
 
 /* How the lap loads after its first frame: its models and surfaces, in parts, the visitor's chapter
    first and then ahead in lap order. force3d: the test browsers draw WebGL in software. */
@@ -125,14 +126,35 @@ test.describe("the loader and the veil", () => {
   });
 
   test("a lap that never draws lets the loader go", async ({ page }) => {
-    // The GPU context goes right after the renderer has it, and never comes back.
+    // The GPU context goes before the lap's first frame, and never comes back. A busy browser says so
+    // (webglcontextlost) only a while later: no frame until then may count as drawn.
     await page.addInitScript(() => {
+      let gl: WebGL2RenderingContext | null = null;
       const real = HTMLCanvasElement.prototype.getContext as (this: HTMLCanvasElement, type: string, ...rest: unknown[]) => unknown;
       HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
-        const gl = real.call(this, type, ...rest) as WebGL2RenderingContext | null;
-        if (type === "webgl2" && this.id === "gl") setTimeout(() => gl?.getExtension("WEBGL_lose_context")?.loseContext(), 0);
-        return gl;
+        const made = real.call(this, type, ...rest);
+        if (type === "webgl2" && this.id === "gl") gl = made as WebGL2RenderingContext | null;
+        return made;
       } as typeof HTMLCanvasElement.prototype.getContext;
+      const raf = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (f) =>
+        raf((now) => {
+          gl?.getExtension("WEBGL_lose_context")?.loseContext();
+          gl = null;
+          f(now);
+        });
+      let told = false;
+      addEventListener(
+        "webglcontextlost",
+        (e) => {
+          if (told || (e.target as Element).id !== "gl") return;
+          told = true;
+          e.stopImmediatePropagation();
+          e.preventDefault();
+          setTimeout(() => e.target!.dispatchEvent(new Event("webglcontextlost", { cancelable: true })), 1000);
+        },
+        true,
+      );
     });
     await page.goto(LAP);
     await expect(page.locator("[data-loader]")).toBeVisible();
@@ -220,8 +242,7 @@ const lowWidth = (page: Page) =>
 test.describe("the watchdog", () => {
   const AUTO = "/?force3d&still&watchdog";
   const onDesktop = () => test.skip(test.info().project.name !== "desktop", "the desktop starts at the med tier");
-  // It judges 60 moving frames at a time: in a small window, the software renderer here draws them sooner.
-  const SMALL = { width: 640, height: 400 };
+  // It judges 60 moving frames at a time, so these run in the small window.
   test.beforeEach(() => test.slow());
 
   test("a struggling device drops to the low tier", async ({ page }) => {
@@ -340,6 +361,9 @@ test.describe("the watchdog", () => {
     await running(page);
     await settled(page);
     await expect.poll(() => passes(page), { timeout: 30_000 }).toContain("dirt");
+    // The other chapters' reflections come one by one while the lap rests, each with its shapes: all in first,
+    // so none arrives between the two counts.
+    await expect.poll(() => page.evaluate(() => window.__lap!.set().studios), { timeout: 60_000 }).toBe(lap.stops.length);
     // The same view before and after: the low tier's chain has fewer targets than the one it replaces, so
     // anything the old one left behind would show as more.
     const atGrid = async () => {

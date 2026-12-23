@@ -40,10 +40,10 @@ stay within the same draw budget (110 calls at low, 120 at medium: `e2e/lap.spec
 
 | Profile | First contentful paint | First frame | Scene in | KB to scene in | All loaded | KB to all loaded | Scrolling fps | p50 / p95 interval |
 |---|---|---|---|---|---|---|---|---|
-| phone-slow | 1.01 s | 2.73 s | 5.74 s | 631 | 13.9 s | 2,360 | 28.5 | 34.7 / 41.7 ms |
-| phone | 0.42 s | 1.24 s | 1.75 s | 2,038 | 1.80 s | 2,042 | 28.2 | 34.7 / 48.5 ms |
-| desktop-med | 0.10 s | 0.26 s | 0.39 s | 2,339 | 0.41 s | 2,345 | 144.0 | 6.9 / 7.1 ms |
-| desktop-high | 0.10 s | 0.26 s | 0.40 s | 2,339 | 0.41 s | 2,345 | 143.6 | 6.9 / 7.1 ms |
+| phone-slow | 1.08 s | 2.93 s | 5.94 s | 631 | 13.9 s | 2,223 | 28.3 | 34.7 / 41.7 ms |
+| phone | 0.48 s | 1.47 s | 2.02 s | 2,038 | 2.07 s | 2,042 | 27.4 | 34.7 / 55.5 ms |
+| desktop-med | 0.10 s | 0.27 s | 0.41 s | 2,339 | 0.45 s | 2,347 | 143.6 | 6.9 / 7.1 ms |
+| desktop-high | 0.10 s | 0.27 s | 0.38 s | 2,115 | 0.50 s | 2,729 | 143.8 | 6.9 / 7.1 ms |
 
 ## One car, one shot
 

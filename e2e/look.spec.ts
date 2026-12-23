@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { lap } from "../src/content";
 import { chapterStart, globalT, type StopId } from "../src/lap/chapters";
-import { canvasStats, goTo, PANELS, revealed, running, settled } from "./lap-helpers";
+import { atRest, canvasStats, goTo, PANELS, revealed, running, settled, SMALL } from "./lap-helpers";
 
 /* The look: the post-processing chain behind the lap (spec 6.4). These run at q=med, where every pass
    is on, unless a test says otherwise. */
@@ -356,9 +356,9 @@ test.describe("the look", () => {
   const maxWarp = (page: Page) => page.evaluate(() => (window as unknown as { __maxWarp: number }).__maxWarp);
 
   test("crossing a line at speed warps, then the lap rests", async ({ page }) => {
-    // Two settles at q=med under the software renderer: about 1.6 frames a second, and the camera's
-    // smoothing steps at most a tenth of a second a frame, so each settle takes 20 s or more.
-    test.setTimeout(180_000);
+    // Two settles at q=med under the software renderer, some 35 frames each.
+    test.setTimeout(360_000);
+    await page.setViewportSize(SMALL);
     await recordWarp(page);
     await open(page, "&q=med");
     // Near the end of the grid, at rest.
@@ -366,16 +366,17 @@ test.describe("the look", () => {
       const next = document.getElementById("scam-detection")!.getBoundingClientRect().top + scrollY;
       scrollTo({ top: next - innerHeight * 0.3, behavior: "instant" });
     });
-    await expect.poll(() => page.evaluate(() => window.__lap!.t === window.__lap!.target && window.__lap!.velocity === 0), { timeout: 60_000 }).toBe(true);
+    await expect.poll(() => page.evaluate(() => window.__lap!.target)).toBeGreaterThan(0);
+    await atRest(page);
     expect(await maxWarp(page)).toBe(0);
     // Then a quick flick over the line.
     await page.evaluate(() => {
       const next = document.getElementById("scam-detection")!.getBoundingClientRect().top + scrollY;
       scrollTo({ top: next + innerHeight * 0.6, behavior: "instant" });
     });
-    await expect.poll(() => maxWarp(page), { timeout: 10_000 }).toBeGreaterThan(0);
-    await expect.poll(async () => (await look(page)).warp, { timeout: 15_000 }).toBe(0);
-    await expect.poll(() => page.evaluate(() => window.__lap!.t === window.__lap!.target && window.__lap!.velocity === 0), { timeout: 60_000 }).toBe(true);
+    await expect.poll(() => maxWarp(page), { timeout: 60_000 }).toBeGreaterThan(0);
+    await expect.poll(async () => (await look(page)).warp, { timeout: 60_000 }).toBe(0);
+    await atRest(page);
     // At rest, the warp stays gone.
     await page.waitForTimeout(1000);
     expect((await look(page)).warp).toBe(0);

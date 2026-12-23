@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { checkerCopy } from "../src/content";
 import { PROJECTS } from "../src/lap/projects";
 import { axe } from "./helpers";
-import { atRest, revealed, running, toMiddle } from "./lap-helpers";
+import { atRest, revealed, running, SMALL, toMiddle } from "./lap-helpers";
 
 /* Phase 6: sound. Off until the visitor chooses it (spec 5.1, 5.7). */
 
@@ -300,8 +300,9 @@ const arrive = async (page: Page, id: string) => {
 };
 
 test.describe("the music follows the lap", () => {
+  test.use({ viewport: SMALL });
   test("the filter is the chapter's at rest", async ({ page }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(240_000);
     await page.goto(LAP);
     await running(page);
     await startSound(page);
@@ -316,7 +317,7 @@ test.describe("the music follows the lap", () => {
   });
 
   test("scrolling fast opens the filter", async ({ page }) => {
-    test.setTimeout(90_000);
+    test.setTimeout(240_000);
     await page.goto(LAP);
     await running(page);
     await startSound(page);
@@ -358,8 +359,9 @@ const cues = async (page: Page) => {
 };
 
 test.describe("the lap's moments", () => {
+  test.use({ viewport: SMALL });
   test("a steady lap forward sounds each moment once", async ({ page }) => {
-    test.setTimeout(150_000);
+    test.setTimeout(300_000);
     await page.goto(LAP);
     await running(page);
     await startSound(page);
@@ -398,7 +400,7 @@ test.describe("the lap's moments", () => {
   });
 
   test("the one-shot voices are let go", async ({ page }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(240_000);
     await page.goto(LAP);
     await running(page);
     await startSound(page);
@@ -416,10 +418,8 @@ test.describe("the lap's moments", () => {
     await expect(page.locator("dialog#try[open]")).toHaveCount(1);
     await page.keyboard.press("Escape");
     await expect(page.locator("dialog#try[open]")).toHaveCount(0);
-    const heard = await cues(page);
-    expect(heard["ui-click"] ?? 0).toBeGreaterThanOrEqual(1);
-    expect(heard["ui-open"] ?? 0).toBeGreaterThanOrEqual(1);
-    expect(heard["ui-close"] ?? 0).toBeGreaterThanOrEqual(1);
+    // The readings follow the lap's frames, however far apart those are.
+    for (const cue of ["ui-click", "ui-open", "ui-close"]) await expect.poll(async () => (await cues(page))[cue] ?? 0, { message: cue }).toBeGreaterThanOrEqual(1);
   });
 });
 
@@ -576,6 +576,8 @@ test.describe("sound that keeps its word", () => {
   });
 
   test("a fault in the sound never stops the lap", async ({ page }) => {
+    test.slow();
+    await page.setViewportSize(SMALL);
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.addInitScript(() => {
@@ -594,7 +596,7 @@ test.describe("sound that keeps its word", () => {
     const before = await page.evaluate(() => window.__lap!.target);
     await toMiddle(page, "scam-detection");
     await expect.poll(() => page.evaluate(() => window.__lap!.target), { timeout: 15_000 }).not.toBe(before);
-    await expect.poll(() => page.evaluate(() => window.__lap!.t === window.__lap!.target), { timeout: 20_000 }).toBe(true);
+    await atRest(page);
     await expect.poll(async () => (await sound(page)).state, { timeout: 15_000 }).toBe("failed");
     await expect(page.locator("[data-sound]")).toHaveAttribute("aria-pressed", "false");
     expect(errors).toEqual([]);

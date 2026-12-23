@@ -4,7 +4,7 @@ import { chapterAt, globalT } from "../src/lap/chapters";
 import { PROJECTS } from "../src/lap/projects";
 import { frameAt, READING, type ToolStop } from "../src/lap/screens";
 import { axe } from "./helpers";
-import { atRest, canvasSpread, canvasStats, goTo, lapState, PANELS, revealed, running, settled } from "./lap-helpers";
+import { atRest, canvasSpread, canvasStats, goTo, lapState, PANELS, revealed, running, settled, SMALL } from "./lap-helpers";
 
 /** The lap, with the WebGL checks skipped so it can be tested on browsers with software GL. */
 /* force3d: the test browsers draw WebGL in software, and one without float colour buffers would be sent to
@@ -1182,9 +1182,9 @@ test.describe("the strip along the foot", () => {
   });
 
   test("the speed reads 0 at rest, rises while scrolling, and stays within 0–360", async ({ page }) => {
-    // After End the lap flies the rest of the way, at most 0.1 s of it per frame: under the full suite's
-    // load the software renderer's frames stretch that settle in wall time.
+    // After End the lap flies the rest of the way, at most 0.1 s of it per frame.
     test.slow();
+    await page.setViewportSize(SMALL);
     await page.goto(LAP);
     await running(page);
     const speed = () => page.locator("[data-speed-value]").textContent().then(Number);
@@ -1198,6 +1198,8 @@ test.describe("the strip along the foot", () => {
     expect(top).toBeGreaterThan(0);
     expect(top).toBeLessThanOrEqual(360);
     await page.keyboard.press("End");
-    await expect.poll(speed, { timeout: 20_000 }).toBe(0);
+    await expect.poll(() => page.evaluate(() => window.__lap!.target)).toBe(1);
+    await atRest(page);
+    await expect.poll(speed).toBe(0);
   });
 });

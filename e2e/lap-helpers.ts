@@ -24,9 +24,13 @@ export const settled = (page: Page) =>
       { timeout: 30_000 },
     )
     .toBe(true);
-/** Waits until the camera has come to rest where the scroll put it. */
+/** A small window, for tests of what the lap does rather than how it looks: the software renderer draws it
+    several times sooner, and the camera moves by the frame (at most a tenth of a second each). */
+export const SMALL = { width: 640, height: 400 };
+/** Waits until the camera has come to rest where the scroll put it: some 35 frames, so on a small CI machine,
+    at a frame every two seconds, over a minute. */
 export const atRest = (page: Page) =>
-  expect.poll(() => page.evaluate(() => window.__lap!.t === window.__lap!.target && window.__lap!.velocity === 0), { timeout: 40_000 }).toBe(true);
+  expect.poll(() => page.evaluate(() => window.__lap!.t === window.__lap!.target && window.__lap!.velocity === 0), { timeout: 120_000 }).toBe(true);
 /** Scrolls to the middle of a chapter: halfway between its section's top and the next one's (or the end). */
 export const toMiddle = (page: Page, id: string) =>
   page.evaluate((id) => {

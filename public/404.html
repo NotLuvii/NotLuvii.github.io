@@ -7,13 +7,14 @@
 <meta name="robots" content="noindex">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <script>
   // The old site's project pages now live on the one page; take visitors straight there.
   (function () {
     var moved = {
       "projects/scam-detection": "#scam-detection",
       "projects/resume-analyzer": "#resume-analyzer",
-      "projects/immensa-inquiry-app": "#more"
+      "projects/immensa-inquiry-app": "#experience"
     };
     var path = location.pathname.replace(/^\/+|\/+$/g, "");
     if (moved[path]) location.replace("/" + moved[path]);

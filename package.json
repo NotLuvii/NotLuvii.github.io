@@ -11,17 +11,31 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "check": "tsc --noEmit && vitest run"
+    "check": "tsc --noEmit && vitest run",
+    "budget": "node tools/budget.mjs",
+    "art": "node tools/art.mjs",
+    "brand": "node tools/brand.mjs",
+    "textures": "node tools/textures.mjs"
   },
   "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
     "@playwright/test": "1.56",
     "@types/node": "^22.20.5",
+    "@types/three": "^0.187.0",
     "axe-core": "^4.14.0",
+    "meshoptimizer": "^1.3.0",
+    "sharp": "^0.35.6",
     "typescript": "^5.9.3",
     "vite": "^7.3.7",
     "vitest": "^3.2.7"
   },
   "dependencies": {
-    "gsap": "^3.15.0"
+    "@audiorective/clock": "2.3.2",
+    "@audiorective/core": "2.3.2",
+    "@fontsource-variable/archivo": "5.3.1",
+    "gsap": "^3.15.0",
+    "three": "^0.187.0"
   }
 }

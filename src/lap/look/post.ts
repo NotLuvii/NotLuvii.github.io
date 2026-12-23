@@ -1,0 +1,238 @@
+import {
+  DepthTexture,
+  HalfFloatType,
+  Mesh,
+  OrthographicCamera,
+  Scene,
+  Vector2,
+  WebGLRenderTarget,
+  type PerspectiveCamera,
+  type ShaderMaterial,
+  type Texture,
+  type WebGLRenderer,
+} from "three";
+import { TIERS, type Tier } from "../tier";
+import { BLOOM, createBloom } from "./bloom";
+import { caScale, createComposite, LENS } from "./composite";
+import { ALL_FX, type FxName } from "./fx";
+import type { Grade } from "./grade";
+import { fullScreenTriangle } from "./shaders";
+
+/** What a frame of the look needs beyond the camera: the chapter's grade, the warp's strength (0–1), the
+    focus distance in metres, a seed that changes with each drawn frame (grain, dither), and the ambient
+    clock in seconds (the lens's drift; it stands still with ?still). */
+export type LookFrame = {
+  grade: Grade;
+  warp: number;
+  focus: number;
+  seed: number;
+  time: number;
+};
+export type PassContext = { renderer: WebGLRenderer; camera: PerspectiveCamera; color: Texture; depth: DepthTexture; frame: LookFrame };
+/** A pass that arrives later. "dof" returns the blurred colour, which replaces `color` for the rest of
+    the chain; "streaks" returns its streak texture, which the composite adds. */
+export type LazyPass = { name: "dof" | "streaks"; materials: ShaderMaterial[]; render(ctx: PassContext): Texture; resize(width: number, height: number): void; dispose(): void };
+
+export type Post = {
+  render(scene: Scene, camera: PerspectiveCamera, f: LookFrame): void;
+  /** In drawing-buffer pixels. */
+  resize(width: number, height: number): void;
+  /** Joins the picture once its shaders are compiled, or it has waited long enough for them. */
+  add(pass: LazyPass): Promise<void>;
+  /** Compiles every shader a frame draws with (the scene's into the look's target, then each pass's for
+      the target it draws into), in parallel where the browser allows, so the next frame compiles none. A
+      program is keyed by its target's colour space and tone mapping, so each is compiled against the
+      target it really draws into; against another, it would be built again at its first draw. */
+  compile(scene: Scene, camera: PerspectiveCamera): Promise<void>;
+  /** The lens dirt, which arrives with the streaks' chunk: it brightens the bloom and streaks where it lies. */
+  setDirt(texture: Texture): void;
+  dispose(): void;
+  /** What actually runs, in order. */
+  readonly passes: FxName[];
+  /** Where the scene draws: the look's half-float target, or the screen (null). Shaders are compiled for it. */
+  readonly target: WebGLRenderTarget | null;
+};
+
+/** The passes built so far. */
+const BUILT: readonly FxName[] = ["tone", "bloom", "grain", "vignette", "ca", "warp"];
+/** The ones that arrive after the first frame, in a chunk of their own: the composite has a place for the
+    streaks and the dirt from the start, unlit until they arrive. */
+/** How long a pass that comes later waits for its shaders, in ms. */
+const PASS_MS = 3000;
+const LATER: readonly FxName[] = ["dof", "streaks", "dirt"];
+
+/** A float colour buffer to draw into: WebGL2 needs one of these extensions to render to half floats. */
+const halfFloatTargets = (renderer: WebGLRenderer) =>
+  renderer.extensions.has("EXT_color_buffer_float") || renderer.extensions.has("EXT_color_buffer_half_float");
+
+/** The look's pass chain (spec 6.4). The scene draws into a half-float target with depth, multisampled
+    where the tier antialiases; the passes run on one full-screen triangle; the composite writes the
+    screen. With no passes, or a GPU that can't render to half floats, the scene draws straight to the
+    screen, as before the look. */
+export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxName[]): Post {
+  renderer.info.autoReset = false;
+  if (fx.length && !halfFloatTargets(renderer)) {
+    console.warn("The lap's effects need half-float render targets, which this GPU doesn't offer, so it draws without them.");
+    fx = [];
+  }
+  const wanted = fx;
+  const passes = fx.filter((n) => BUILT.includes(n));
+  if (!passes.length) return plain(renderer);
+
+  const sceneTarget = new WebGLRenderTarget(1, 1, {
+    type: HalfFloatType,
+    depthTexture: new DepthTexture(1, 1),
+    samples: TIERS[tier].msaa ? 4 : 0,
+  });
+  const composite = createComposite(fx.filter((n) => BUILT.includes(n) || LATER.includes(n)));
+  let dirt: Texture | undefined;
+  const quad = new Mesh(fullScreenTriangle(), composite);
+  quad.frustumCulled = false;
+  const quadScene = new Scene();
+  quadScene.add(quad);
+  const quadCamera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const lazy: LazyPass[] = [];
+  const coming = new Set<string>();
+  let disposed = false;
+  const bloom = passes.includes("bloom") ? createBloom(BLOOM.levels[tier]) : undefined;
+  const size = new Vector2(1, 1);
+
+  const draw = (material: ShaderMaterial, target: WebGLRenderTarget | null, add = false) => {
+    quad.material = material;
+    renderer.setRenderTarget(target);
+    const clear = renderer.autoClear;
+    renderer.autoClear = !add;
+    renderer.render(quadScene, quadCamera);
+    renderer.autoClear = clear;
+  };
+
+  return {
+    target: sceneTarget,
+    get passes() {
+      return ALL_FX.filter((n) => passes.includes(n) || lazy.some((p) => p.name === n) || (n === "dirt" && dirt !== undefined));
+    },
+    render(scene, camera, f) {
+      renderer.setRenderTarget(sceneTarget);
+      renderer.render(scene, camera);
+      let color: Texture = sceneTarget.texture;
+      const dof = lazy.find((p) => p.name === "dof");
+      if (dof) color = dof.render({ renderer, camera, color, depth: sceneTarget.depthTexture as DepthTexture, frame: f });
+      if (bloom) bloom.render(color, size, draw);
+      const u = composite.uniforms;
+      const streaks = lazy.find((p) => p.name === "streaks");
+      // From the sharp image, before the depth of field: an out-of-focus lamp still streaks as a crisp line.
+      if (streaks) u.tStreaks.value = streaks.render({ renderer, camera, color: sceneTarget.texture, depth: sceneTarget.depthTexture as DepthTexture, frame: f });
+      u.tScene.value = color;
+      if (bloom) u.tBloom.value = bloom.texture;
+      u.uExposure.value = f.grade.exposure;
+      u.uContrast.value = f.grade.contrast;
+      u.uSaturation.value = f.grade.saturation;
+      u.uLift.value.set(...f.grade.lift);
+      u.uGain.value.set(...f.grade.gain);
+      u.uTint.value.set(...f.grade.tint);
+      u.uWarp.value = f.warp;
+      u.uFlash.value.set(...f.grade.lamp);
+      u.uBloomStrength.value = BLOOM.strength * f.grade.bloom;
+      u.uSeed.value = f.seed % 1024;
+      u.uTime.value = f.time;
+      draw(composite, null);
+    },
+    resize(width, height) {
+      sceneTarget.setSize(width, height);
+      size.set(width, height);
+      bloom?.resize(width, height);
+      composite.uniforms.uResolution.value.set(width, height);
+      composite.uniforms.uCA.value = caScale(width, height);
+      for (const p of lazy) p.resize(width, height);
+    },
+    compile(scene, camera) {
+      const was = renderer.getRenderTarget();
+      const pending: Promise<unknown>[] = [];
+      try {
+        renderer.setRenderTarget(sceneTarget);
+        pending.push(renderer.compileAsync(scene, camera));
+        // Bloom's passes draw into its half-float levels: any target that isn't the screen compiles alike.
+        for (const m of bloom?.materials ?? []) {
+          quad.material = m;
+          pending.push(renderer.compileAsync(quadScene, quadCamera));
+        }
+        renderer.setRenderTarget(null);
+        quad.material = composite;
+        pending.push(renderer.compileAsync(quadScene, quadCamera));
+      } finally {
+        quad.material = composite;
+        renderer.setRenderTarget(was);
+      }
+      return Promise.all(pending).then(() => undefined);
+    },
+    async add(pass) {
+      // Only a pass this tier (and ?fx) asked for.
+      if (!wanted.includes(pass.name) || coming.has(pass.name)) return pass.dispose();
+      coming.add(pass.name);
+      const was = renderer.getRenderTarget();
+      const pending: Promise<unknown>[] = [];
+      try {
+        renderer.setRenderTarget(sceneTarget);
+        for (const m of pass.materials) {
+          quad.material = m;
+          pending.push(renderer.compileAsync(quadScene, quadCamera));
+        }
+      } catch (e) {
+        console.warn(`The lap couldn't compile its ${pass.name} ahead of its first frame:`, e);
+      } finally {
+        quad.material = composite;
+        renderer.setRenderTarget(was);
+      }
+      await Promise.race([Promise.allSettled(pending), new Promise((r) => setTimeout(r, PASS_MS))]);
+      if (disposed) return pass.dispose();
+      pass.resize(size.x, size.y);
+      lazy.push(pass);
+      if (pass.name === "streaks") composite.uniforms.uStreaks.value = LENS.streaks;
+    },
+    setDirt(texture) {
+      if (!wanted.includes("dirt") || dirt) return texture.dispose();
+      dirt = texture;
+      composite.uniforms.tDirt.value = texture;
+      composite.uniforms.uDirt.value = 1;
+    },
+    dispose() {
+      disposed = true;
+      sceneTarget.depthTexture?.dispose();
+      sceneTarget.dispose();
+      composite.dispose();
+      bloom?.dispose();
+      dirt?.dispose();
+      quad.geometry.dispose();
+      for (const p of lazy) p.dispose();
+    },
+  };
+}
+
+/** No passes: the scene straight to the screen. */
+function plain(renderer: WebGLRenderer): Post {
+  return {
+    passes: [],
+    target: null,
+    render(scene, camera) {
+      renderer.setRenderTarget(null);
+      renderer.render(scene, camera);
+    },
+    resize() {},
+    compile(scene, camera) {
+      const was = renderer.getRenderTarget();
+      renderer.setRenderTarget(null);
+      try {
+        return renderer.compileAsync(scene, camera).then(() => undefined);
+      } finally {
+        renderer.setRenderTarget(was);
+      }
+    },
+    async add(pass) {
+      pass.dispose();
+    },
+    setDirt(texture) {
+      texture.dispose();
+    },
+    dispose() {},
+  };
+}

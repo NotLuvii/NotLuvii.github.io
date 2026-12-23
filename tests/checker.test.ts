@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { check, SAMPLES } from "../src/checker";
+import { checkerCopy } from "../src/content";
+import { checker, esc } from "../src/render";
 
 // The tool's rules, a verbatim copy, loaded the way the page loads them (a classic script).
 const rules = new Function(readFileSync("public/vendor/detectors.js", "utf8") + "\nreturn Detectors;")();
@@ -32,5 +34,15 @@ describe("the checker runs the tool's own rules", () => {
   it("matches the tool's own copy of the rules", () => {
     const tool = readFileSync(process.env.SCAM_TOOL_DETECTORS ?? "public/vendor/detectors.js", "utf8");
     expect(readFileSync("public/vendor/detectors.js", "utf8")).toBe(tool);
+  });
+});
+
+describe("the checker's words are content.ts's", () => {
+  const kinds = ["phishing", "sms", "listing", "link"] as const;
+  it("its samples", () => {
+    for (const k of kinds) expect(SAMPLES[k]).toBe(checkerCopy.kinds[k].sample);
+  });
+  it("each tab carries its placeholder for the checker to read", () => {
+    for (const k of kinds) expect(checker()).toContain(`data-kind="${k}" data-placeholder="${esc(checkerCopy.kinds[k].placeholder)}"`);
   });
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { chapters, roles, site } from "../src/content";
-import { esc, renderBody, renderHead } from "../src/render";
+import { atWork, chapters, lap, more, pit, roles, site } from "../src/content";
+import { esc, renderBody, renderHead, setTotals } from "../src/render";
+import { counter } from "../src/content";
 
 const body = renderBody();
 
@@ -24,6 +25,22 @@ describe("the page as written at build time", () => {
     }
   });
 
+  it("shows the pit lane's projects each with its picture, its words and its limitation, the checker with its own", () => {
+    for (const [i, p] of pit.entries()) {
+      const html = body.match(new RegExp(`<li class="tool" id="${p.id}"[\\s\\S]*?<!--/tool-->`))![0];
+      expect(html).toContain(`src="sequences/pit/still-${i + 1}.webp"`);
+      for (const w of [p.title, p.summary, p.shows, p.alt, p.limitation]) expect(html, w).toContain(esc(w));
+      expect(html.includes("data-checker")).toBe(!!p.tryIt);
+    }
+    expect(body.match(/data-checker/g)).toHaveLength(1);
+  });
+
+  it("lists the smaller projects, and with the experience what was built at work", () => {
+    const text = body.replace(/<[^>]+>/g, "");
+    for (const p of [...more, ...atWork]) for (const w of [p.title, p.summary]) expect(text).toContain(esc(w));
+    expect(body.indexOf(esc(atWork[0].title))).toBeGreaterThan(body.indexOf('id="experience"'));
+  });
+
   it("keeps every role and its points, word for word", () => {
     // Compared as text: the percentages are wrapped in spans so they can count up.
     const text = body.replace(/<[^>]+>/g, "");
@@ -37,6 +54,19 @@ describe("the page as written at build time", () => {
     const marked = [...body.matchAll(/<span class="figure" data-to="(\d+)">(\d+)%<\/span>/g)];
     expect(marked.length).toBeGreaterThan(0);
     for (const [, to, shown] of marked) expect(shown).toBe(to);
+  });
+
+  it("writes the vehicle counter's totals from its manifest, not zeros", () => {
+    setTotals({ car: 32, bus: 3, truck: 1 });
+    expect(renderBody()).toContain("<dt>Cars</dt><dd>32</dd>");
+  });
+
+  it("states the traffic totals in its text, outside anything hidden from screen readers", () => {
+    setTotals({ car: 32, bus: 3, truck: 1 });
+    const seen = renderBody().replace(/<(\w+)\b[^>]*aria-hidden="true"[^>]*>[\s\S]*?<\/\1>/g, "");
+    const pairs = [...seen.matchAll(/<dl class="totals">([\s\S]*?)<\/dl>/g)].flatMap((m) => [...m[1].matchAll(/<dt>([^<]*)<\/dt><dd>([^<]*)<\/dd>/g)].map((p) => [p[1], p[2]]));
+    expect(pairs).toEqual([[counter.car, "32"], [counter.bus, "3"], [counter.truck, "1"]]);
+    expect(seen).toContain(esc(counter.final));
   });
 
   it("opens outside links in a new tab, and says so", () => {
@@ -59,5 +89,9 @@ describe("the page as written at build time", () => {
     const head = renderHead();
     expect(head).toContain("<title>Luvneet Bamrah: Software that shows its work</title>");
     expect(head).toContain(esc(site.description));
+  });
+
+  it("has a place for every stop of the lap, so a link to one lands there too", () => {
+    for (const s of lap.stops.slice(1)) expect(body.match(new RegExp(`id="${s.id}"`, "g")), s.id).toHaveLength(1);
   });
 });

@@ -1,14 +1,10 @@
-import { mountChecker } from "./checker";
+import { labels } from "./content";
 import { startField } from "./field";
 import { startGreeting } from "./greeting";
+import { mountCheckerWhenReady } from "./mount-checker";
 
 /* The checker and copy-email work with or without motion. */
-function whenRulesLoaded(fn: () => void) {
-  if (typeof (window as unknown as { Detectors?: unknown }).Detectors !== "undefined" || document.readyState === "complete") fn();
-  else window.addEventListener("load", fn, { once: true });
-}
-const checker = document.querySelector<HTMLElement>("[data-checker]");
-if (checker) whenRulesLoaded(() => mountChecker(checker));
+mountCheckerWhenReady();
 
 const copy = document.querySelector<HTMLButtonElement>("[data-copy]");
 const copyStatus = document.querySelector<HTMLElement>("[data-copy-status]");
@@ -17,10 +13,10 @@ if (copy && navigator.clipboard?.writeText) {
   copy.addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(copy.dataset.copy!);
-      copy.textContent = "Copied";
-      if (copyStatus) copyStatus.textContent = "Email address copied to your clipboard.";
+      copy.textContent = labels.copied;
+      if (copyStatus) copyStatus.textContent = labels.copiedStatus;
     } catch {
-      if (copyStatus) copyStatus.textContent = "Couldn’t copy automatically. Select the address above and copy it.";
+      if (copyStatus) copyStatus.textContent = labels.copyFailed;
     }
   });
 }
@@ -34,6 +30,16 @@ else addEventListener("load", settle, { once: true });
 const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
 if (!reduce.matches) {
   import("./motion").then((m) => m.startMotion());
+}
+
+/* The 3D version, offered only where its gate would let the visitor in: motion welcome and WebGL2. */
+const version3d = document.querySelector<HTMLElement>("[data-version3d]");
+if (version3d && !reduce.matches) {
+  try {
+    if (document.createElement("canvas").getContext("webgl2")) version3d.hidden = false;
+  } catch {
+    /* no WebGL: the basic page is the whole site here */
+  }
 }
 
 /* The field of dots behind every section (drawn still with reduced motion), and the greeting. Both move
@@ -56,7 +62,7 @@ if (toggle && !reduce.matches) {
   };
   const set = (paused: boolean) => {
     toggle.classList.toggle("paused", paused);
-    label.textContent = paused ? "Play motion" : "Pause motion";
+    label.textContent = paused ? labels.playMotion : labels.pauseMotion;
     if (paused) {
       field.pause();
       greet?.pause();

@@ -85,7 +85,19 @@ function timeline() {
   const list = document.querySelector<HTMLElement>("#experience .entries");
   if (!list) return;
   const entries = [...list.querySelectorAll<HTMLElement>(":scope > .entry")];
-  const figures = [...list.querySelectorAll<HTMLElement>(".figure")].map((f) => ({ f, to: Number(f.dataset.to), entry: f.closest<HTMLElement>(".entry")! }));
+  // Each figure keeps its true text, and only that: the count-up is an overlay beside it, drawn on top of
+  // it, hidden from screen readers and left out of a copied selection; the true text shows again once it
+  // lands.
+  const figures = [...list.querySelectorAll<HTMLElement>(".figure")].map((f) => {
+    const wrap = document.createElement("span");
+    wrap.className = "figure-wrap";
+    f.before(wrap);
+    const count = document.createElement("span");
+    count.className = "figure-count";
+    count.setAttribute("aria-hidden", "true");
+    wrap.append(f, count);
+    return { f, count, to: Number(f.dataset.to), entry: f.closest<HTMLElement>(".entry")! };
+  });
   scrub(list, "top 80%", "bottom 60%", (p) => {
     list.style.setProperty("--drawn", String(p));
     const reach = p * list.offsetHeight;
@@ -97,15 +109,16 @@ function timeline() {
       e.style.opacity = String(ease(t));
       e.style.transform = t >= 1 ? "" : `translateX(${(1 - ease(t)) * -1}rem)`;
     }
-    for (const { f, to, entry } of figures) {
+    for (const { f, count, to, entry } of figures) {
       const t = clamp((reach - entry.offsetTop - 60) / 240);
-      f.textContent = `${countTo(to, t)}%`;
+      f.classList.toggle("counting", t < 1);
+      count.textContent = t < 1 ? `${countTo(to, t)}%` : "";
     }
   });
 }
 
 function cards() {
-  const groups = [".more-list > li", ".skills > div", ".approach > li", ".try > .try-note, .try > .try-card", ".limit", ".contact > :not(h2)"];
+  const groups = [".tools > li", ".more-list > li", ".skills > div", ".approach > li", ".try > .try-note, .try > .try-card", ".limit", ".contact > :not(h2)"];
   for (const sel of groups) {
     const items = [...document.querySelectorAll<HTMLElement>(sel)];
     // Items side by side in a row arrive one after another; each row as it enters.

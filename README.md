@@ -2,17 +2,105 @@
 
 Luvneet Bamrah's portfolio, live at **https://notluvii.github.io**.
 
-It tells one story by scroll: three tools I built that explain each answer they give. A scam
-detector that names every warning sign behind its score, a resume analyzer that shows which of a
-posting's skills are missing, and a vehicle counter that boxes and numbers what it counted. Each
-chapter is a real recording of the app, scrubbed as you scroll. A thread in one signal colour
-carries the evidence from one tool to the next, and the scam detector's own rules run on the page.
+The site is a racing car, taken apart to show how it works, seen over one lap that the visitor drives by
+scrolling. The car drives from each chapter to the next, and stops at a close, lit set: the start lights, then
+three tools I built that explain each answer they give (an F1 race simulator that shows the odds behind the
+result, Lap Delta, which finds where one driver gains time on another, and a vehicle counter that boxes and
+numbers what it counted). Then come the pit lane (a scam detector, a resume analyzer and a stock tracker), the
+paddock, where the car comes apart beside my experience and each of my skills is pinned to the part that does
+its job, and the finish, where five lights and one more scroll send it off. Real recordings of the projects play
+on the screens beside the car, and the scam detector's own rules run on the page.
 
-## How it works
+There are two pages, and each links to the other:
 
-- **One page, written at build time.** `src/content.ts` holds every word on the page and
-  `src/render.ts` turns it into HTML in a small Vite plugin (`vite.config.ts`). The page reads
-  completely without JavaScript.
+- **The lap** (`index.html`): the 3D scene behind a page of ordinary text.
+- **The basic portfolio** (`basic.html`): the same work with no 3D. It reads completely without JavaScript.
+
+## How the lap works
+
+- **Text first.** `src/content.ts` holds every word on both pages, and a small Vite plugin
+  (`vite.config.ts`) writes them into the HTML at build time. The 3D canvas sits behind the text, which never
+  waits for it.
+- **Scroll drives the camera.** Scrolling stays native. How far down the page the visitor is becomes a
+  damped position on the lap (`src/lap/progress.ts`), and the camera follows keyframes round the car
+  (`src/lap/path.ts`, `src/lap/keyframes.ts`). The speed readout is the car's, or the visitor's own
+  scroll speed when that is faster.
+- **One short thing at a time.** Each chapter is a few panels (`src/lap/chapters.ts`), and each shows only
+  while its own shot does (`src/lap/panels.ts`). What is longer is one click away in a sheet, and all of it is
+  always in the page's HTML.
+- **A part for each chapter.** The camera never cuts: it is one shot round one car. The engine cover comes off
+  over the cockpit for the race simulator, a front wheel leaves its hub for Lap Delta, the whole car is boxed and
+  counted, and each pit-lane project lifts out a part of its own (`src/lap/set/choreography.ts`). A line of words
+  says why, with a line drawn to the part (`src/lap/pins.ts`).
+- **Seven sets, one car.** `src/lap/set/sets.ts` gives each chapter its hue, haze, floor, lamps and what the
+  car does; `src/lap/set/` builds them. There is no scenery and no horizon: behind every set is lit haze. The
+  hues are the ones a race is read by: the start lights' red, caution's yellow, the pit wall's blue, go's
+  green, the fastest lap's purple and the garage's white, all a little muted, with embers at the finish.
+- **The car drives between chapters.** Its part clicks back on and it pulls away; the camera follows it down the
+  road, with streaks of light going by at track level; it passes under a gantry that names the next stop, where
+  the colour turns; and it brakes into the next set, whose screen comes down beside it. It follows the scroll, so
+  it plays both ways, at any speed. The car stays at the middle of the world and the road runs under it
+  (`src/lap/look/passage.ts`, `src/lap/set/world.ts`, `src/lap/set/stream.ts`).
+- **Five lights, then go.** At the finish the camera locks. Each step of the scroll, about one notch of a
+  wheel, lights a column of lamps; the sixth puts them out and the car launches in real time, out of the frame
+  and into black (`src/lap/set/launch.ts`). Scrolling back undoes it.
+- **The golden ratio.** On a wide screen the words have 38.2% of the width and the car stands at the middle of
+  the other 61.8%; on a tall one it is the same upwards (`src/lap/framing.ts`). Type goes up by the ratio's
+  square root.
+- **The look.** The passes over the scene are tone mapping, bloom, grain, vignette, depth of field, chromatic
+  aberration, a speed warp, streaks and lens dirt (`src/lap/look/`).
+- **Loading by chapter.** Models and surfaces load two parts at a time, the visitor's chapter first
+  and then ahead in lap order (`src/lap/loading/`). A bar counts the first chapter's real bytes, and the
+  scene appears when they're in, or 3 s after the first frame at the latest.
+- **Quality to suit the device.** Phones start at the low tier and desktops at the medium one
+  (`src/lap/tier.ts`). If frames stay slow while the lap moves, it drops a tier at a time, and if even the
+  lightest can't keep up it offers the basic portfolio, once a visit (`src/lap/watchdog.ts`).
+- **Ways to the basic portfolio.** It's linked from every screen. Visitors are sent there, with their place
+  kept, when they prefer reduced motion, when JavaScript is off, or when the browser can't draw the lap
+  (`src/lap/gate.ts`).
+
+Speed, and how it's measured: [docs/performance.md](docs/performance.md). The design and the decisions behind
+each phase are in [docs/superpowers/](docs/superpowers).
+
+### Debug flags
+
+Add these to the lap's address, for example `/?chapter=pit-lane&perf`.
+
+| Flag | What it does |
+|---|---|
+| `?chapter=<id>` | Starts at a chapter: `grid`, `f1-simulator`, `lap-delta`, `vehicle-counter`, `pit-lane`, `paddock` or `contact` |
+| `?s=<n>` | Starts at camera keyframe `n` |
+| `?q=min`, `low`, `med` or `high` | Sets the quality tier, and leaves it there |
+| `?clean` | Hides the words, the header and the strip, for a clear picture of the scene |
+| `?perf` | Shows frames a second (the screen's refreshes, not the lap's drawn frames), and logs the start-up times |
+| `?fx=tone,bloom` or `?fx=none` | Draws with only these passes (`tone`, `bloom`, `grain`, `vignette`, `dof`, `ca`, `warp`, `streaks`, `dirt`), or none |
+| `?grade=none` | Leaves each chapter's finish (contrast, colour, bloom) neutral |
+| `?still` | Stops time: no grain, dust, haze or breathing between frames |
+| `?time=<seconds>` | Starts the clock at a later moment (with `?still`, it stays there) |
+| `?watchdog` or `?watchdog=<ms>` | Watches for slow frames even with a tier set; with a number, takes every moving frame as that slow |
+| `?force3d` | Skips the WebGL checks. Reduced motion still goes to the basic portfolio |
+
+## The lap's sound
+
+The 3D lap is silent until the visitor chooses otherwise. A card at the grid asks once ("Start with
+sound" or "Start muted"), and a "Sound" toggle in the header changes it at any time. The choice is kept
+on that device (`localStorage`, key `lap-sound`); a visitor who scrolls on without choosing is asked
+again next visit. No audio code downloads before sound is turned on (`src/lap/sound/sound.ts` is its own
+chunk), and browsers only let it start from the visitor's own click, tap or key.
+
+Everything is synthesized in the browser with audiorective (`src/lap/sound/`): a slow pad and a soft
+pulse in each chapter's own chord, through a low-pass filter that each chapter sets (the vehicle
+counter's is the most muffled) and that opens as the scroll speeds up; the start lights, a whoosh
+at each sector line, the scam detector's verdict, each project's screen, the finish, and its lights and
+launch; and very quiet clicks
+for buttons and sheets, all through a generated room. A hidden tab goes quiet; turning sound off stops
+the pulse's clock and suspends the audio. A visitor who chose sound before hears it from their first
+gesture the browser counts (the end of a tap, a click, any key but a modifier or Escape). If the browser
+has no Web Audio, or anything in the sound fails, the toggle turns off and the lap carries on.
+`node tools/sound-tour.mjs <baseURL> <outDir>` records the sound of one steady lap to `sound-tour.webm`.
+
+## How the basic portfolio works
+
 - **Scroll-scrubbed recordings.** Each chapter's stage is `position: sticky` inside a tall track.
   GSAP ScrollTrigger only reads how far through the track the visitor is, and `src/sequence.ts`
   draws the matching frame of a WebP image sequence on a canvas. Scrolling stays native: no
@@ -45,6 +133,7 @@ npm ci
 npm run dev        # http://localhost:5173
 npm run build      # type-checks, then builds to dist/
 npm run preview    # serves dist/ on http://localhost:4173
+npm run budget     # the initial JavaScript, compressed, against its 300 KB budget (after a build)
 ```
 
 ## Tests
@@ -54,39 +143,86 @@ npm test           # unit tests (Vitest)
 npm run test:e2e   # browser tests (Playwright) against the built site; run `npm run build` first
 ```
 
-The unit tests hold the captions to the recordings: each manifest records what the app showed
-(the score, the rules that matched, the skills, the running totals), and a caption that says
-anything else fails. The browser tests cover the scrub, lazy loading, phone and desktop
-recordings, sideways overflow from 320 to 1440 pixels, keyboard focus, reduced motion, no
-JavaScript, the old site's addresses and an axe accessibility pass.
+The unit tests hold the captions to the recordings: each manifest records what the app showed (the score, the
+rules that matched, the skills, the running totals), and a caption that says anything else fails. They also
+cover the lap's camera, sets, panels, loading order and sound as plain numbers, and that no panel is a wall of
+text.
 
-Set `PW_CHROMIUM_PATH` to use an installed Chromium instead of Playwright's. Set
-`SCAM_TOOL_DETECTORS` to the tool's `js/detectors.js` to check the vendored rules against it.
+The browser tests drive both pages on a desktop and a phone: scrolling, the camera, every way to the basic
+portfolio, loading with files that fail or never answer, a lost graphics context, text contrast against the
+scene behind it, keyboard focus, sound that waits to be asked, and axe accessibility passes. They draw the
+lap in software, so the full run takes about 20 minutes on a fast computer.
+
+Set `PW_CHROMIUM_PATH` to use an installed Chromium instead of Playwright's. Set `SCAM_TOOL_DETECTORS` to the
+tool's `js/detectors.js` to check the vendored rules against it.
 
 ## Deploying
 
-`.github/workflows/site.yml` runs both test suites on every push and pull request. A push to
-`main` that passes them is published to GitHub Pages; one that fails leaves the live site as it
-was.
+`.github/workflows/site.yml` runs both test suites on every push and pull request, the browser tests spread
+over ten machines. A push to `main` that passes them all is published to GitHub Pages; one that fails leaves
+the live site as it was.
 
-## Making the footage
+## Making the assets
 
-The recordings come from each app's `redesign-2026` branch, running locally.
+The built files are in the repo, so none of this is needed to run the site.
+
+| Command | Makes | Needs |
+|---|---|---|
+| `npm run art` | The race car and the vehicle counter's camera in `public/models/`, from the downloaded originals (`tools/art.mjs` says where to put them) | Blender |
+| `npm run textures` | The asphalt in `public/textures/`, from Poly Haven | KTX-Software (`ktx`) |
+| `npm run brand -- <address>` | The icons and the share image, from a running build | Edge |
+
+### The recordings
+
+Every recording is the project itself in use, driven by a script, with nothing on screen drawn for it. Each comes
+from the project's `portfolio-2026` branch (Lap Delta has only one), running locally.
 
 ```sh
-# Scam detector (Fraud-Detection-Tool, `npm start`) and Resume Analyzer (Resume-Analyze, `python app.py`)
-node tools/record-web.mjs scam <rawDir>
-node tools/record-web.mjs resume <rawDir> --resume path/to/resume.pdf
-python tools/encode_sequence.py <scam|resume> <rawDir> public/sequences/<scam|resume>
+# F1 Driver Performance Indicator (its built site is in that repo's docs/ folder) and Lap Delta (`npm run build`)
+node tools/record-apps.mjs f1 ../F1-Driver-Performance-Indicator/docs
+node tools/record-apps.mjs delta ../Lap-Delta/dist
 
-# Vehicle counter (Traffic-Detection): `python app.py --input clip.webm` writes tracks.json; then, in that repo,
-python render.py clip.webm tracks.json annotated.mp4 --frames-dir <framesDir> --every 3 --width 1600 --max-frames 360
-python tools/encode_traffic.py <framesDir> <tracks.json> public/sequences/traffic --every 3 --count 120
+# The pit lane's three, all running: the scam detector (Fraud-Detection-Tool, `npm start`), Resume Analyzer
+# (Resume-Analyze, `python app.py`) and StockPredict (StockPredictor, `PORT=4303 python StockPredict/app.py`)
+node tools/record-apps.mjs pit path/to/resume.pdf
+
+# Vehicle counter: `python app.py --input clip.webm` in Traffic-Detection counts the clip and writes the report
+node tools/record-apps.mjs traffic ../Traffic-Detection/report
 ```
 
 ## Credits
 
+| Folder | What it is | Whose | Licence |
+|---|---|---|---|
+| `public/sequences/pit/` | Recordings of the scam detector, the resume analyzer and StockPredict at work; StockPredict's prices came from Yahoo Finance through yfinance | Luvneet Bamrah's own projects | Luvneet's own |
+| `public/sequences/traffic/` | A recording of the vehicle counter's report on a third-party clip (below) | Thomas1313's video, with Luvneet Bamrah's own project around it | CC BY-SA 4.0 |
+| `public/sequences/f1/` | A recording of the F1 race simulator: the odds, a race and the view on board | Luvneet Bamrah's own project | Luvneet's own |
+| `public/sequences/delta/` | A recording of Lap Delta comparing two qualifying laps; the telemetry is from [OpenF1](https://openf1.org), the corner numbers from MultiViewer | Luvneet Bamrah's own project, showing OpenF1's data | CC BY-NC-SA 4.0, as OpenF1's data is |
+| `public/models/`: `car.glb`, `car-light.glb` and `car-shadow.webp` | The race car: every texture, sponsor and maker's mark removed, repainted, cut into parts that come apart, and compressed by `art/car.py` | "2004 Ferrari F2004" by Dave Love SketchFab (below) | CC BY 4.0 |
+| `public/models/`: `camera.glb` | The vehicle counter's camera, "Security Camera 01", trimmed and compressed by `art/camera.py` | Alexander Otterbeck and Yann Kervran, [Poly Haven](https://polyhaven.com/a/security_camera_01) | CC0 |
+| `public/textures/` | The asphalt's grain (`asphalt_track`: normal and roughness), resized and compressed by `npm run textures` | Dimitrios Savva, [Poly Haven](https://polyhaven.com/a/asphalt_track) | CC0 |
+| `assets/archivo-*` in the build | The typeface, [Archivo](https://github.com/Omnibus-Type/Archivo), bundled from Fontsource | Archivo by Omnibus-Type | OFL-1.1 |
+| `public/favicon.*`, `public/apple-touch-icon.png`, `public/og.jpg` | The icon and the image link previews show: a racing line, and a frame of the lap (`npm run brand`) | Made for this site; the frame, like the screenshots in `docs/screenshots/`, shows the race car above | Luvneet's own; the car CC BY 4.0 |
+| `assets/basis_transcoder-*` in the build | The Basis Universal transcoder that decodes the KTX2 surfaces, bundled from three.js by the build | Binomial LLC | Apache-2.0 |
+
+Libraries: [three.js](https://threejs.org) (MIT) and [GSAP](https://gsap.com) (GSAP's standard
+"no charge" licence) on the site, and meshoptimizer's decoder (MIT) by Arseny Kapoulkine,
+which visitors download with the models; glTF Transform and the meshoptimizer encoder (MIT) at build time only.
+The lap's sound, downloaded only by a visitor who turns it on: [audiorective](https://www.npmjs.com/package/@audiorective/core)
+(`@audiorective/core` and `@audiorective/clock`, MIT) with its dependencies alien-signals (MIT) and immer (MIT). Every sound
+is synthesized in the browser, so there are no audio files to license.
+
+The race car: this work is based on
+["2004 Ferrari F2004"](https://sketchfab.com/3d-models/2004-ferrari-f2004-827e64acecba4f008759ae30a5bfeecc) by
+[Dave Love SketchFab](https://sketchfab.com/Tyler_Dave), licensed under
+[CC BY 4.0](http://creativecommons.org/licenses/by/4.0/). The licence covers the model, not the marks on the
+real car, so none of them are used, and this site has no connection with Ferrari or Formula 1.
+
 The vehicle counter chapter uses
 [“Intersection Pie-IX-Sherbrooke”](https://commons.wikimedia.org/wiki/File:Intersection_Pie-IX-Sherbrooke.webm)
 by Thomas1313, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), via Wikimedia
-Commons. The annotated frames in `public/sequences/traffic/` are shared under the same licence.
+Commons. The recording of it in `public/sequences/traffic/` is shared under the same licence.
+
+The lap's techniques (a scroll-driven camera, a look per chapter, a sound choice on entry) were studied from
+[ysuriadesign.co](https://ysuriadesign.co/); none of its assets, text, models or sounds are used here. The notes
+are in [docs/reference-notes.md](docs/reference-notes.md).

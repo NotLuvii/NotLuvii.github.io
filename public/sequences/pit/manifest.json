@@ -1,0 +1,73 @@
+{
+ "app": "pit",
+ "recordedAt": "2026-12-23T06:15:39.181Z",
+ "desktop": {
+  "width": 1440,
+  "height": 900,
+  "frames": 75,
+  "moments": [
+   [
+    0,
+    23
+   ],
+   [
+    23,
+    49
+   ],
+   [
+    49,
+    75
+   ]
+  ],
+  "stills": [
+   [
+    1200,
+    750
+   ],
+   [
+    1200,
+    750
+   ],
+   [
+    1200,
+    750
+   ]
+  ]
+ },
+ "result": {
+  "scam": {
+   "score": "100",
+   "level": "High risk",
+   "issues": [
+    "+15\nUrgency language: \"immediately\"",
+    "+15\nUrgency language: \"click here to restore\"",
+    "+20\nGeneric greeting (e.g. \"Dear Customer\")",
+    "+25\nSuspicious domain-like text: \"paypal-secure\"",
+    "+50\nAsks for sensitive info or to click/verify"
+   ],
+   "sum": "Adds up to 125, and the score stops at 100.",
+   "at": 11
+  },
+  "resume": {
+   "score": "67%",
+   "skills": [
+    "Pythonnamed twice\n\n“Languages: JavaScript, TypeScript, Python, Java, C#, C++, C, SQL”",
+    "SQLnamed twice\n\n“…reporting process with scheduled SQL notifications and Databricks…”",
+    "Power BI\n\n“…Reporting: MySQL, Databricks, Power BI, data validation, automated…”",
+    "REST\n\n“Integrated asynchronous REST APIs across multiple services…”",
+    "React\n\n“…AI-powered education platform in React and TypeScript, supporting…”",
+    "AWS\n\n“…and monitoring workflows on AWS API Gateway WebSockets to stream…”",
+    "Docker\n\nNot in the resume",
+    "Kubernetes\n\nNot in the resume",
+    "Communication\n\nNot in the resume",
+    "Problem solving\n\nNot in the resume"
+   ]
+  },
+  "stock": {
+   "name": "Apple Inc. (AAPL)",
+   "guess": "Its guess for the next close is $342.70, give or take $6.73.",
+   "verdict": "No better than “same as today”",
+   "reason": "It called the direction right on 24 of the last 60 trading days. The difference is small enough to be luck, so don't trade on this guess."
+  }
+ }
+}

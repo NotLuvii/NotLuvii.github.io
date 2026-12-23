@@ -1,0 +1,95 @@
+import { lap, pit, roles } from "../content";
+
+/** One stop on the lap: the grid, the three sectors, the pit lane, the paddock and the finish. */
+export type StopId = (typeof lap.stops)[number]["id"];
+
+/** The panels each stop shows, one at a time, each for an equal share of the stop: its title and words, then
+    what else it has to say (a tool's limitation; a project, a role each). */
+export const BEATS: Record<StopId, number> = {
+  grid: 1,
+  "f1-simulator": 2,
+  "lap-delta": 2,
+  "vehicle-counter": 2,
+  "pit-lane": pit.length,
+  paddock: roles.length + 3,
+  contact: 1,
+};
+
+/** How long each stop lasts, in viewport heights of scrolling: two a panel for the tools, which have a recording
+    to play, and a little less for the roles; the drive to the next takes some of it (look/passage.ts). Its
+    section is this tall, so the text and the camera stay together. */
+export const SPANS: Record<StopId, number> = {
+  grid: 2.4,
+  "f1-simulator": 4,
+  "lap-delta": 4,
+  "vehicle-counter": 4,
+  "pit-lane": 2 * pit.length,
+  // Long enough for the skills to be read before the car comes together again.
+  paddock: 1.75 * (roles.length + 3),
+  contact: 2.5,
+};
+
+const ids: StopId[] = lap.stops.map((s) => s.id);
+const starts = ids.map((_, i) => ids.slice(0, i).reduce((a, id) => a + SPANS[id], 0));
+
+/** The whole track, in viewport heights. */
+export const TOTAL_SPAN = ids.reduce((a, id) => a + SPANS[id], 0);
+
+/** The scroll range: the track minus the one screen that is always in view. */
+const RANGE = TOTAL_SPAN - 1;
+
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+
+/** Where stop i begins, in lap progress from 0 to 1. */
+export const chapterStart = (i: number) => starts[i] / RANGE;
+const chapterEnd = (i: number) => (i >= ids.length - 1 ? 1 : chapterStart(i + 1));
+
+/** Lap progress at a point `local` (0 to 1) of the way through stop i. */
+export const globalT = (i: number, local: number) => chapterStart(i) + clamp01(local) * (chapterEnd(i) - chapterStart(i));
+
+/** Which stop a lap progress falls in, and how far through it. */
+export function chapterAt(t: number): { index: number; local: number } {
+  const p = clamp01(t);
+  let index = 0;
+  for (let i = 1; i < ids.length; i++) if (chapterStart(i) <= p) index = i;
+  const start = chapterStart(index);
+  return { index, local: clamp01((p - start) / (chapterEnd(index) - start)) };
+}
+
+/** How many screens of scroll lap progress t is past stop i's start (before it: less than 0). */
+export const screensAt = (t: number, i: number) => t * RANGE - starts[i];
+
+/** Lap progress for a scroll position, with `vh` the height of one viewport in pixels. */
+export const tFromScroll = (scrollY: number, vh: number) => clamp01(scrollY / (RANGE * vh));
+
+/** Where the stops' sections really are on the page, in pixels: each one's top, and the foot of the
+    scroll (the page height less one screen). Measured from layout, so a section that has grown past its
+    span (large text, a narrow screen) still starts its chapter exactly where its text begins. */
+export type Bounds = { tops: number[]; end: number };
+
+/** Lap progress for a scroll position: piecewise linear between the stops' tops, and 1 at the foot. */
+export function tFromBounds(scrollY: number, b: Bounds): number {
+  if (scrollY <= 0) return 0;
+  if (scrollY >= b.end - 0.5) return 1;
+  const i = chapterFromScroll(scrollY, b, 0);
+  const from = b.tops[i];
+  const to = i < b.tops.length - 1 ? b.tops[i + 1] : b.end;
+  return to > from ? globalT(i, (scrollY - from) / (to - from)) : chapterStart(i);
+}
+
+/** The scroll position for a lap progress: the inverse of tFromBounds. */
+export function scrollFromT(t: number, b: Bounds): number {
+  const { index, local } = chapterAt(t);
+  if (t >= 1) return b.end;
+  const from = b.tops[index];
+  const to = index < b.tops.length - 1 ? b.tops[index + 1] : b.end;
+  return from + local * (to - from);
+}
+
+/** Which stop is on screen at a scroll position. `slack` forgives sub-pixel rounding at a stop's top,
+    so a link that lands on a section's first line names that section. */
+export function chapterFromScroll(scrollY: number, b: Bounds, slack = 1): number {
+  let index = 0;
+  for (let i = 1; i < b.tops.length; i++) if (b.tops[i] <= scrollY + slack) index = i;
+  return index;
+}

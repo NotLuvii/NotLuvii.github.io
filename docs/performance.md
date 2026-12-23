@@ -32,6 +32,18 @@ What the profiles can't stand in for: a mid-range phone's GPU. A desktop CPU slo
 CPU, but the drawing here is done by a laptop RTX 4070. The phone profiles get the low tier, as a phone would,
 and the low tier caps drawing at 30 fps, so their scroll rate shows the cap held, not the headroom a phone has.
 
+## One car, one shot
+
+Measured 2026-12-22, the same way on the same machine, once the car's parts led each chapter and the finish
+launched it. Nothing new is downloaded but words and code (190.5 KB of initial JavaScript, from 188).
+
+| Profile | First contentful paint | First frame | Scene in | KB to scene in | All loaded | KB to all loaded | Scrolling fps | p50 / p95 interval |
+|---|---|---|---|---|---|---|---|---|
+| phone-slow | 1.01 s | 2.76 s | 5.77 s | 629 | 13.5 s | 2,212 | 28.2 | 34.7 / 48.6 ms |
+| phone | 0.46 s | 1.34 s | 1.83 s | 2,036 | 1.88 s | 2,041 | 27.5 | 34.7 / 55.5 ms |
+| desktop-med | 0.10 s | 0.32 s | 0.45 s | 2,337 | 0.47 s | 2,344 | 143.6 | 6.9 / 7.1 ms |
+| desktop-high | 0.10 s | 0.29 s | 0.43 s | 2,337 | 0.45 s | 2,344 | 143.6 | 6.9 / 7.1 ms |
+
 ## The redesign
 
 Measured 2026-12-22, the same way on the same machine, on the lap rebuilt round a racing car in seven lit sets.

@@ -130,8 +130,8 @@ export const LOOKS: Record<StopId, SetLook> = {
     ink: "dark",
   },
   contact: dark(HUES.contact, {
-    haze: 0.2,
-    glow: 1.1,
+    haze: 0.46,
+    glow: 2.3,
     from: [0.25, 0.06, 1],
     size: 0.55,
     key: lamp([-2.6, 4.6, -4], [1, 0.86, 0.72], 26, [0, 0.4, -1]),

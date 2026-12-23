@@ -384,6 +384,8 @@ html[data-live] .panel {
   overflow: clip;
   opacity: var(--at, 0);
   pointer-events: none;
+  /* Over the next stop's section, which has come up the screen by a stop's last panel and would take its clicks. */
+  z-index: 1;
 }
 html[data-live] .panel[data-on] :is(a, button, .words > *) {
   pointer-events: auto;
@@ -483,6 +485,10 @@ html[data-live] .panel[data-on] :is(a, button, .words > *) {
   border-radius: 0.25rem;
   color: var(--text);
   font-size: 1rem;
+}
+/* Dark enough by itself: a lit board may stand behind it. */
+html[data-live] :is(.stop-scam-detection, .stop-resume-analyzer, .stop-vehicle-counter, .stop-pit-lane) .pill:not(.primary) {
+  background: rgba(8, 6, 7, 0.62);
 }
 .pill.primary {
   background: var(--text);
@@ -763,6 +769,16 @@ html[data-live] .panel[data-on] :is(a, button, .words > *) {
   }
 }
 
+/* ── Short wide windows: a little closer, so every panel still fits whole ── */
+@media (min-width: 60rem) and (max-height: 37.99rem) {
+  .panel {
+    padding-block: calc(var(--hud-h) + 0.382rem) calc(var(--map-h) + 0.382rem);
+  }
+  .words {
+    gap: 0.618rem;
+  }
+}
+
 /* ── Phones, narrow windows and short ones: the words along the foot, the set over them ── */
 @media (max-width: 59.99rem), (max-height: 33.99rem) {
   :root {
@@ -785,11 +801,17 @@ html[data-live] .panel[data-on] :is(a, button, .words > *) {
   .panel[data-side="whole"]::before {
     content: "";
     scale: none;
-    background: linear-gradient(0deg, rgba(var(--shade), 0.74), rgba(var(--shade), 0.66) 40%, rgba(var(--shade), 0) 70%);
+    background: linear-gradient(0deg, rgba(var(--shade), 0.74), rgba(var(--shade), 0.68) 46%, rgba(var(--shade), 0) 76%);
   }
   .words {
     gap: 0.75rem;
     max-width: 30rem;
+  }
+}
+/* On the shortest phones the words reach up over the scene, so its shade does too. */
+@media (max-width: 47.99rem) and (max-height: 43rem) and (orientation: portrait) {
+  html[data-live] .panel::before {
+    background: linear-gradient(0deg, rgba(var(--shade), 0.78), rgba(var(--shade), 0.68));
   }
 }
 @media (max-width: 47.99rem) {

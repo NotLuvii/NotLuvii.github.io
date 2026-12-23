@@ -150,8 +150,9 @@ test.describe("the look", () => {
         const inside = want[0] < want[1] ? f.hue >= want[0] && f.hue <= want[1] : f.hue >= want[0] || f.hue <= want[1];
         expect(inside, `${id}: ${JSON.stringify(seen)}`).toBe(true);
       } else expect(f.mean, `${id}: ${JSON.stringify(seen)}`).toBeGreaterThan(0.5);
-      // No chapter is mostly black, as a night scene is.
-      expect(f.mean, `${id}: ${JSON.stringify(seen)}`).toBeGreaterThan(0.08);
+      // No chapter is mostly black, as a night scene is. The finish is the darkest: its lamps are still out here,
+      // and it ends in black.
+      expect(f.mean, `${id}: ${JSON.stringify(seen)}`).toBeGreaterThan(id === "contact" ? 0.06 : 0.08);
     }
   });
 
@@ -300,9 +301,11 @@ test.describe("the look", () => {
     expect(errors).toEqual([]);
   });
 
-  test("depth of field softens the opening shot", async ({ page }) => {
+  test("depth of field softens what stands behind the car in the opening shot", async ({ page }) => {
     test.slow();
-    /** Detail: the share of neighbouring pixel pairs (across and down) more than 6 levels apart. */
+    /** Detail in the upper third, where the lamps and their gantry stand (the car, below, is in focus): the mean
+        square of the step between neighbouring pixels. A blur always lowers it: a hard edge's one great step
+        becomes many small ones. */
     const detail = () =>
       page.evaluate(
         () =>
@@ -316,7 +319,7 @@ test.describe("the look", () => {
               c.height = gl.height;
               const ctx = c.getContext("2d", { willReadFrequently: true })!;
               ctx.drawImage(gl, 0, 0);
-              const { data: d, width: W, height: H } = ctx.getImageData(0, 0, c.width, c.height);
+              const { data: d, width: W, height: H } = ctx.getImageData(0, 0, c.width, Math.floor(c.height / 3));
               const lum = (x: number, y: number) => {
                 const i = (y * W + x) * 4;
                 return d[i] + d[i + 1] + d[i + 2];
@@ -326,8 +329,7 @@ test.describe("the look", () => {
               for (let y = 0; y < H - 1; y++)
                 for (let x = 0; x < W - 1; x++) {
                   const v = lum(x, y);
-                  if (Math.abs(v - lum(x + 1, y)) > 18) n++;
-                  if (Math.abs(v - lum(x, y + 1)) > 18) n++;
+                  n += (v - lum(x + 1, y)) ** 2 + (v - lum(x, y + 1)) ** 2;
                   all += 2;
                 }
               resolve(n / all);

@@ -76,8 +76,9 @@ function lampFace(): CanvasTexture {
   return panelTexture(c, "start-light");
 }
 
-/** The five start lights on their gantry: each a black box of four lamps in two rows. `light` sets how many are on. */
-function startLights(group: Group): (n: number) => void {
+/** The five start lights on their gantry: each a black box of four lamps in two rows. `light` sets how many are on.
+    `across`: the middle one's place, and `step`, from one to the next. */
+function startLights(group: Group, across = 0, step = 0.78): (n: number) => void {
   const Z = -1.75;
   const lens = new CylinderGeometry(0.115, 0.115, 0.05, 32).rotateX(Math.PI / 2);
   const hood = new CylinderGeometry(0.135, 0.135, 0.16, 32, 1, true, -Math.PI / 2 - 0.35, Math.PI + 0.7).rotateX(Math.PI / 2);
@@ -86,7 +87,7 @@ function startLights(group: Group): (n: number) => void {
   hoods.side = 2;
   const lamps: MeshBasicMaterial[] = [];
   for (let i = 0; i < 5; i++) {
-    const x = (i - 2) * 0.78;
+    const x = across + (i - 2) * step;
     group.add(box([0.62, 1.12, 0.16], [x, 1.98, Z], MATT));
     const m = new MeshBasicMaterial({ name: "set:lamp", map: face });
     lamps.push(m);
@@ -308,7 +309,8 @@ function pits(tier: Tier): SetProps {
 /** The finish: the car under the lights again, lit one by one as the visitor scrolls (launch.ts). */
 function finish(): SetProps {
   const group = new Group();
-  const light = startLights(group);
+  // All five in a phone's narrow frame, seen from the car's side.
+  const light = startLights(group, 0.42, 0.7);
   return { group, update: (_local, _time, _started, lit) => light(lit) };
 }
 

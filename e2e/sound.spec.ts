@@ -366,7 +366,11 @@ test.describe("the lap's moments", () => {
     await running(page);
     await startSound(page);
     await driveToFinish(page, 1 / 8);
-    expect(await cues(page)).toEqual({ lights: 1, sector: 6, verdict: 1, garage: PROJECTS.length, finish: 1 });
+    // With time held still a lamp may light with the next, so at least one sounds (each by itself: tests/lap-sound-cues.test.ts).
+    const { light, ...rest } = await cues(page);
+    expect(rest).toEqual({ lights: 1, sector: 6, verdict: 1, garage: PROJECTS.length, finish: 1, launch: 1 });
+    expect(light).toBeGreaterThanOrEqual(1);
+    expect(light).toBeLessThanOrEqual(5);
     expect((await sound(page)).peakMax).toBeLessThan(1);
   });
 

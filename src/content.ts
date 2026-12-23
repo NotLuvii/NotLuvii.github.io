@@ -415,6 +415,35 @@ export const lap = {
     licence: "CC BY 4.0",
     licenceUrl: "https://creativecommons.org/licenses/by/4.0/",
     changed: "repainted and cut into parts.",
+    /** Why this part of the car stands in front of a tool: one line, with a line to it. */
+    why: {
+      "scam-detection": { part: "front-wing", name: "Front wing", text: "meets everything first, so it’s checked first." },
+      "resume-analyzer": { part: "wheel-front-left", name: "Front wheel", text: "you notice it most when it’s missing." },
+      "vehicle-counter": { part: "cover", name: "The whole car", text: "found, boxed and followed." },
+    },
+    /** The same for each project in the pit lane after the first, whose subject is the car itself. */
+    whyPit: {
+      "Immensa inquiry app": { part: "nose", name: "Nose", text: "one part, made to order." },
+      StockPredict: { part: "front-wing", name: "Front wing", text: "trimmed for what’s coming." },
+      "Music stem separator": { part: "engine", name: "Bodywork", text: "split into layers, like a song." },
+      "Data charting app": { part: "rear-wing", name: "Rear wing", text: "a small change shows in the numbers." },
+      "Monitoring and reporting dashboards": { part: "cover", name: "Engine cover", text: "off, to find the cause." },
+      "Sensor management system": { part: "wheel-rear-left", name: "Rear wheel", text: "hot, fast and worth watching." },
+    },
+    /** Every skill (about.skills), on the part that does its job; in the order they stand down the two sides of
+        the open car, so that no two lines cross. */
+    skills: [
+      { part: "cover", name: "Engine cover", job: "the live link", items: ["AWS API Gateway", "WebSockets"] },
+      { part: "rear-wing", name: "Rear wing", job: "keeps it steady", items: ["Git"] },
+      { part: "engine", name: "Engine", job: "the power", items: ["Python", "Pandas", "NumPy"] },
+      { part: "floor", name: "Floor", job: "holds it all up", items: ["SQL", "MySQL", "Databricks"] },
+      { part: "pod-right", name: "Side pod", job: "in and out", items: ["REST APIs", "Node.js", "Express", "Flask"] },
+      { part: "tub", name: "Cockpit", job: "the readouts", items: ["Power BI"] },
+      { part: "suspension", name: "Suspension", job: "finds every bump", items: ["testing and debugging", "root-cause analysis"] },
+      { part: "wheel-front-left", name: "Front wheel", job: "sets the direction", items: ["requirements gathering"] },
+      { part: "nose", name: "Nose", job: "shape and paint", items: ["HTML", "CSS"] },
+      { part: "front-wing", name: "Front wing", job: "what people meet", items: ["React", "TypeScript", "JavaScript"] },
+    ],
   },
   /** The timing tower's rows: a skill the resume shares, or one it's missing. */
   tower: { shared: "Shared", missing: "Missing" },

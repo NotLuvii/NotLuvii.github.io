@@ -126,6 +126,8 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
       // From the sharp image, before the depth of field: an out-of-focus lamp still streaks as a crisp line.
       if (streaks) u.tStreaks.value = streaks.render({ renderer, camera, color: sceneTarget.texture, depth: sceneTarget.depthTexture as DepthTexture, frame: f });
       u.tScene.value = color;
+      // The scene itself, whose alpha marks the car, whatever the depth of field made of it.
+      u.tCar.value = sceneTarget.texture;
       if (bloom) u.tBloom.value = bloom.texture;
       u.uExposure.value = f.grade.exposure;
       u.uContrast.value = f.grade.contrast;

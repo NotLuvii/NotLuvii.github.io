@@ -2,11 +2,12 @@ import { more, roles } from "../../content";
 import type { StopId } from "../chapters";
 import type { Vec3 } from "../keyframes";
 import type { FloorLook } from "./floor";
+import type { Launch } from "./launch";
 import type { Lamp, RigLook, Studio } from "./rig";
 
 /* The seven sets: how each is lit, what haze stands behind it, what its floor is, and what the car does on
    it. The car stands at the middle of every set, nose towards +z; the camera and the props are placed about
-   it, in metres. Colours are linear RGB; the hues are the ones a race is read by: the start lights' red,
+   it, in metres. Colours are linear RGB, each hue with about a fifth of its strength taken out; they are the ones a race is read by: the start lights' red,
    caution's yellow, the pit wall's blue, go's green, the fastest lap's purple, and the garage's white. */
 
 export type SetLook = {
@@ -31,13 +32,13 @@ const strip = (at: Vec3, size: Vec3, color: Vec3) => ({ at, size, color });
 const times = (c: Vec3, k: number): Vec3 => [c[0] * k, c[1] * k, c[2] * k];
 
 export const HUES: Record<StopId, Vec3> = {
-  grid: [1, 0.045, 0.02],
-  "scam-detection": [1, 0.5, 0.01],
-  "resume-analyzer": [0.03, 0.2, 1],
-  "vehicle-counter": [0.02, 0.85, 0.25],
-  "pit-lane": [0.42, 0.06, 1],
+  grid: [0.78, 0.06, 0.035],
+  "scam-detection": [0.8, 0.42, 0.06],
+  "resume-analyzer": [0.07, 0.2, 0.7],
+  "vehicle-counter": [0.06, 0.56, 0.24],
+  "pit-lane": [0.34, 0.1, 0.72],
   paddock: [0.9, 0.9, 0.86],
-  contact: [1, 0.15, 0.015],
+  contact: [0.82, 0.16, 0.05],
 };
 
 const WHITE: Vec3 = [1, 0.95, 0.88];
@@ -141,8 +142,9 @@ export const LOOKS: Record<StopId, SetLook> = {
   }),
 };
 
-/** What the car does at a point of a chapter. `open`: 0 whole, 1 taken apart. `drive`: metres rolled. */
-export type CarPose = { at: Vec3; turn: number; open: number; drive: number; heat: number; lamp: number };
+/** What the car does at a point of a chapter, besides the part that comes forward (choreography.ts). `open`: 0
+    whole, 1 taken apart. `drive`: metres rolled. `squat`, `scan`: see car.ts. */
+export type CarPose = { at: Vec3; turn: number; open: number; drive: number; heat: number; lamp: number; squat: number; scan: [x: number, power: number] };
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const smooth = (a: number, b: number, x: number) => {
@@ -156,25 +158,25 @@ const OPENS: [number, number] = [0.5 / (roles.length + 3), (roles.length + 1.3) 
 /** And closes again before it leaves. */
 const SHUTS: [number, number] = [0.94, 1];
 
-export function carAt(stop: StopId, local: number, time: number): CarPose {
-  const rest: CarPose = { at: [0, 0, 0], turn: 0, open: 0, drive: 0, heat: 0, lamp: 0 };
-  if (stop === "grid") {
-    // Lights out: it leaves over the camera's shoulder.
-    const go = smooth(0.62, 1, local) ** 2 * 5;
-    return { ...rest, at: [0, 0, go], drive: go * 1.6 };
+/** The car stands at the middle of the stage all lap, so that one chapter can follow another round it; only
+    the finish sends it off (`launch`). */
+export function carAt(stop: StopId, local: number, time: number, launch?: Launch): CarPose {
+  const rest: CarPose = { at: [0, 0, 0], turn: 0, open: 0, drive: 0, heat: 0, lamp: 0, squat: 0, scan: [0, 0] };
+  if (stop === "scam-detection") {
+    // The sheet of light goes over the wing and back, and rests a moment at each end.
+    const sweep = Math.sin(time * 1.1);
+    return { ...rest, scan: [Math.sign(sweep) * Math.abs(sweep) ** 0.7 * 1.05, smooth(0.12, 0.26, local) * (1 - smooth(0.84, 0.94, local))] };
   }
-  if (stop === "vehicle-counter") {
-    // It rolls through the camera's view.
-    const z = -2.6 + 5.2 * local;
-    return { ...rest, at: [0, 0, z], drive: z, heat: 0.5 * (1 - smooth(0.2, 0.6, local)) };
-  }
+  // The bare hub, its brake still hot.
+  if (stop === "resume-analyzer") return { ...rest, heat: smooth(0.05, 0.25, local) * (1 - smooth(0.85, 1, local)) };
+  // On the move: the tool counts what drives by.
+  if (stop === "vehicle-counter") return { ...rest, drive: 14 * local + 7 * time };
   if (stop === "paddock") return { ...rest, open: smooth(...OPENS, local) * (1 - smooth(...SHUTS, local)) };
   if (stop === "contact") {
-    const go = smooth(0.7, 1, local) ** 2 * 2.4;
     // The rain light flashes as it does on track.
-    return { ...rest, at: [0, 0, go], drive: go * 1.4, lamp: Math.sin(time * 9) > -0.2 ? 1 : 0.25 };
+    return { ...rest, at: [0, 0, launch?.gone ?? 0], drive: launch?.spun ?? 0, squat: launch?.squat ?? 0, lamp: Math.sin(time * 9) > -0.2 ? 1 : 0.25 };
   }
-  if (stop === "pit-lane") return { ...rest, heat: 0.15 };
+  if (stop === "pit-lane") return { ...rest, heat: 0.15 + 0.85 * smooth(0.8, 0.9, local) };
   return rest;
 }
 

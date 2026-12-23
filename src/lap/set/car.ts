@@ -1,5 +1,6 @@
-import { BufferAttribute, Color, Group, Matrix4, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, type Object3D, Vector3 } from "three";
+import { BufferAttribute, Color, Euler, Group, Matrix4, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, type Object3D, Quaternion, Vector2, Vector3 } from "three";
 import type { Vec3 } from "../keyframes";
+import type { Place } from "./choreography";
 
 /* The car, in an original livery painted here (the model comes with no textures): bone white over black,
    split by a line of the chapter's colour. Its parts come away from it along the lines it really comes
@@ -7,8 +8,8 @@ import type { Vec3 } from "../keyframes";
 
 /** Where each part goes when the car is fully open, in metres. */
 export const OPEN: Record<string, Vec3> = {
-  "front-wing": [0, -0.12, 1.5],
-  nose: [0, 0.12, 0.95],
+  "front-wing": [0, -0.12, 1.3],
+  nose: [0, 0.12, 0.82],
   cover: [0, 1.15, -0.25],
   "pod-left": [1.15, 0.12, 0],
   "pod-right": [-1.15, 0.12, 0],
@@ -37,6 +38,11 @@ export function away(part: string, open: number): Vec3 {
 
 const HUE = { value: new Color(1, 0, 0) };
 const HEAT = { value: 0 };
+/** A sheet of light that sweeps across the bodywork: where it stands along the world's x, and how bright. */
+const SCAN = { value: new Vector2() };
+/** What the car writes in its pixels' alpha, where all else writes at most a few ones: the light between two
+    chapters passes behind it (look/composite.ts). */
+export const CAR_ALPHA = 8;
 
 /** Shades by the sky each point sees (the model's vertex colours), reflections included. */
 const SHADE = /* glsl */ `
@@ -49,17 +55,27 @@ const SHADE_COAT = /* glsl */ `
     clearcoatSpecularIndirect *= mix(0.04, 1.0, seenSky);
   #endif`;
 
+/** The sweep: a bright edge, and a glow that fades behind it. */
+const SWEEP = /* glsl */ `
+  float past = uScan.x - vAcross;
+  totalEmissiveRadiance += uHue * uScan.y * (2.6 * exp(-past * past * 9000.0) + 0.16 * step(0.0, past) * exp(-past * 7.0));`;
+
 type Std = MeshStandardMaterial;
-function patch(m: Std, o: { body?: string; pars?: string; emissive?: string; place?: boolean }) {
+function patch(m: Std, o: { body?: string; pars?: string; emissive?: string; place?: boolean; scan?: boolean }) {
   m.vertexColors = true;
   m.onBeforeCompile = (s) => {
     s.uniforms.uHue = HUE;
     s.uniforms.uHeat = HEAT;
+    if (o.scan) {
+      s.uniforms.uScan = SCAN;
+      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying float vAcross;").replace("#include <project_vertex>", "#include <project_vertex>\nvAcross = (modelMatrix * vec4(transformed, 1.0)).x;");
+    }
     if (o.place) s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 onCar;\nvarying vec3 vCar;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvCar = onCar;");
     s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", `#include <common>\nuniform vec3 uHue;\nuniform float uHeat;\n${o.place ? "varying vec3 vCar;" : ""}\n${o.pars ?? ""}`)
+      .replace("#include <common>", `#include <common>\nuniform vec3 uHue;\nuniform float uHeat;\n${o.place ? "varying vec3 vCar;" : ""}\n${o.scan ? "varying float vAcross;\nuniform vec2 uScan;" : ""}\n${o.pars ?? ""}`)
       .replace("#include <color_fragment>", `#include <color_fragment>\n${o.body ?? ""}`)
-      .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\n${o.emissive ?? ""}`)
+      .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\n${o.emissive ?? ""}\n${o.scan ? SWEEP : ""}`)
+      .replace("#include <opaque_fragment>", `#include <opaque_fragment>\ngl_FragColor.a = ${CAR_ALPHA.toFixed(1)};`)
       .replace("#include <aomap_fragment>", SHADE + SHADE_COAT);
   };
   m.customProgramCacheKey = () => m.name;
@@ -76,13 +92,16 @@ function materials(): Record<string, Std> {
   paint.name = "car:paint";
   patch(paint, {
     place: true,
+    scan: true,
     pars: /* glsl */ `
       // Below 0 black, above it white: a rising line along the flank, a black nose tip, black wing ends.
       float livery(vec3 p) {
         float flank = p.y - (0.3 + 0.055 * (p.z + 0.4) + 0.05 * smoothstep(-0.6, -1.9, p.z));
         float tip = 2.08 - p.z;
         float tail = p.z + 2.02;
-        return min(flank, min(tip * 0.8, tail));
+        // The front wing, low and far forward: white planes between black ends and a black middle.
+        float wing = min(abs(p.x) - 0.2, 0.56 - abs(p.x));
+        return p.z > 1.72 && p.y < 0.33 && abs(p.x) > 0.17 ? wing : min(flank, min(tip * 0.8, tail));
       }`,
     body: /* glsl */ `
       float coat = livery(vCar);
@@ -95,7 +114,7 @@ function materials(): Record<string, Std> {
   });
   const carbon = new MeshPhysicalMaterial({ color: new Color("#141416"), roughness: 0.5, metalness: 0.1, clearcoat: 0.6, clearcoatRoughness: 0.25 });
   carbon.name = "car:carbon";
-  patch(carbon, {});
+  patch(carbon, { scan: true });
   return {
     paint,
     carbon,
@@ -122,7 +141,9 @@ function materials(): Record<string, Std> {
 
 export type Car = {
   group: Group;
-  set(o: { at: Vec3; turn: number; open: number; roll: number; hue: Vec3; heat: number; lamp: number }): void;
+  /** `apart`: the parts that stand away from their places (choreography.ts), besides how far it is all `open`.
+      `squat`: how far its tail sits down, 0–1. `scan`: where the sheet of light stands, and how bright. */
+  set(o: { at: Vec3; turn: number; open: number; apart: Record<string, Place>; squat: number; roll: number; hue: Vec3; heat: number; lamp: number; scan: [x: number, power: number] }): void;
   /** Where a part's middle is now, in the world. */
   where(part: string, into?: Vector3): Vector3;
 };
@@ -138,7 +159,7 @@ export function buildCar(model: Object3D): Car {
     compile.call(mats.lamp, s, r);
     s.uniforms.uLamp = LAMP;
   };
-  const parts = new Map<string, { node: Object3D; home: Vector3; middle: Vector3 }>();
+  const parts = new Map<string, { node: Object3D; home: Vector3; facing: Quaternion; middle: Vector3 }>();
   model.updateMatrixWorld(true);
   const toModel = new Matrix4().copy(model.matrixWorld).invert();
   const v = new Vector3();
@@ -158,9 +179,9 @@ export function buildCar(model: Object3D): Car {
       for (let i = 0; i < p.count; i++) v.fromBufferAttribute(p, i).applyMatrix4(m).toArray(on, i * 3);
       if (!o.geometry.getAttribute("onCar")) o.geometry.setAttribute("onCar", new BufferAttribute(on, 3));
     }
-    if (!parts.has(part.name)) parts.set(part.name, { node: part, home: part.position.clone(), middle: new Vector3() });
+    if (!parts.has(part.name)) parts.set(part.name, { node: part, home: part.position.clone(), facing: part.quaternion.clone(), middle: new Vector3() });
   });
-  for (const p of parts.values()) {
+  for (const [name, p] of parts) {
     let lo = new Vector3(Infinity, Infinity, Infinity);
     let hi = new Vector3(-Infinity, -Infinity, -Infinity);
     p.node.traverse((o) => {
@@ -171,21 +192,38 @@ export function buildCar(model: Object3D): Car {
       hi = hi.max(b.max);
     });
     p.middle.addVectors(lo, hi).multiplyScalar(0.5);
+    // Of the four corners of the suspension, one stands for it.
+    if (name === "suspension") p.middle.set(0.42, 0.33, 1.5);
   }
   group.add(model);
+  const turn = new Quaternion();
+  const spin = new Quaternion();
+  const euler = new Euler();
+  const middle = new Vector3();
+  const step = new Vector3();
+  const AXLE = new Vector3(1, 0, 0);
   return {
     group,
     set(o) {
       group.position.set(...o.at);
-      group.rotation.y = o.turn;
+      group.rotation.set(-0.016 * o.squat, o.turn, 0);
+      SCAN.value.set(...o.scan);
       HUE.value.setRGB(...o.hue);
       HEAT.value = o.heat;
       LAMP.value = o.lamp;
       for (const [name, p] of parts) {
         const [x, y, z] = away(name, o.open);
         p.node.position.set(p.home.x + x, p.home.y + y, p.home.z + z);
+        p.node.quaternion.copy(p.facing);
         // The right-hand wheels are the left ones turned about, so they turn the other way.
-        if (name.startsWith("wheel")) p.node.rotation.x = name.endsWith("right") ? -o.roll : o.roll;
+        if (name.startsWith("wheel")) p.node.quaternion.multiply(spin.setFromAxisAngle(AXLE, name.endsWith("right") ? -o.roll : o.roll));
+        const moved = o.apart[name];
+        if (!moved) continue;
+        turn.setFromEuler(euler.set(...moved.turn, "YXZ"));
+        if (moved.about) middle.set(...moved.about);
+        else middle.copy(p.middle).applyQuaternion(p.node.quaternion).add(p.node.position);
+        p.node.position.sub(middle).applyQuaternion(turn).add(middle).add(step.set(...moved.at));
+        p.node.quaternion.premultiply(turn);
       }
     },
     where(part, into = new Vector3()) {

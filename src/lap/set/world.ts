@@ -1,13 +1,16 @@
 import { Color, Fog, Group, type Object3D, type PerspectiveCamera, type Scene, type Texture, type WebGLRenderer } from "three";
 import { lap } from "../../content";
-import { chapterAt, type StopId } from "../chapters";
+import { chapterAt, screensAt, type StopId } from "../chapters";
 import type { Vec3 } from "../keyframes";
+import { passageAt } from "../look/passage";
 import { isLight, type Tier } from "../tier";
 import { buildSet, type SetProps } from "./build";
 import { buildCar, type Car } from "./car";
+import { partsAt } from "./choreography";
 import { buildDust } from "./dust";
 import { buildFloor, type Floor } from "./floor";
 import { buildHaze } from "./haze";
+import { createLaunch, heard, type Launch } from "./launch";
 import { buildRig, createStudios } from "./rig";
 import { carAt, LOOKS } from "./sets";
 
@@ -16,8 +19,12 @@ import { carAt, LOOKS } from "./sets";
 
 export type World = {
   group: Group;
-  /** Sets the stage for lap progress t, `time` seconds on the ambient clock, seen from `camera`. */
-  set(t: number, time: number, camera: Vec3): void;
+  /** Sets the stage for lap progress t, `time` seconds on the ambient clock, seen from `camera`. `still`: the
+      clock stands, so what runs in time (the launch) follows the scroll. `scroll`: the lap progress the
+      scroll asks for, which the camera follows. `raised`: parts the pointer holds up, 0–1 each. */
+  set(t: number, time: number, camera: Vec3, o: { still: boolean; scroll: number; raised?: Record<string, number> }): void;
+  /** The finish: its lamps, and the car's launch. */
+  readonly launch: Launch;
   /** The floor's mirror, just before the scene draws. */
   before(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera): void;
   /** The car's model has come, with its shadow. It shows once `ready` has compiled its shaders. */
@@ -35,10 +42,16 @@ export type World = {
   /** After a lost GPU context: the studios' reflections are made again. */
   refresh(): void;
   /** What is on show (for the tests). */
-  state(): { stop: StopId; car: boolean; open: number; studios: number; mirror: number };
+  state(): { stop: StopId; car: boolean; open: number; apart: string[]; studios: number; mirror: number };
   /** A car part's middle, in the world. */
   part(name: string): Vec3 | null;
 };
+
+/** How much of the lamps and the studio is left on the car while the light between two chapters is at its
+    height: it passes as a silhouette, and what it reflects can change unseen. */
+const SHADE = 0.05;
+const REST = createLaunch().still(0);
+const FINISH = lap.stops.length - 1;
 
 const ids = lap.stops.map((s) => s.id) as StopId[];
 /** A wheel's radius, for how far it turns as the car rolls. */
@@ -64,15 +77,21 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
   const background = scene.background as Color;
 
   let car: Car | undefined;
-  let carIn = NaN;
   let showing: StopId = "grid";
   let open = 0;
+  let apart: string[] = [];
+  const finish = createLaunch();
+  let launch = REST;
+  let clock = NaN;
   let started = NaN;
   let light = false;
 
   return {
     group,
-    set(t, time, camera) {
+    get launch() {
+      return launch;
+    },
+    set(t, time, camera, { still, scroll, raised = {} }) {
       const { index, local } = chapterAt(t);
       const id = ids[index];
       if (Number.isNaN(started)) started = time;
@@ -81,23 +100,36 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       const set = sets.get(id)!;
       set.group.visible = true;
       const look = LOOKS[id];
-      haze.set(look.haze, time, camera);
+      const dt = Number.isNaN(clock) ? 0 : Math.max(0, time - clock);
+      clock = time;
+      const into = heard(screensAt(t, FINISH), screensAt(scroll, FINISH));
+      launch = still ? finish.still(into) : finish.step(into, dt);
+      // At the finish each column of lamps lights the set a little more, and lights out leaves it dim.
+      const lit = index === FINISH ? 0.16 + 0.168 * launch.lit : 1;
+      const flood = passageAt(t).flood;
+      const seen = 1 - (1 - SHADE) * flood;
+      haze.set(index === FINISH ? { ...look.haze, glow: look.haze.glow.map((c) => c * lit) as unknown as Vec3 } : look.haze, time, camera);
       floor.set(look.floor);
-      rig.set(look.rig);
+      rig.set(look.rig, seen, lit);
       scene.environment = studios.of(look.studio);
-      scene.environmentIntensity = look.shine;
+      scene.environmentIntensity = look.shine * seen;
       fog.color.setRGB(...look.haze.haze);
       [fog.near, fog.far] = look.fog;
       background.setRGB(...look.haze.haze);
       light = look.ink === "dark";
       dust.set({ ...look.dust, time, camera, height: renderer.domElement.height });
-      set.update(local, time, time - started);
+      set.update(local, time, time - started, launch.lit);
       set.trails?.set({ color: look.hue, head: Math.min(1, 0.25 + local * 1.4), time, power: look.trails });
       if (car) {
-        const p = carAt(id, local, time);
+        const p = carAt(id, local, time, launch);
+        const moved = partsAt(t);
+        for (const [part, k] of Object.entries(raised)) {
+          const p = moved[part] ?? { at: [0, 0, 0], turn: [0, 0, 0] };
+          moved[part] = { ...p, at: [p.at[0], p.at[1] + 0.2 * k, p.at[2]] };
+        }
         open = p.open;
-        if (Number.isNaN(carIn)) carIn = time;
-        car.set({ at: p.at, turn: p.turn, open: p.open, roll: p.drive / WHEEL, hue: id === "paddock" ? LOOKS.grid.hue : look.hue, heat: p.heat, lamp: p.lamp });
+        apart = Object.keys(moved);
+        car.set({ at: p.at, turn: p.turn, open: p.open, apart: moved, squat: p.squat, scan: p.scan, roll: p.drive / WHEEL, hue: id === "paddock" ? LOOKS.grid.hue : look.hue, heat: p.heat, lamp: p.lamp });
         // Its shadow lies under it, and thins as its floor comes away.
         const spot = floor.mesh.userData.car as number[];
         [spot[0], spot[1], spot[2], spot[3]] = [p.at[0], p.at[2], p.turn, (light ? 0.75 : 0.95) * (1 - 0.45 * p.open)];
@@ -132,7 +164,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
     },
     ahead: () => studios.next(ids.map((id) => LOOKS[id].studio)),
     refresh: () => studios.clear(),
-    state: () => ({ stop: showing, car: !!car, open, studios: studios.count(), mirror: floor.width() }),
+    state: () => ({ stop: showing, car: !!car, open, apart, studios: studios.count(), mirror: floor.width() }),
     part(name) {
       if (!car) return null;
       const v = car.where(name);

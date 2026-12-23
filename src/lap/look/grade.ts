@@ -24,13 +24,13 @@ export type Grade = {
 export const NEUTRAL: Grade = { exposure: 0, contrast: 1, saturation: 1, lift: [0, 0, 0], gain: [1, 1, 1], tint: [1, 1, 1], bloom: 1, lamp: [1, 0.9, 0.8] };
 
 export const GRADES: Record<StopId, Grade> = {
-  grid: { ...NEUTRAL, contrast: 1.08, saturation: 1.05, bloom: 1.1, lamp: [1, 0.12, 0.05] },
-  "scam-detection": { ...NEUTRAL, contrast: 1.08, saturation: 1.05, lamp: [1, 0.7, 0.05] },
-  "resume-analyzer": { ...NEUTRAL, contrast: 1.06, saturation: 1.05, lamp: [0.1, 0.35, 1] },
-  "vehicle-counter": { ...NEUTRAL, contrast: 1.06, saturation: 1.05, lamp: [0.05, 1, 0.35] },
-  "pit-lane": { ...NEUTRAL, contrast: 1.06, saturation: 1.08, lamp: [0.6, 0.15, 1] },
-  paddock: { ...NEUTRAL, contrast: 1.04, saturation: 1, bloom: 0.12, lamp: [1, 1, 1] },
-  contact: { ...NEUTRAL, contrast: 1.06, saturation: 1.06, bloom: 1.2, lamp: [1, 0.4, 0.1] },
+  grid: { ...NEUTRAL, contrast: 1.08, saturation: 0.88, bloom: 1.1, lamp: [1, 0.12, 0.05] },
+  "scam-detection": { ...NEUTRAL, contrast: 1.08, saturation: 0.88, lamp: [1, 0.7, 0.05] },
+  "resume-analyzer": { ...NEUTRAL, contrast: 1.06, saturation: 0.88, lamp: [0.1, 0.35, 1] },
+  "vehicle-counter": { ...NEUTRAL, contrast: 1.06, saturation: 0.88, lamp: [0.05, 1, 0.35] },
+  "pit-lane": { ...NEUTRAL, contrast: 1.06, saturation: 0.88, lamp: [0.6, 0.15, 1] },
+  paddock: { ...NEUTRAL, contrast: 1.04, saturation: 0.94, bloom: 0.12, lamp: [1, 1, 1] },
+  contact: { ...NEUTRAL, contrast: 1.06, saturation: 0.88, bloom: 1.2, lamp: [1, 0.4, 0.1] },
 };
 
 /** The finish at lap progress t; with ?grade=none, none. It changes with the set, inside the light between

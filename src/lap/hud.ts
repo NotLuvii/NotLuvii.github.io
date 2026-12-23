@@ -25,7 +25,7 @@ let hud: Hud | undefined;
 
 /** Brings the strip up to date with the lap: `index` is the chapter on screen, `t` the lap's progress,
     `velocity` that progress per second. */
-export function updateHud(state: { index: number; t: number; velocity: number }, now = performance.now()): void {
+export function updateHud(state: { index: number; t: number; velocity: number; car?: number }, now = performance.now()): void {
   hud ??= { links: [...document.querySelectorAll<HTMLElement>("[data-stop-link]")], speed: document.querySelector("[data-speed-value]"), index: -1, filled: [], kmh: -1, wrote: -Infinity };
   if (state.index !== hud.index) {
     hud.index = state.index;
@@ -35,7 +35,8 @@ export function updateHud(state: { index: number; t: number; velocity: number },
   const filled = fills(state.t);
   hud.links.forEach((a, i) => filled[i] !== hud!.filled[i] && a.style.setProperty("--driven", String(filled[i])));
   hud.filled = filled;
-  const k = kmh(state.velocity);
+  // The car's own speed, when it is sent off at the finish.
+  const k = Math.max(kmh(state.velocity), Math.round(state.car ?? 0));
   if (k !== hud.kmh && now - hud.wrote >= 100) {
     hud.kmh = k;
     hud.wrote = now;

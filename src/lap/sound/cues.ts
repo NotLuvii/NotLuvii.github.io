@@ -6,7 +6,13 @@ import { STOP_IDS } from "./mix";
 
 /* The lap's moments that sound (spec 5.7), found between two points of the lap. Pure. */
 
-export type Cue = "lights" | "sector" | "verdict" | "garage" | "finish";
+export type Cue = "lights" | "sector" | "verdict" | "garage" | "finish" | "light" | "launch";
+
+/** The finish's moments between two of its frames: a lamp lit, the car sent off. */
+export function finishCues(from: { lit: number; gone: number }, to: { lit: number; gone: number }): Cue[] {
+  if (to.gone > 0) return from.gone > 0 ? [] : ["launch"];
+  return from.gone === 0 && to.lit > from.lit ? ["light"] : [];
+}
 
 /** Where, in Sector 1's local progress, the scam detector's verdict lands on its screen: the start of the
     desktop recording's second moment (frame 36 of 74) within the screen's reading window. */

@@ -1,7 +1,7 @@
 import { breath, frameCost, frameGate, REST_WAIT_MS, restReady } from "./ambient";
 import { chapterAt, chapterFromScroll, scrollFromT, tFromBounds, type Bounds } from "./chapters";
 import { bindDialogs } from "./dialog";
-import { pinState, updatePins } from "./pins";
+import { lift, pinState, updatePins } from "./pins";
 import { hashId, parseFlags, startId, type Flags } from "./flags";
 import { fxFor, type FxName } from "./look/fx";
 import { gradeFor } from "./look/grade";
@@ -19,6 +19,7 @@ import { createWatchdog } from "./watchdog";
 import { mountLoader } from "./loading/loader";
 import { lapParts, readSizes } from "./loading/parts";
 import { createQueue, type PartState, type Queue } from "./loading/queue";
+import type { Launch } from "./set/launch";
 import { HUES } from "./set/sets";
 import { buildWorld } from "./set/world";
 import type { ScreenState, Screens } from "./set/screens";
@@ -67,13 +68,15 @@ type LapDebug = {
   screens(): Record<ToolStop, ScreenState> | null;
   /** The skills pinned to the open car: each group's name, where it stands on screen (CSS pixels), and
       whether it is pinned (or listed in the panel, as on phones). */
-  pins(): { name: string; x: number; y: number; shown: boolean }[];
+  pins(): { name: string; x: number; y: number }[];
   /** The timing tower's rows, top down, and how many are lit (null until they're painted). */
   tower(): { rows: { skill: string; shared: boolean }[]; lit: number } | null;
   jump(key: string | number): void;
   /** Goes straight to a lap progress, with the camera already there. */
   to(t: number): void;
   redraw(): void;
+  /** The finish: its lamps lit, how far the car has gone, and how black the picture is. */
+  launch(): Launch;
   /** The sound: off until the visitor chooses it. */
   sound: SoundDebug;
   /** The quality tier the lap draws at now: the one it started at, or lower once the watchdog has stepped in. */
@@ -268,6 +271,7 @@ function boot() {
       settle();
     },
     redraw: () => (stage.stale = true),
+    launch: () => world.launch,
     sound: sound.debug,
     get tier() {
       return tier;
@@ -442,6 +446,11 @@ function boot() {
   let drawnT = NaN;
   let drawnX = NaN;
   let drawnY = NaN;
+  // How much of the picture the finish has taken: the page behind the canvas is black.
+  let drawnBlack = 0;
+  let drawnTarget = NaN;
+  // Whether a part was held up by the pointer.
+  let drawnRaised = false;
   const MOVED = 1e-6;
   let pose = PATH(0);
   let poseT = 0;
@@ -487,7 +496,7 @@ function boot() {
       offer.at(stops[focused].id);
     }
     panels.update(scrollFromT(progress.value, bounds));
-    sound.update({ t: progress.value, velocity: progress.velocity, chapter: debug.chapter });
+    sound.update({ t: progress.value, velocity: progress.velocity, chapter: debug.chapter, launch: world.launch });
     // A screen whose frame changed (the lap moved, or a frame came in) draws the lap.
     if (screens?.update(progress.value)) stage.stale = true;
     const moved = progress.value !== drawnT || Math.abs(sway.x - drawnX) > MOVED || Math.abs(sway.y - drawnY) > MOVED;
@@ -497,16 +506,24 @@ function boot() {
       jumped = false;
       stage.stale = true;
     }
+    // The finish counts its lights and launches the car in its own time.
+    if (world.launch.busy || progress.target !== drawnTarget) stage.stale = true;
+    const raised = lift(dt);
+    if (raised || drawnRaised) stage.stale = true;
     if (progress.value !== poseT) {
       pose = PATH(progress.value);
       poseT = progress.value;
     }
-    updateHud({ index: chapterAt(progress.value).index, t: progress.value, velocity: progress.velocity }, now);
-    const want = moved || stage.stale || warped || warpStrength > 0 ? "motion" : flags.still || !restReady(loaded(), now - firstAt) ? undefined : "ambient";
+    updateHud({ index: chapterAt(progress.value).index, t: progress.value, velocity: progress.velocity, car: world.launch.speed }, now);
+    const want = moved || stage.stale || warped || warpStrength > 0 ? "motion" : flags.still || drawnBlack === 1 || !restReady(loaded(), now - firstAt) ? undefined : "ambient";
     if (!stage.lost && !document.hidden && want && gate(now, want)) {
       swapTier?.();
       swapTier = undefined;
-      world.set(progress.value, flags.still ? time + 10 : time, pose.pos);
+      world.set(progress.value, flags.still ? time + 10 : time, pose.pos, { still: flags.still, scroll: progress.target, raised });
+      drawnRaised = !!raised;
+      drawnTarget = progress.target;
+      const { black } = world.launch;
+      if (black !== drawnBlack) canvas.style.opacity = String(1 - (drawnBlack = black));
       const passage = passageAt(progress.value);
       const b = flags.still ? { x: 0, y: 0 } : breath(time);
       const began = performance.now();
@@ -526,7 +543,7 @@ function boot() {
         if (first) debug.firstCompiles = made.length;
         else debug.lateCompiles.push(...made.map((p) => p.name));
       }
-      // The skills on the open car follow the camera as drawn.
+      // The labels on the car follow the camera as drawn.
       updatePins(stage.camera, world, canvas);
       cpuMs = performance.now() - began;
       drew = true;
@@ -551,7 +568,7 @@ function boot() {
   // Every shader the first frame needs, compiled first and in parallel where the browser allows: compiled
   // one by one inside the first draw, they held a phone's main thread for half a second.
   // The sets that aren't on show are compiled with the one that is, so no chapter line stalls.
-  world.set(progress.value, time, pose.pos);
+  world.set(progress.value, time, pose.pos, { still: flags.still, scroll: progress.value });
   world.all(true);
   void stage.compileAll().then(() => requestAnimationFrame(frame));
   world.all(false);

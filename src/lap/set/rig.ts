@@ -11,7 +11,8 @@ export type RigLook = { key: Lamp; rim: Lamp; fill: Lamp; trail: Lamp };
 /** A studio for the paintwork: its walls' colour, and strips of light (middle, size, colour). */
 export type Studio = { wall: Vec3; strips: { at: Vec3; size: Vec3; color: Vec3 }[] };
 
-export type Rig = { group: Group; set(l: RigLook): void };
+/** `power`: how much of it all is on, 0–1; `fill` of the fill lamp besides. */
+export type Rig = { group: Group; set(l: RigLook, power?: number, fill?: number): void };
 
 export function buildRig(): Rig {
   const group = new Group();
@@ -21,19 +22,19 @@ export function buildRig(): Rig {
   const fill = new PointLight(0xffffff, 1, 0, 1.8);
   const trail = new PointLight(0xffffff, 1, 0, 1.8);
   group.add(key, key.target, rim, rim.target, fill, trail);
-  const put = (l: SpotLight | PointLight, o: Lamp) => {
+  const put = (l: SpotLight | PointLight, o: Lamp, power: number) => {
     l.position.set(...o.at);
     l.color.setRGB(...o.color);
-    l.intensity = o.power;
+    l.intensity = o.power * power;
     if (l instanceof SpotLight) l.target.position.set(...(o.to ?? [0, 0.4, 0]));
   };
   return {
     group,
-    set(l) {
-      put(key, l.key);
-      put(rim, l.rim);
-      put(fill, l.fill);
-      put(trail, l.trail);
+    set(l, power = 1, lit = 1) {
+      put(key, l.key, power);
+      put(rim, l.rim, power);
+      put(fill, l.fill, power * lit);
+      put(trail, l.trail, power);
     },
   };
 }

@@ -22,7 +22,11 @@ const stopIndex = (id: StopId) => lap.stops.findIndex((s) => s.id === id);
 const join = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(", ");
 
 /** A panel's words, and the id of the place they make on the page (for links to it). */
-type Beat = { html: string; id?: string };
+type Beat = { html: string; id?: string; why?: Why; lines?: number };
+/** Why a part of the car stands in front of a panel's subject: a line of words, with a line to the part. */
+type Why = { part: string; name: string; text: string };
+/** The lines from a panel's labels to the car (pins.ts draws them), one for each. */
+const leaders = (n: number) => `<svg class="leaders" data-leaders aria-hidden="true">${'<path/><circle r="4"/>'.repeat(n)}</svg>`;
 
 /** The side of the screen a panel stands on: the one its shot leaves free. */
 export function sideOf(stop: StopId, beat: number): "left" | "right" | "whole" {
@@ -37,8 +41,9 @@ function stop(id: StopId, beats: Beat[], sheets = "", labelledBy = `${id}-title`
   <section class="stop stop-${id}" id="${id}" data-stop="${stopIndex(id)}" style="--span:${SPANS[id]}" aria-labelledby="${labelledBy}">${beats
     .map(
       (b, i) => `
-    <div class="stick"${b.id ? ` id="${b.id}"` : ""}><div class="panel" data-side="${sideOf(id, i)}"><div class="words">${b.html}
-    </div></div></div>`
+    <div class="stick"${b.id ? ` id="${b.id}"` : ""}><div class="panel" data-side="${sideOf(id, i)}"><div class="words">${b.html}${b.why ? `
+      <p class="why" data-part="${b.why.part}"><strong>${esc(b.why.name)}:</strong> ${esc(b.why.text)}</p>` : ""}
+    </div>${b.why || b.lines ? leaders(b.lines ?? 1) : ""}</div></div>`
     )
     .join("")}${sheets}
   </section>`;
@@ -102,6 +107,7 @@ function tool(c: Chapter) {
     id,
     [
       {
+        why: lap.car.why[id as keyof typeof lap.car.why],
         html: `
       <p class="which">${esc(join(c.name, c.year))}</p>
       <h2 id="${id}-title" class="title">${esc(c.headline)}</h2>
@@ -123,6 +129,7 @@ function tool(c: Chapter) {
 function pitLane() {
   const beat = (p: Project, i: number): Beat => ({
     id: i === 0 ? "more" : undefined,
+    why: (lap.car.whyPit as Record<string, Why>)[p.title],
     html: `${i === 0 ? `
       <h2 id="pit-lane-title" class="which">${esc(labels.alsoBuilt)}</h2>` : ""}
       <h3 class="title">${esc(p.title)}</h3>
@@ -188,10 +195,10 @@ function paddock() {
       <p class="actions">${opens("interests", lap.moreAbout)}</p>`,
       },
       {
+        lines: lap.car.skills.length,
         html: `
       <h3 class="title">${esc(labels.skills)}</h3>
-      <svg class="leaders" data-leaders aria-hidden="true">${about.skills.map(() => "<path/><circle r=\"4\"/>").join("")}</svg>
-      <dl class="skills">${about.skills.map((g, i) => `<div data-skill="${i}"><dt>${esc(g.group)}</dt><dd>${g.items.map(esc).join(", ")}</dd></div>`).join("")}</dl>`,
+      <dl class="skills">${lap.car.skills.map((s) => `<div data-part="${s.part}"><dt>${esc(s.name)}<span class="job">, ${esc(s.job)}</span></dt><dd>${s.items.map(esc).join(", ")}</dd></div>`).join("")}</dl>`,
       },
     ],
     `${history}${more}`,

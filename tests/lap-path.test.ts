@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { lap, more } from "../src/content";
-import { BEATS, chapterAt, chapterStart, globalT, type StopId } from "../src/lap/chapters";
+import { BEATS, chapterAt, chapterStart, globalT, TOTAL_SPAN, type StopId } from "../src/lap/chapters";
 import type { Vec3 } from "../src/lap/keyframes";
-import { passageAt } from "../src/lap/look/passage";
 import { KEYFRAMES, PATH, PIT } from "../src/lap/path";
+import { LIGHTS_AT } from "../src/lap/set/launch";
 import { carAt } from "../src/lap/set/sets";
 
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -37,27 +37,35 @@ describe("the camera path", () => {
 
   it("never drives through the car where it can be seen", () => {
     for (const t of ts) {
-      if (passageAt(t).flood > 0.75) continue;
       const { index, local } = chapterAt(t);
       const car = carAt(stops[index], local, 0);
-      // Its nose is low: the grid's camera passes over it as the car leaves.
       const [x, y, z] = sub(PATH(t).pos, car.at);
       const inside = car.open < 0.05 && Math.abs(x) < 0.95 && Math.abs(z) < 2.3 && y < (z > 1 ? 0.7 : 1);
       expect(inside, `${stops[index]} at ${local.toFixed(3)}`).toBe(false);
     }
   });
 
-  it("only cuts where the light covers the frame, and never whips in between", () => {
+  it("is one shot: it never cuts, and never whips", () => {
     for (let i = 1; i < ts.length; i++) {
       const [a, b] = [PATH(ts[i - 1]), PATH(ts[i])];
-      const [ca, cb] = [chapterAt(ts[i - 1]).index, chapterAt(ts[i]).index];
-      if (ca !== cb) {
-        expect(passageAt(chapterStart(cb)).flood).toBe(1);
-        continue;
-      }
-      if (passageAt(ts[i]).flood > 0.9) continue;
-      expect(len(sub(b.pos, a.pos)), `moves at t = ${ts[i]}`).toBeLessThan(0.35);
-      expect(degrees(sub(a.look, a.pos), sub(b.look, b.pos)), `turns at t = ${ts[i]}`).toBeLessThan(4);
+      expect(len(sub(b.pos, a.pos)), `moves at t = ${ts[i]}`).toBeLessThan(0.12);
+      expect(degrees(sub(a.look, a.pos), sub(b.look, b.pos)), `turns at t = ${ts[i]}`).toBeLessThan(2);
+    }
+  });
+
+  it("keeps the car in the middle of the light between two chapters", () => {
+    for (let i = 1; i < stops.length; i++) {
+      const p = PATH(chapterStart(i));
+      expect(Math.abs(p.shift), stops[i]).toBeLessThan(0.05);
+      expect(degrees(sub(p.look, p.pos), sub([0, 0.5, 0], p.pos)), stops[i]).toBeLessThan(8);
+    }
+  });
+
+  it("stands still while the finish counts its lights and the car leaves", () => {
+    const at = PATH(chapterStart(6) + LIGHTS_AT / (TOTAL_SPAN - 1));
+    for (const t of ts.filter((t) => t > chapterStart(6) + LIGHTS_AT / (TOTAL_SPAN - 1))) {
+      expect(len(sub(PATH(t).pos, at.pos)), `t = ${t}`).toBeLessThan(0.02);
+      expect(len(sub(PATH(t).look, at.look)), `t = ${t}`).toBeLessThan(0.02);
     }
   });
 

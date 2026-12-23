@@ -4,10 +4,14 @@
 
 /** The shape the shots are composed for. */
 const COMPOSED = 1.6;
-/** How far aside the picture moves, in half-frames, when the words stand at one side of a wide screen. */
-export const ASIDE = 0.4;
-/** And how far up, on a tall one. */
-export const UP = 0.3;
+/** The golden ratio. */
+export const PHI = (1 + Math.sqrt(5)) / 2;
+/** How far aside the picture moves, in half-frames, when the words stand at one side of a wide screen. They
+    have the smaller golden share of its width (38.2%), and the picture's middle stands in the middle of the
+    larger (at 69.1%): 1/φ² of a half-frame from the frame's. */
+export const ASIDE = 1 / PHI ** 2;
+/** And the same upwards, on a tall one: the words along the foot. */
+export const UP = 1 / PHI ** 2;
 
 const rad = (d: number) => (d * Math.PI) / 180;
 

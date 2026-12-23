@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { globalT } from "../src/lap/chapters";
 import { READING } from "../src/lap/screens";
-import { cuesBetween, VERDICT_LOCAL, type Cue } from "../src/lap/sound/cues";
+import { cuesBetween, finishCues, VERDICT_LOCAL, type Cue } from "../src/lap/sound/cues";
 
 const PROJECTS = 7;
 /** The cues heard on a steady drive from `a` to `b` in `steps` frames, counted by name. */
@@ -34,6 +34,15 @@ describe("the lap's moments, between two points of it", () => {
 
   it("standing still sounds nothing", () => {
     expect(cuesBetween(0.3, 0.3, PROJECTS)).toEqual([]);
+  });
+
+  it("the finish sounds each lamp, and the launch once", () => {
+    const at = (lit: number, gone = 0) => ({ lit, gone });
+    expect(finishCues(at(0), at(1))).toEqual(["light"]);
+    expect(finishCues(at(5), at(0, 0.1))).toEqual(["launch"]);
+    expect(finishCues(at(0, 0.1), at(0, 0.4))).toEqual([]);
+    // Scrolled back: nothing sounds as it is undone.
+    for (const [a, b] of [[at(0, 0.4), at(0, 0.1)], [at(0, 0.1), at(3)], [at(3), at(1)], [at(2), at(2)]]) expect(finishCues(a, b)).toEqual([]);
   });
 
   it("the verdict sounds where the recording shows it", () => {

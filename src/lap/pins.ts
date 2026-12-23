@@ -1,16 +1,10 @@
 import { type Camera, Vector3 } from "three";
-import { about } from "../content";
 import type { Vec3 } from "./keyframes";
 import type { World } from "./set/world";
 
-/* The skills on the open car: each group of them stands in a corner of the screen, with a line from it to
-   the part of the car it goes with. On a phone the corners are too close together: they stand in a list,
-   without lines. */
-
-/** The part each group's line goes to, in the order src/content.ts lists them: the front of the car for the
-    front end, the engine for the data, the intake for what comes in from outside, and for how it is all put
-    together, a wheel. */
-export const PARTS = ["front-wing", "engine", "cover", "wheel-rear-right"];
+/* The labels that stand on the car: why a part is in front of a tool, and at the end every skill on the part
+   that does its job. Each has a line to its part, drawn for the camera as it is; pointing at one of the
+   skills lifts its part a little. On a phone there is no room for lines: the labels stand in the words. */
 
 /** A world point in CSS pixels, and whether it is in front of the camera. */
 export function toScreen(p: Vec3, camera: Camera, width: number, height: number): { x: number; y: number; front: boolean } {
@@ -31,44 +25,62 @@ export function leader(box: { left: number; right: number; top: number; bottom: 
   return `M${x.toFixed(1)} ${y.toFixed(1)}L${elbow.toFixed(1)} ${y.toFixed(1)}L${to.x.toFixed(1)} ${to.y.toFixed(1)}`;
 }
 
-type Pin = { name: string; label: HTMLElement; line: SVGPathElement; dot: SVGCircleElement; x: number; y: number };
-let found: { svg: SVGSVGElement; panel: HTMLElement; pins: Pin[] } | null | undefined;
-let live = false;
+type Pin = { part: string; label: HTMLElement; line: SVGPathElement; dot: SVGCircleElement; x: number; y: number };
+type Board = { svg: SVGSVGElement; panel: HTMLElement; pins: Pin[]; live: boolean };
+let boards: Board[] | undefined;
+/** The part whose label is pointed at, and how far each has been lifted (0–1). */
+let pointed = "";
+const lifted: Record<string, number> = {};
 
-function find() {
-  const svg = document.querySelector<SVGSVGElement>("[data-leaders]");
-  if (!svg) return null;
-  const lines = [...svg.querySelectorAll("path")];
-  const dots = [...svg.querySelectorAll("circle")];
-  return {
-    svg,
-    panel: svg.closest<HTMLElement>(".panel")!,
-    pins: [...document.querySelectorAll<HTMLElement>("[data-skill]")].map((label, i) => ({ name: about.skills[i].group, label, line: lines[i], dot: dots[i], x: NaN, y: NaN })),
-  };
-}
-
-/** Draws the lines for the camera as the lap has just drawn it, while the skills are on show. */
-export function updatePins(camera: Camera, world: World, canvas: HTMLElement): void {
-  if (found === undefined) found = find();
-  if (!found) return;
-  live = !found.panel.hasAttribute("data-off") && found.svg.getClientRects().length > 0;
-  if (!live) return;
-  // The canvas's own size: the window's takes in the scrollbar.
-  const [w, h] = [canvas.clientWidth, canvas.clientHeight];
-  const boxes = found.pins.map((p) => p.label.getBoundingClientRect());
-  found.pins.forEach((p, i) => {
-    const at = world.part(PARTS[i]);
-    const s = at && toScreen(at, camera, w, h);
-    p.line.style.display = p.dot.style.display = s?.front ? "" : "none";
-    if (!s?.front || (Math.abs(s.x - p.x) <= 0.3 && Math.abs(s.y - p.y) <= 0.3)) return;
-    [p.x, p.y] = [s.x, s.y];
-    p.line.setAttribute("d", leader(boxes[i], s));
-    p.dot.setAttribute("cx", s.x.toFixed(1));
-    p.dot.setAttribute("cy", s.y.toFixed(1));
+const find = (): Board[] =>
+  [...document.querySelectorAll<SVGSVGElement>("[data-leaders]")].map((svg) => {
+    const panel = svg.closest<HTMLElement>(".panel")!;
+    const lines = [...svg.querySelectorAll("path")];
+    const dots = [...svg.querySelectorAll("circle")];
+    const labels = [...panel.querySelectorAll<HTMLElement>("[data-part]")];
+    if (labels.length > 1)
+      for (const label of labels) {
+        label.addEventListener("pointerenter", (e) => e.pointerType === "mouse" && (pointed = label.dataset.part!));
+        label.addEventListener("pointerleave", () => (pointed = ""));
+      }
+    return { svg, panel, live: false, pins: labels.map((label, i) => ({ part: label.dataset.part!, label, line: lines[i], dot: dots[i], x: NaN, y: NaN })) };
   });
+
+/** How far each part is lifted by the pointer, `dt` seconds on; undefined once nothing is, or moves. */
+export function lift(dt: number): Record<string, number> | undefined {
+  if (pointed) lifted[pointed] ??= 0;
+  for (const part of Object.keys(lifted)) {
+    const to = part === pointed ? 1 : 0;
+    lifted[part] += (to - lifted[part]) * (1 - Math.exp(-9 * Math.min(dt, 0.1)));
+    if (Math.abs(to - lifted[part]) < 0.004) lifted[part] = to;
+    if (lifted[part] === 0) delete lifted[part];
+  }
+  return Object.keys(lifted).length ? lifted : undefined;
 }
 
-/** Each group's name, where its line ends on screen, and whether it is drawn (for the tests). */
-export function pinState(): { name: string; x: number; y: number; shown: boolean }[] {
-  return (found?.pins ?? []).map((p) => ({ name: p.name, x: p.x, y: p.y, shown: live && p.line.style.display !== "none" }));
+/** Draws the lines for the camera as the lap has just drawn it, in the panels on show. */
+export function updatePins(camera: Camera, world: World, canvas: HTMLElement): void {
+  boards ??= find();
+  for (const b of boards) {
+    b.live = !b.panel.hasAttribute("data-off") && b.svg.getClientRects().length > 0;
+    if (!b.live) continue;
+    // The canvas's own size: the window's takes in the scrollbar.
+    const [w, h] = [canvas.clientWidth, canvas.clientHeight];
+    const boxes = b.pins.map((p) => p.label.getBoundingClientRect());
+    b.pins.forEach((p, i) => {
+      const at = world.part(p.part);
+      const s = at && toScreen(at, camera, w, h);
+      p.line.style.display = p.dot.style.display = s?.front ? "" : "none";
+      if (!s?.front || (Math.abs(s.x - p.x) <= 0.3 && Math.abs(s.y - p.y) <= 0.3)) return;
+      [p.x, p.y] = [s.x, s.y];
+      p.line.setAttribute("d", leader(boxes[i], s));
+      p.dot.setAttribute("cx", s.x.toFixed(1));
+      p.dot.setAttribute("cy", s.y.toFixed(1));
+    });
+  }
+}
+
+/** Each drawn label's part, and where its line ends on screen (for the tests). */
+export function pinState(): { name: string; x: number; y: number }[] {
+  return (boards ?? []).filter((b) => b.live).flatMap((b) => b.pins.filter((p) => p.line.style.display !== "none").map((p) => ({ name: p.part, x: p.x, y: p.y })));
 }

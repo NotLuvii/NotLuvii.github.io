@@ -1,4 +1,4 @@
-import { BoxGeometry, type CanvasTexture, Color, CylinderGeometry, EdgesGeometry, Group, InstancedMesh, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, Quaternion, Vector3 } from "three";
+import { BoxGeometry, type CanvasTexture, Color, CylinderGeometry, EdgesGeometry, Group, InstancedMesh, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, Quaternion, TorusGeometry, Vector3 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { StopId } from "../chapters";
 import type { Vec3 } from "../keyframes";
@@ -11,7 +11,8 @@ import { boardUp, HUES, lightsLit } from "./sets";
 
 /* What stands on each set besides the car. Everything is close, and lit; nothing is there to fill space. */
 
-export type SetProps = { group: Group; trails?: Trails; update(local: number, time: number, started: number): void };
+/** `lit`: the finish's lamps, 0–5 (launch.ts). */
+export type SetProps = { group: Group; trails?: Trails; update(local: number, time: number, started: number, lit: number): void };
 
 const METAL = new MeshStandardMaterial({ name: "set:metal", color: 0x17171a, roughness: 0.42, metalness: 0.7 });
 /** Painted matt: what stands by a strong lamp, and would only catch it as a smear. */
@@ -75,9 +76,8 @@ function lampFace(): CanvasTexture {
   return panelTexture(c, "start-light");
 }
 
-/** The five start lights, over the grid: each a black box of four lamps in two rows. */
-function grid(): SetProps {
-  const group = new Group();
+/** The five start lights on their gantry: each a black box of four lamps in two rows. `light` sets how many are on. */
+function startLights(group: Group): (n: number) => void {
   const Z = -1.75;
   const lens = new CylinderGeometry(0.115, 0.115, 0.05, 32).rotateX(Math.PI / 2);
   const hood = new CylinderGeometry(0.135, 0.135, 0.16, 32, 1, true, -Math.PI / 2 - 0.35, Math.PI + 0.7).rotateX(Math.PI / 2);
@@ -105,18 +105,18 @@ function grid(): SetProps {
     for (const z of [Z - 0.12, Z + 0.12]) group.add(pole([x, 2.72, z], [x + (i % 2 ? -0.425 : 0.425) * (i === 16 ? 0 : 1), 2.98, z], 0.012));
   }
   for (const x of [-3.4, 3.4]) group.add(box([0.16, 3, 0.3], [x, 1.5, Z]));
+  const lit = new Color(8, 0.42, 0.07);
+  const off = new Color(0.05, 0.004, 0.003);
+  return (n) => lamps.forEach((m, i) => m.color.copy(i < n ? lit : off));
+}
+
+/** The grid: the car under the start lights. */
+function grid(): SetProps {
+  const group = new Group();
+  const light = startLights(group);
   const trails = buildTrails([[-1.5, 0.16, -9], [-1.3, 0.12, -2], [-1.32, 0.1, 1.2], [-0.95, 0.12, 3.4], [-0.2, 0.3, 6.5]]);
   group.add(trails.group);
-  const lit = new Color(9.5, 0.4, 0.045);
-  const off = new Color(0.05, 0.004, 0.003);
-  return {
-    group,
-    trails,
-    update(local, _time, started) {
-      const n = lightsLit(local, started);
-      lamps.forEach((m, i) => m.color.copy(i < n ? lit : off));
-    },
-  };
+  return { group, trails, update: (local, _time, started) => light(lightsLit(local, started)) };
 }
 
 /** A wall of lamps beside the track playing the tool's recording, and the marshals' panels, waving yellow. */
@@ -135,7 +135,7 @@ function scam(): SetProps {
     const c = document.createElement("canvas");
     c.width = c.height = 32;
     const x = c.getContext("2d")!;
-    x.fillStyle = "#ffc400";
+    x.fillStyle = "#e0b040";
     x.fillRect(0, 0, 32, 32);
     p.face.material.uniforms.map.value = panelTexture(c, "flag");
     put(p.group, at, 0.35);
@@ -181,7 +181,20 @@ function resume(): SetProps {
   for (const x of [-3.95, 0.95]) group.add(pole([x, 0, -2.6], [x, 2.92, -2.6], 0.03));
   const trails = buildTrails([[7, 0.25, -5], [2.7, 0.14, -1.6], [1.35, 0.1, 0.6], [1.5, 0.12, 2.4], [3.2, 0.5, 5.4]]);
   group.add(trails.group);
-  return { group, trails, update() {} };
+  // Where the wheel belongs: a ring of light at its bare hub.
+  const ring = new Mesh(new TorusGeometry(0.33, 0.007, 8, 72).rotateY(Math.PI / 2), new MeshBasicMaterial({ name: "set:ring", color: hue.clone().multiplyScalar(5), transparent: true }));
+  ring.name = "ring";
+  ring.position.set(0.86, 0.302, 1.553);
+  group.add(ring);
+  return {
+    group,
+    trails,
+    update(local) {
+      const on = Math.min(1, Math.max(0, (local - 0.12) / 0.12)) * Math.min(1, Math.max(0, (1 - local) / 0.08));
+      ring.visible = on > 0;
+      (ring.material as MeshBasicMaterial).opacity = on;
+    },
+  };
 }
 
 /** Under the camera: the junction it watched on the big screen, and the car with its box, as the tool draws it. */
@@ -201,7 +214,7 @@ function traffic(): SetProps {
   const mark = new Group();
   mark.name = "mark";
   const [w, h, l] = [2.05, 1.24, 4.85];
-  const bar = new MeshBasicMaterial({ name: "set:mark", color: new Color(...HUES["vehicle-counter"]).multiplyScalar(4) });
+  const bar = new MeshBasicMaterial({ name: "set:mark", color: new Color(...HUES["vehicle-counter"]).multiplyScalar(3) });
   const edges = new EdgesGeometry(new BoxGeometry(w, h, l)).getAttribute("position");
   const bars = new InstancedMesh(new BoxGeometry(1, 1, 1), bar, edges.count / 2);
   const m = new Matrix4();
@@ -209,7 +222,7 @@ function traffic(): SetProps {
     const a = new Vector3().fromBufferAttribute(edges, i);
     const b = new Vector3().fromBufferAttribute(edges, i + 1);
     const d = b.clone().sub(a);
-    const s = new Vector3(Math.abs(d.x) + 0.014, Math.abs(d.y) + 0.014, Math.abs(d.z) + 0.014);
+    const s = new Vector3(Math.abs(d.x) + 0.01, Math.abs(d.y) + 0.01, Math.abs(d.z) + 0.01);
     bars.setMatrixAt(i / 2, m.compose(a.add(b).multiplyScalar(0.5), new Quaternion(), s));
   }
   bars.position.y = h / 2 + 0.01;
@@ -222,20 +235,24 @@ function traffic(): SetProps {
     group,
     trails,
     update(local) {
-      mark.position.z = -2.6 + 5.2 * local - 0.12;
-      // It takes the tool a moment to find it.
-      mark.visible = local > 0.14;
+      mark.position.z = -0.12;
+      // It takes the tool a moment to find it: the box closes on the car.
+      const found = Math.min(1, Math.max(0, (local - 0.12) / 0.09));
+      mark.visible = found > 0;
+      mark.scale.setScalar(1.35 - 0.35 * (1 - (1 - found) ** 3));
     },
   };
 }
 
 /** The F1 simulator on the big screen beside the car, then a board per project, each beyond the part of the
     car its shot looks past. */
+/** How high the pit lane's boards stand: over what the car lifts out. */
+const STAND = 2.05;
 function pits(tier: Tier): SetProps {
   const group = new Group();
   const hue = color("pit-lane");
   const big = ledPanel(4.9, 2.76, hue, "screen:pit-lane", { power: 1.35, pitch: 0.011 });
-  put(big.group, [1.9, 1.62, -3.1], -0.42);
+  put(big.group, [1.9, 1.95, -3.3], -0.42);
   group.add(big.group);
   const family = `"Archivo Variable", sans-serif`;
   const [bw, bh] = isLight(tier) ? [BOARD[0] / 2, BOARD[1] / 2] : BOARD;
@@ -244,13 +261,13 @@ function pits(tier: Tier): SetProps {
     const panel = ledPanel(2.5, 1.5625, hue, `board-${k + 1}`, { power: 1.25, pitch: 0.0085 });
     const cam = new Vector3(...shot.pos);
     const out = new Vector3(...shot.look).sub(cam).setY(0).normalize();
-    const at = new Vector3(...shot.look).addScaledVector(out, 2.5).setY(1.62);
+    const at = new Vector3(...shot.look).addScaledVector(out, 2.9).setY(STAND);
     put(panel.group, [at.x, at.y, at.z], Math.atan2(-out.x, -out.z) + 0.16 * shot.shift);
     const canvas = document.createElement("canvas");
     [canvas.width, canvas.height] = [bw, bh];
     const texture = panelTexture(canvas, `board:${p.title}`);
     panel.face.material.uniforms.map.value = texture;
-    const post = pole([0, -1.62, -0.1], [0, 0, -0.1], 0.04);
+    const post = pole([0, -STAND, -0.1], [0, 0, -0.1], 0.04);
     panel.group.add(post);
     group.add(panel.group);
     return { p, k, panel, canvas, texture };
@@ -259,7 +276,7 @@ function pits(tier: Tier): SetProps {
     for (const b of boards) {
       const c = b.canvas.getContext("2d")!;
       c.setTransform(1, 0, 0, 1, 0, 0);
-      paintBoard(b.canvas, b.p, "#a45cff", family);
+      paintBoard(b.canvas, b.p, "#b99ce4", family);
       b.texture.needsUpdate = true;
     }
   };
@@ -271,7 +288,7 @@ function pits(tier: Tier): SetProps {
   const n = boards.length + 1;
   const stand = (board: Group, up: number) => {
     board.visible = up > 0;
-    board.position.y = 1.62 - 3.2 * (1 - up);
+    board.position.y = STAND - 3.6 * (1 - up);
   };
   return {
     group,
@@ -288,12 +305,11 @@ function pits(tier: Tier): SetProps {
   };
 }
 
-/** The finish: only the car, the dawn, and the light it leaves. */
+/** The finish: the car under the lights again, lit one by one as the visitor scrolls (launch.ts). */
 function finish(): SetProps {
   const group = new Group();
-  const trails = buildTrails([[-0.35, 0.3, -9], [-0.3, 0.32, -4.5], [-0.28, 0.33, -2.6], [-0.22, 0.34, -2.35]], 0.8);
-  group.add(trails.group);
-  return { group, trails, update() {} };
+  const light = startLights(group);
+  return { group, update: (_local, _time, _started, lit) => light(lit) };
 }
 
 function build(stop: StopId, tier: Tier): SetProps {

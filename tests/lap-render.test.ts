@@ -96,10 +96,11 @@ describe("the lap page as written at build time", () => {
   });
 
   it("the skills are a list with a line each to the car, the lines hidden from screen readers", () => {
-    expect([...body.matchAll(/data-skill="(\d+)"/g)].map((m) => Number(m[1]))).toEqual(about.skills.map((_, i) => i));
-    const svg = body.match(/<svg class="leaders"[^>]*>([\s\S]*?)<\/svg>/)!;
+    const skills = panels("paddock").at(-1)!;
+    expect([...skills.matchAll(/data-part="([^"]+)"/g)].map((m) => m[1])).toEqual(lap.car.skills.map((s) => s.part));
+    const svg = skills.match(/<svg class="leaders"[^>]*>([\s\S]*?)<\/svg>/)!;
     expect(svg[0]).toContain('aria-hidden="true"');
-    expect(svg[1].match(/<path\/>/g)).toHaveLength(about.skills.length);
+    expect(svg[1].match(/<path\/>/g)).toHaveLength(lap.car.skills.length);
   });
 
   it("every sheet has a button that opens it, a heading that takes the focus, and a way out", () => {

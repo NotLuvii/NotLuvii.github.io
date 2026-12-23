@@ -18,7 +18,7 @@ function noise(ctx: BaseAudioContext): AudioBuffer {
 /** The shortest time between two of the same moment, seconds: a sector line no oftener than the warp
     fires; a board's shutter often enough for each of a steady pass through the pit lane (about 0.4 s apart),
     not so often that scrolling to and fro at a board rattles it; the rest at most once a second. */
-const GAP: Record<Cue, number> = { lights: 1, sector: WARP.cooldown, verdict: 1, garage: 0.2, finish: 1 };
+const GAP: Record<Cue, number> = { lights: 1, sector: WARP.cooldown, verdict: 1, garage: 0.2, finish: 1, light: 0.15, launch: 1 };
 
 /** One sound being built: its sources (it is let go when the last ends) and its envelope. */
 type Voice = { at: number; env: GainNode; sources: AudioScheduledSourceNode[] };
@@ -128,6 +128,45 @@ export class Sfx extends AudioProcessor {
     low.gain.linearRampToValueAtTime(0.6, swell + 0.6);
     low.gain.linearRampToValueAtTime(0, swell + 1.2);
     this._osc(v, "sine", 55, swell, swell + 1.25, low);
+  }
+
+  /** One column of the finish's lamps. */
+  private light(v: Voice): void {
+    const t = v.at;
+    const g = v.env.gain;
+    g.setValueAtTime(0, t);
+    g.linearRampToValueAtTime(0.35, t + 0.005);
+    g.setValueAtTime(0.35, t + 0.09);
+    g.linearRampToValueAtTime(0, t + 0.12);
+    this._osc(v, "sine", 880, t, t + 0.13);
+  }
+
+  /** Lights out at the finish: an engine pulls away through its first gears, across the room and gone. */
+  private launch(v: Voice): void {
+    const t = v.at;
+    const pan = new StereoPannerNode(this.context, { pan: 0.1 });
+    pan.connect(v.env);
+    pan.pan.setValueAtTime(0.1, t);
+    pan.pan.linearRampToValueAtTime(0.9, t + 1.1);
+    const body = new BiquadFilterNode(this.context, { type: "lowpass", frequency: 700, Q: 2 });
+    body.connect(pan);
+    body.frequency.setValueAtTime(700, t);
+    body.frequency.exponentialRampToValueAtTime(2600, t + 0.9);
+    body.frequency.exponentialRampToValueAtTime(260, t + 2.1);
+    for (const [k, detune] of [[1, 0], [0.5, 7], [1.5, -6]]) {
+      const o = this._osc(v, "sawtooth", 95 * k, t, t + 2.2, body);
+      o.detune.value = detune;
+      // Each gear climbs, and the next starts lower than it ended.
+      for (const [at, from, to] of [[0, 95, 250], [0.55, 175, 330], [1.15, 235, 380]]) {
+        o.frequency.setValueAtTime(from * k, t + at);
+        o.frequency.linearRampToValueAtTime(to * k, t + at + (at === 0 ? 0.53 : at < 1 ? 0.58 : 1));
+      }
+    }
+    const g = v.env.gain;
+    g.setValueAtTime(0, t);
+    g.linearRampToValueAtTime(0.24, t + 0.05);
+    g.setValueAtTime(0.24, t + 0.8);
+    g.exponentialRampToValueAtTime(0.0001, t + 2.15);
   }
 
   /** A whoosh across the stereo field as the lap crosses a sector line, as strong as the crossing is fast. */

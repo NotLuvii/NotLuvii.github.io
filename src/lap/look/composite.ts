@@ -2,6 +2,7 @@ import { ShaderMaterial, type Texture, Vector2, Vector3 } from "three";
 import { BLOOM } from "./bloom";
 import type { FxName } from "./fx";
 import { COMMON } from "./shaders";
+import { CAR_ALPHA } from "../set/car";
 
 /** Film grain, in display space: its amplitude in the shadows and in the highlights. Fine enough that two
     frames at the same pose differ by more than 3 levels in under 40% of pixels. It changes only on frames
@@ -59,7 +60,9 @@ const TUNNEL = /* glsl */ `
     // The trails come first, from the edges in; then the light between them closes.
     float cover = smoothstep(0.35, 1.0, uFlood);
     float lines = clamp(trails * smoothstep(0.0, 0.5, uFlood) * smoothstep(0.75 - uFlood * 1.2, 0.95 - uFlood * 0.9, r), 0.0, 1.0);
-    return mix(c, light, max(cover, lines));
+    // It all passes behind the car, whose pixels say so in the scene's alpha; a little of it wraps its edges.
+    float car = clamp((texture2D(tCar, vUv).a - 2.0) / ${(CAR_ALPHA - 2).toFixed(1)}, 0.0, 1.0);
+    return mix(c, light, max(cover, lines) * (1.0 - 0.94 * car));
   }`;
 
 const COMPOSITE_VERT = /* glsl */ `
@@ -91,6 +94,7 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
     defines,
     uniforms: {
       tScene: { value: null as Texture | null },
+      tCar: { value: null as Texture | null },
       tBloom: { value: null as Texture | null },
       uBloomStrength: { value: BLOOM.strength },
       uExposure: { value: 0 },
@@ -120,6 +124,7 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
     vertexShader: COMPOSITE_VERT,
     fragmentShader: /* glsl */ `
       uniform sampler2D tScene;
+      uniform sampler2D tCar;
       uniform sampler2D tBloom;
       uniform float uBloomStrength;
       uniform float uExposure;

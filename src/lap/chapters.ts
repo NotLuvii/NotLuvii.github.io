@@ -25,7 +25,7 @@ export const SPANS: Record<StopId, number> = {
   "vehicle-counter": 3.6,
   "pit-lane": 1.15 * more.length,
   paddock: 1.2 * (roles.length + 3),
-  contact: 2.2,
+  contact: 2.5,
 };
 
 const ids: StopId[] = lap.stops.map((s) => s.id);
@@ -54,6 +54,9 @@ export function chapterAt(t: number): { index: number; local: number } {
   const start = chapterStart(index);
   return { index, local: clamp01((p - start) / (chapterEnd(index) - start)) };
 }
+
+/** How many screens of scroll lap progress t is past stop i's start (before it: less than 0). */
+export const screensAt = (t: number, i: number) => t * RANGE - starts[i];
 
 /** Lap progress for a scroll position, with `vh` the height of one viewport in pixels. */
 export const tFromScroll = (scrollY: number, vh: number) => clamp01(scrollY / (RANGE * vh));

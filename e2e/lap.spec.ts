@@ -1,10 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
-import { about, chapters, checkerCopy, lap, site } from "../src/content";
+import { chapters, checkerCopy, lap, site } from "../src/content";
 import { chapterAt, globalT } from "../src/lap/chapters";
 import { PROJECTS } from "../src/lap/projects";
 import { frameAt, READING, type ToolStop } from "../src/lap/screens";
 import { axe } from "./helpers";
 import { atRest, canvasSpread, canvasStats, goTo, lapState, PANELS, revealed, running, settled, SMALL } from "./lap-helpers";
+import { GO_AT, LIGHTS_AT, STEP } from "../src/lap/set/launch";
 
 /** The lap, with the WebGL checks skipped so it can be tested on browsers with software GL. */
 /* force3d: the test browsers draw WebGL in software, and one without float colour buffers would be sent to
@@ -682,11 +683,11 @@ test.describe("the running lap", () => {
     // What closing the find bar does: the match becomes the selection.
     await page.evaluate(() => {
       const range = document.createRange();
-      range.selectNodeContents(document.querySelector("[data-skill] dd")!);
+      range.selectNodeContents(document.querySelector(".skills dd")!);
       getSelection()!.removeAllRanges();
       getSelection()!.addRange(range);
     });
-    await expect(page.locator(".panel:has([data-skill])")).toHaveAttribute("data-on", "", { timeout: 20_000 });
+    await expect(page.locator(".panel:has(.skills)")).toHaveAttribute("data-on", "", { timeout: 20_000 });
   });
 
   test("printed, every panel's words are on the page", async ({ page }) => {
@@ -1035,10 +1036,39 @@ test.describe("long jumps", () => {
   });
 });
 
+test.describe("the finish", () => {
+  test.use({ viewport: SMALL });
+  test("lights a column a step, then sends the car off into black, and scrolling back undoes it", async ({ page }) => {
+    test.slow();
+    await page.goto(LIVE);
+    await running(page);
+    const to = (screens: number) =>
+      page.evaluate((s) => scrollTo({ top: document.getElementById("contact")!.getBoundingClientRect().top + scrollY + s * innerHeight, behavior: "instant" }), screens);
+    const finish = () => page.evaluate(() => window.__lap!.launch());
+    await to(LIGHTS_AT - 0.05);
+    await atRest(page);
+    expect(await finish()).toMatchObject({ lit: 0, gone: 0, black: 0 });
+    for (const n of [1, 2, 5]) {
+      await to(LIGHTS_AT + (n - 0.5) * STEP);
+      await expect.poll(async () => (await finish()).lit, { timeout: 60_000 }).toBe(n);
+    }
+    await to(GO_AT + 0.05);
+    await expect.poll(async () => (await finish()).black, { timeout: 90_000 }).toBe(1);
+    expect((await finish()).gone).toBeGreaterThan(8);
+    // The picture is gone, and the words are not.
+    await expect(page.locator("#gl")).toHaveCSS("opacity", "0");
+    await expect(page.locator(".contact-email a")).toBeInViewport();
+    await expect(page.locator(".panel:has(.contact-email)")).toHaveCSS("opacity", "1");
+    await to(LIGHTS_AT + 2.5 * STEP);
+    await expect.poll(async () => { const l = await finish(); return [l.lit, l.gone, l.black]; }, { timeout: 90_000 }).toEqual([3, 0, 0]);
+    await expect(page.locator("#gl")).toHaveCSS("opacity", "1");
+  });
+});
+
 test.describe("the skills on the open car", () => {
   const skills = PANELS.at(-2)!;
 
-  test("each group has a line to its part of the car, clear of every group's words", async ({ page }) => {
+  test("each part's skills have a line to it, clear of every other label, and pointing at one lifts its part", async ({ page }) => {
     test.skip(isPhone(page), "phones list the skills");
     test.slow();
     await page.goto(LAP);
@@ -1046,18 +1076,29 @@ test.describe("the skills on the open car", () => {
     await settled(page);
     await goTo(page, skills.t);
     const pins = await page.evaluate(() => window.__lap!.pins());
-    expect(pins.map((p) => p.name)).toEqual(about.skills.map((g) => g.group));
+    expect(pins.map((p) => p.name)).toEqual(lap.car.skills.map((s) => s.part));
     const v = page.viewportSize()!;
-    const boxes = await page.locator("[data-skill]").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON() as DOMRect));
+    const boxes = await page.locator(".skills [data-part]").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON() as DOMRect));
     for (const p of pins) {
-      expect(p.shown, p.name).toBe(true);
       expect(p.x > 0 && p.x < v.width && p.y > 0 && p.y < v.height, `${p.name}: its part is on screen`).toBe(true);
       expect(boxes.some((b) => p.x > b.left && p.x < b.right && p.y > b.top && p.y < b.bottom), `${p.name}: its part isn't under words`).toBe(false);
     }
     for (const [i, a] of boxes.entries()) for (const b of boxes.slice(i + 1)) expect(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top).toBe(true);
-    // Elsewhere, no lines.
+    // No line crosses another.
+    const lines = await page.locator(".skills").evaluate((dl) =>
+      [...dl.parentElement!.querySelectorAll(".leaders path")].map((p) => p.getAttribute("d")!.match(/-?[\d.]+/g)!.map(Number)).map((n) => Array.from({ length: n.length / 2 - 1 }, (_, i) => n.slice(2 * i, 2 * i + 4))),
+    );
+    const turn = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number) => Math.sign((bx - ax) * (cy - ay) - (by - ay) * (cx - ax));
+    const cross = ([ax, ay, bx, by]: number[], [cx, cy, dx, dy]: number[]) => turn(ax, ay, bx, by, cx, cy) !== turn(ax, ay, bx, by, dx, dy) && turn(cx, cy, dx, dy, ax, ay) !== turn(cx, cy, dx, dy, bx, by);
+    lines.forEach((a, i) => lines.slice(i + 1).forEach((b, j) => expect(a.some((s) => b.some((r) => cross(s, r))), `${pins[i].name} and ${pins[i + 1 + j].name}`).toBe(false)));
+    // The floor lies low in the picture: held up, its line's end rises with it.
+    const y = (part: string) => page.evaluate((part) => window.__lap!.pins().find((p) => p.name === part)!.y, part);
+    const was = await y("floor");
+    await page.locator('.skills [data-part="floor"] dd').hover();
+    await expect.poll(() => y("floor"), { timeout: 60_000 }).toBeLessThan(was - 4);
+    // On a tool, one line: why that part is out.
     await goTo(page, PANELS[1].t);
-    expect((await page.evaluate(() => window.__lap!.pins())).filter((p) => p.shown)).toEqual([]);
+    expect((await page.evaluate(() => window.__lap!.pins())).map((p) => p.name)).toEqual(["front-wing"]);
   });
 
   test("on a phone they are a list, without lines", async ({ page }) => {
@@ -1066,7 +1107,7 @@ test.describe("the skills on the open car", () => {
     await running(page);
     await goTo(page, skills.t);
     await expect(page.locator(".skills")).toBeVisible();
-    await expect(page.locator(".leaders")).toBeHidden();
+    for (const l of await page.locator(".leaders").all()) await expect(l).toBeHidden();
   });
 });
 

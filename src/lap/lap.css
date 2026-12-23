@@ -659,6 +659,32 @@ html[data-live] :is(.stop-f1-simulator, .stop-lap-delta, .stop-vehicle-counter, 
   }
 }
 
+/* A short one that still has the lines: smaller, on fewer lines, with room to spare. */
+@media (min-width: 60rem) and (min-height: 38rem) and (max-height: 45.99rem) {
+  html[data-live] .panel[data-side="whole"] .words {
+    gap: 0.5rem;
+  }
+  .stop-paddock .panel[data-side="whole"] .title {
+    font-size: 2rem;
+  }
+  html[data-live] .skills {
+    row-gap: 0.25rem;
+  }
+  .skills dd {
+    font-size: 1rem;
+    line-height: 1.2;
+  }
+  .skills dt {
+    font-size: 0.875rem;
+    line-height: 1.3;
+  }
+}
+@media (min-width: 80rem) and (min-height: 38rem) and (max-height: 45.99rem) {
+  html[data-live] .skills > div {
+    width: 13.5rem;
+  }
+}
+
 /* On a wide screen too short for the lines, the skills are a list, with the open car behind them. */
 @media (min-width: 60rem) and (max-height: 37.99rem) {
   html[data-live] .panel[data-side="whole"]::before {

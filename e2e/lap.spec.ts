@@ -1109,6 +1109,27 @@ test.describe("the skills on the open car", () => {
     expect((await page.evaluate(() => window.__lap!.pins())).map((p) => p.name)).toEqual([lap.car.why["f1-simulator"].part]);
   });
 
+  // Type is set a little taller on one system than on another: a panel with only just enough room overflows there.
+  test("they have room to spare on short, wide screens", async ({ page }) => {
+    test.skip(isPhone(page), "phones list the skills");
+    await page.goto(`${LAP}&fx=none`);
+    await running(page);
+    for (const [width, height] of [[1366, 657], [1366, 608], [1152, 608], [1024, 608], [960, 608], [1440, 736], [1920, 737]]) {
+      await page.setViewportSize({ width, height });
+      const spare = await page.locator(".panel:has(.skills)").evaluate((panel) => {
+        const words = panel.querySelector<HTMLElement>(".words")!;
+        const { paddingTop, paddingBottom } = getComputedStyle(panel);
+        const room = panel.clientHeight - parseFloat(paddingTop) - parseFloat(paddingBottom);
+        words.style.height = "auto";
+        words.style.alignSelf = "start";
+        const spare = 1 - words.getBoundingClientRect().height / room;
+        words.removeAttribute("style");
+        return spare;
+      });
+      expect(spare, `${width}×${height}: the part of the height left over`).toBeGreaterThan(0.04);
+    }
+  });
+
   test("on a phone they are a list, without lines", async ({ page }) => {
     test.skip(!isPhone(page), "the phone layout");
     await page.goto(LAP);

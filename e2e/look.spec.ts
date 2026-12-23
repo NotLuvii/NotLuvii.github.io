@@ -12,8 +12,8 @@ const look = (page: Page) => page.evaluate(() => window.__lap!.look());
 /** Each coloured chapter's hue, in degrees, as src/lap/set/sets.ts lights it. The paddock is white. */
 const HUES: Partial<Record<StopId, [from: number, to: number]>> = {
   grid: [345, 25],
-  "scam-detection": [35, 65],
-  "resume-analyzer": [205, 245],
+  "f1-simulator": [35, 65],
+  "lap-delta": [205, 245],
   "vehicle-counter": [120, 170],
   "pit-lane": [250, 295],
   contact: [5, 45],
@@ -156,7 +156,7 @@ test.describe("the look", () => {
     }
   });
 
-  test("a chapter becomes the next inside light: the frame is flooded on every line, and clear between", async ({ page }) => {
+  test("the car drives from each chapter to the next: flat out on every line, standing for every panel", async ({ page }) => {
     test.slow();
     await open(page, "&q=low");
     for (let i = 1; i < lap.stops.length; i++) {
@@ -164,7 +164,8 @@ test.describe("the look", () => {
       const l = await look(page);
       expect(l, lap.stops[i].id).toMatchObject({ from: lap.stops[i - 1].id, to: lap.stops[i].id });
       expect(l.flood, lap.stops[i].id).toBeGreaterThan(0.99);
-      expect((await canvasStats(page)).mean / 765, lap.stops[i].id).toBeGreaterThan(0.2);
+      // Something to see on the way: the road, the gantry and the lights going by, never a black gap.
+      expect((await canvasStats(page)).mean / 765, lap.stops[i].id).toBeGreaterThan(0.05);
     }
     for (const p of PANELS) {
       await goTo(page, p.t);
@@ -365,7 +366,7 @@ test.describe("the look", () => {
     await open(page, "&q=med");
     // Near the end of the grid, at rest.
     await page.evaluate(() => {
-      const next = document.getElementById("scam-detection")!.getBoundingClientRect().top + scrollY;
+      const next = document.getElementById("f1-simulator")!.getBoundingClientRect().top + scrollY;
       scrollTo({ top: next - innerHeight * 0.3, behavior: "instant" });
     });
     await expect.poll(() => page.evaluate(() => window.__lap!.target)).toBeGreaterThan(0);
@@ -373,7 +374,7 @@ test.describe("the look", () => {
     expect(await maxWarp(page)).toBe(0);
     // Then a quick flick over the line.
     await page.evaluate(() => {
-      const next = document.getElementById("scam-detection")!.getBoundingClientRect().top + scrollY;
+      const next = document.getElementById("f1-simulator")!.getBoundingClientRect().top + scrollY;
       scrollTo({ top: next + innerHeight * 0.6, behavior: "instant" });
     });
     await expect.poll(() => maxWarp(page), { timeout: 60_000 }).toBeGreaterThan(0);

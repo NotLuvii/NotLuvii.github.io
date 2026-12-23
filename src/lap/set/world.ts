@@ -1,10 +1,11 @@
 import { Color, Fog, Group, type Object3D, type PerspectiveCamera, type Scene, type Texture, type WebGLRenderer } from "three";
 import { lap } from "../../content";
-import { chapterAt, screensAt, type StopId } from "../chapters";
+import { chapterAt, screensAt, SPANS, type StopId } from "../chapters";
 import type { Vec3 } from "../keyframes";
-import { passageAt } from "../look/passage";
+import { passageAt, runAt } from "../look/passage";
 import { isLight, type Tier } from "../tier";
-import { buildSet, type SetProps } from "./build";
+import { AIR } from "./air";
+import { buildGate, buildSet, type SetProps } from "./build";
 import { buildCar, type Car } from "./car";
 import { partsAt } from "./choreography";
 import { buildDust } from "./dust";
@@ -12,10 +13,12 @@ import { buildFloor, type Floor } from "./floor";
 import { buildHaze } from "./haze";
 import { createLaunch, heard, type Launch } from "./launch";
 import { buildRig, createStudios } from "./rig";
-import { carAt, LOOKS } from "./sets";
+import { carAt, LOOKS, mixLook, type SetLook } from "./sets";
+import { buildStream } from "./stream";
 
-/* The lap's world: one stage, set seven ways. The haze, the floor, the lamps, the dust and the car are
-   always there and only change; what else stands on a set is shown while its chapter plays. */
+/* The lap's world: one road, with seven sets along it. The car stays at the middle and the road runs under
+   it (look/passage.ts). The haze, the floor, the lamps, the dust and the car are always there and only change;
+   what else stands on a set comes and goes with it. */
 
 export type World = {
   group: Group;
@@ -47,9 +50,11 @@ export type World = {
   part(name: string): Vec3 | null;
 };
 
-/** How much of the lamps and the studio is left on the car while the light between two chapters is at its
-    height: it passes as a silhouette, and what it reflects can change unseen. */
-const SHADE = 0.05;
+/** How much of the lamps and the studio is left on the car right under the gantry: in its shadow, what the
+    paintwork reflects changes unseen. */
+const SHADE = 0.12;
+/** The shadow's half-length on the road, in metres. */
+const SHADOW = 5;
 const REST = createLaunch().still(0);
 const FINISH = lap.stops.length - 1;
 
@@ -64,8 +69,11 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
   const floor = buildFloor(tier);
   const rig = buildRig();
   const dust = buildDust(isLight(tier) ? 160 : 420);
-  group.add(haze.mesh, floor.mesh, rig.group, dust.points);
-  const sets = new Map<StopId, SetProps>(ids.map((id) => [id, buildSet(id, tier)]));
+  const stream = buildStream(isLight(tier) ? 120 : 260);
+  const gate = buildGate();
+  void document.fonts?.load(`800 40px "Archivo Variable"`).then(gate.paint);
+  group.add(haze.mesh, floor.mesh, rig.group, dust.points, stream.mesh, gate.group);
+  const sets = new Map<StopId, SetProps>(ids.map((id) => [id, buildSet(id)]));
   for (const [id, s] of sets) {
     s.group.name = `set:${id}`;
     s.group.visible = false;
@@ -84,7 +92,8 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
   let launch = REST;
   let clock = NaN;
   let started = NaN;
-  let light = false;
+  let look: SetLook = LOOKS.grid;
+  let shown: StopId[] = [];
 
   return {
     group,
@@ -95,48 +104,63 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       const { index, local } = chapterAt(t);
       const id = ids[index];
       if (Number.isNaN(started)) started = time;
-      if (id !== showing) sets.get(showing)!.group.visible = false;
       showing = id;
-      const set = sets.get(id)!;
-      set.group.visible = true;
-      const look = LOOKS[id];
+      const way = passageAt(t);
+      const run = runAt(t);
+      look = way.from === way.to ? LOOKS[id] : mixLook(LOOKS[way.from], LOOKS[way.to], way.turn);
       const dt = Number.isNaN(clock) ? 0 : Math.max(0, time - clock);
       clock = time;
       const into = heard(screensAt(t, FINISH), screensAt(scroll, FINISH));
       launch = still ? finish.still(into) : finish.step(into, dt, there);
       // At the finish each column of lamps lights the set a little more, and lights out leaves it dim.
       const lit = index === FINISH ? 0.16 + 0.168 * launch.lit : 1;
-      const flood = passageAt(t).flood;
-      const seen = 1 - (1 - SHADE) * flood;
+      const seen = way.gate === undefined ? 1 : 1 - (1 - SHADE) * Math.exp(-((way.gate / SHADOW) ** 2));
       haze.set(index === FINISH ? { ...look.haze, glow: look.haze.glow.map((c) => c * lit) as unknown as Vec3 } : look.haze, time, camera);
-      floor.set(look.floor);
+      floor.set(look.floor, run);
       rig.set(look.rig, seen, lit);
       scene.environment = studios.of(look.studio);
       scene.environmentIntensity = look.shine * seen;
       fog.color.setRGB(...look.haze.haze);
       [fog.near, fog.far] = look.fog;
+      AIR.uAir.value.set(...look.fog);
+      AIR.uAirColor.value.setRGB(...look.haze.haze);
       background.setRGB(...look.haze.haze);
-      light = look.ink === "dark";
-      dust.set({ ...look.dust, time, camera, height: renderer.domElement.height });
-      set.update(local, time, time - started, launch.lit);
-      set.trails?.set({ color: look.hue, head: Math.min(1, 0.25 + local * 1.4), time, power: look.trails });
+      dust.set({ ...look.dust, time, camera, height: renderer.domElement.height, run });
+      for (const gone of shown) if (!way.sets.some((s) => s.id === gone)) sets.get(gone)!.group.visible = false;
+      shown = way.sets.map((s) => s.id);
+      for (const { id: which, z } of way.sets) {
+        const set = sets.get(which)!;
+        set.group.visible = true;
+        set.group.position.z = z;
+        const into = screensAt(t, ids.indexOf(which));
+        const left = SPANS[which] - into;
+        const at = Math.min(1, Math.max(0, into / SPANS[which]));
+        set.update({ local: at, into, left, time, started: time - started, lit: launch.lit });
+        set.trails?.set({ color: LOOKS[which].hue, head: Math.min(1, 0.25 + at * 1.4), time, power: LOOKS[which].trails });
+      }
+      const hues = [LOOKS[way.from].hue, LOOKS[way.to].hue] as const;
+      stream.set({ from: hues[0], to: hues[1], turn: way.turn, speed: way.flood, run });
+      gate.set({ z: way.gate, to: way.to, turn: way.turn, from: hues[0], hue: hues[1] });
       if (car) {
         const p = carAt(id, local, time, launch);
         const moved = partsAt(t);
+        // In the white garage its line is the grid's red again.
+        const of = (stop: StopId) => LOOKS[stop === "paddock" ? "grid" : stop].hue;
+        const line = of(way.from).map((c, i) => c + (of(way.to)[i] - c) * way.turn) as unknown as Vec3;
         for (const [part, k] of Object.entries(raised)) {
           const p = moved[part] ?? { at: [0, 0, 0], turn: [0, 0, 0] };
           moved[part] = { ...p, at: [p.at[0], p.at[1] + 0.2 * k, p.at[2]] };
         }
         open = p.open;
         apart = Object.keys(moved);
-        car.set({ at: p.at, turn: p.turn, open: p.open, apart: moved, squat: p.squat, scan: p.scan, roll: p.drive / WHEEL, hue: id === "paddock" ? LOOKS.grid.hue : look.hue, heat: p.heat, lamp: p.lamp });
+        car.set({ at: p.at, turn: p.turn, open: p.open, apart: moved, squat: p.squat + way.push, scan: p.scan, roll: (p.drive + run) / WHEEL, hue: line, heat: p.heat, lamp: p.lamp });
         // Its shadow lies under it, and thins as its floor comes away.
         const spot = floor.mesh.userData.car as number[];
-        [spot[0], spot[1], spot[2], spot[3]] = [p.at[0], p.at[2], p.turn, (light ? 0.75 : 0.95) * (1 - 0.45 * p.open)];
+        [spot[0], spot[1], spot[2], spot[3]] = [p.at[0], p.at[2], p.turn, (look.ink === "dark" ? 0.75 : 0.95) * (1 - 0.45 * p.open)];
       }
     },
     before(r, s, c) {
-      if (LOOKS[showing].floor.shine > 0) floor.reflect(r, s, c, [dust.points]);
+      if (look.floor.shine > 0) floor.reflect(r, s, c, [dust.points]);
     },
     async car(model, shadow, ready) {
       const built = buildCar(model);
@@ -160,7 +184,9 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
     resize: (w, h) => floor.resize(w, h),
     retier: floor.retier,
     all(show) {
-      for (const [id, s] of sets) s.group.visible = show || id === showing;
+      for (const [id, s] of sets) s.group.visible = show || shown.includes(id);
+      if (show) stream.mesh.visible = gate.group.visible = true;
+      else stream.mesh.visible = gate.group.visible = false;
     },
     ahead: () => studios.next(ids.map((id) => LOOKS[id].studio)),
     refresh: () => studios.clear(),

@@ -2,13 +2,13 @@ import { type Group, Mesh, type ShaderMaterial, type CanvasTexture } from "three
 import { lap } from "../../content";
 import { countsAt, frameUrl, loadOrder, nearest, viewAt, type Form, type Manifest } from "../../sequence";
 import { chapterAt } from "../chapters";
-import { canvasSize, coverRect, frameAt, READING, type ToolStop } from "../screens";
+import { canvasSize, coverRect, READING, screenFrame, type ToolStop } from "../screens";
 import type { Tier } from "../tier";
 import { panelTexture } from "./led";
 import { paintTower, rowsLit, towerRows, type Row, type Tower } from "./tower";
 
 /* The recordings on the lap's screens, in a chunk of their own after the first chapter's parts: each tool on
-   the LED wall of its set, and the F1 simulator's race on the pit lane's. Each plays across its chapter's
+   the LED wall of its set, and the pit lane's three on one that moves between them. Each plays across its chapter's
    reading window, scrubbed by the lap. A recording's frames load only while the reader is within one chapter
    of it, and are let go two chapters away; a screen shows the nearest frame it has, or stays dark. A
    screen's canvas is redrawn, and its texture uploaded, only when what it shows changes. */
@@ -16,12 +16,12 @@ import { paintTower, rowsLit, towerRows, type Row, type Tower } from "./tower";
 export type ScreenState = { frame: number; loaded: number; frames: number; drawn: number; counts?: { car: number; bus: number; truck: number } };
 
 /** Frames fetched at once per recording. */
-const CONCURRENCY = 4;
+const CONCURRENCY = 6;
 const TOOLS: { stop: ToolStop; name: string }[] = [
-  { stop: "scam-detection", name: "scam" },
-  { stop: "resume-analyzer", name: "resume" },
+  { stop: "f1-simulator", name: "f1" },
+  { stop: "lap-delta", name: "delta" },
   { stop: "vehicle-counter", name: "traffic" },
-  { stop: "pit-lane", name: "f1" },
+  { stop: "pit-lane", name: "pit" },
 ];
 
 type Screen = {
@@ -45,12 +45,12 @@ type Screen = {
 
 export function createScreens(world: Group, tier: Tier, base: string) {
   const stops = lap.stops.map((s) => s.id as string);
-  // The timing tower beside Sector 2's screen, painted once the resume's recording says what it found.
-  const towerStop = stops.indexOf("resume-analyzer");
+  // The timing tower beside Sector 2's screen, painted once its recording says who gained where.
+  const towerStop = stops.indexOf("lap-delta");
   let tower: { rows: Row[]; paint: Tower; lit: number } | undefined;
   let found: Row[] | undefined;
   const screens: Screen[] = [];
-  /** The tower needs both its model and what the resume's recording found, in whichever order they come. */
+  /** The tower needs both its model and what the recording found, in whichever order they come. */
   function raiseTower() {
     const prop = found && !tower ? world.getObjectByName("tower-row-0")?.parent : undefined;
     if (found && prop) tower = { rows: found, paint: paintTower(prop, found, tier), lit: -1 };
@@ -87,8 +87,8 @@ export function createScreens(world: Group, tier: Tier, base: string) {
       .then((m) => {
         s.form = m.desktop;
         const r = m.result;
-        if (s.stop === "resume-analyzer" && r?.matched && r.missing) {
-          found = towerRows({ matched: r.matched, missing: r.missing });
+        if (s.stop === "lap-delta" && r?.rows && r.colours) {
+          found = towerRows({ rows: r.rows, colours: r.colours, drivers: r.drivers ?? [] });
           raiseTower();
         }
       })
@@ -167,7 +167,7 @@ export function createScreens(world: Group, tier: Tier, base: string) {
         else release(s);
         const form = s.form;
         if (!form || !s.ready.length) continue;
-        const want = index < s.index ? 0 : index > s.index ? form.frames - 1 : frameAt(local, READING[s.stop], form.frames);
+        const want = index < s.index ? 0 : index > s.index ? form.frames - 1 : screenFrame(s.stop, local, form);
         const f = nearest(s.ready, want);
         if (f < 0 || (f === s.shown && !s.dirty)) continue;
         draw(s, f);
@@ -175,12 +175,12 @@ export function createScreens(world: Group, tier: Tier, base: string) {
       }
       if (tower) {
         const n = tower.rows.length;
-        tower.lit = index < towerStop ? 0 : index > towerStop ? n : rowsLit(local, READING["resume-analyzer"], n);
+        tower.lit = index < towerStop ? 0 : index > towerStop ? n : rowsLit(local, READING["lap-delta"], n);
         if (tower.paint.light(tower.lit)) changed = true;
       }
       return changed;
     },
-    /** The tower's rows and how many are lit (null until the resume's recording says what it found). */
+    /** The tower's rows and how many are lit (null until the recording says what it found). */
     tower(): { rows: Row[]; lit: number } | null {
       return tower ? { rows: tower.rows, lit: tower.lit } : null;
     },

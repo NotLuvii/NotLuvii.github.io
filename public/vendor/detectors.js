@@ -2,6 +2,20 @@
  * Scam / Fraud Detection - Rule-based detectors for emails, SMS, and listings.
  */
 
+// One line per warning sign. A rule that matched more than once is one line with its points added up.
+function tally(issues) {
+  const lines = new Map();
+  for (const issue of issues) {
+    const line = lines.get(issue.msg);
+    if (!line) lines.set(issue.msg, { ...issue, found: [...(issue.found || [])] });
+    else {
+      line.points = (line.points || 0) + (issue.points || 0);
+      line.found.push(...(issue.found || []));
+    }
+  }
+  return [...lines.values()];
+}
+
 const Detectors = {
   // ---- PHISHING EMAIL ----
   phishing: {
@@ -26,20 +40,20 @@ const Detectors = {
 
       this.urgencyWords.forEach(w => {
         if (lower.includes(w)) {
-          issues.push({ type: 'urgency', msg: `Urgency language: "${w}"` });
+          issues.push({ type: 'urgency', msg: `Urgency language: "${w}"`, points: 15 });
           score += 15;
         }
       });
 
       const hasGenericGreeting = this.genericGreetings.some(g => lower.startsWith(g) || lower.includes('\n' + g));
       if (hasGenericGreeting) {
-        issues.push({ type: 'greeting', msg: 'Generic greeting (e.g. "Dear Customer")' });
+        issues.push({ type: 'greeting', msg: 'Generic greeting (e.g. "Dear Customer")', points: 20, found: this.genericGreetings.filter(g => lower.startsWith(g) || lower.includes('\n' + g)) });
         score += 20;
       }
 
       this.suspiciousDomains.forEach(d => {
         if (lower.includes(d)) {
-          issues.push({ type: 'domain', msg: `Suspicious domain-like text: "${d}"` });
+          issues.push({ type: 'domain', msg: `Suspicious domain-like text: "${d}"`, points: 25 });
           score += 25;
         }
       });
@@ -47,17 +61,17 @@ const Detectors = {
       const links = text.match(this.linkPatterns[0]) || [];
       const shortLinks = text.match(this.linkPatterns[1]);
       if (shortLinks && shortLinks.length > 0) {
-        issues.push({ type: 'link', msg: 'Shortened or suspicious links (bit.ly, tinyurl, etc.)' });
+        issues.push({ type: 'link', msg: 'Shortened or suspicious links (bit.ly, tinyurl, etc.)', points: 20, found: shortLinks });
         score += 20;
       }
       if (links.length > 2) {
-        issues.push({ type: 'link', msg: `Multiple links (${links.length}) - common in phishing` });
+        issues.push({ type: 'link', msg: `Multiple links (${links.length}) - common in phishing`, points: 10 });
         score += 10;
       }
 
       this.requestPatterns.forEach(re => {
         if (re.test(text)) {
-          issues.push({ type: 'request', msg: 'Asks for sensitive info or to click/verify' });
+          issues.push({ type: 'request', msg: 'Asks for sensitive info or to click/verify', points: 25, found: text.match(re) });
           score += 25;
           re.lastIndex = 0;
         }
@@ -65,13 +79,13 @@ const Detectors = {
 
       const excessivePunctuation = (text.match(/!|\?/g) || []).length > 3;
       if (excessivePunctuation) {
-        issues.push({ type: 'tone', msg: 'Excessive exclamation marks or question marks' });
+        issues.push({ type: 'tone', msg: 'Excessive exclamation marks or question marks', points: 10 });
         score += 10;
       }
 
       const risk = Math.min(100, score);
       const level = risk >= 70 ? 'high' : risk >= 40 ? 'medium' : 'low';
-      return { risk, level, issues: [...new Map(issues.map(i => [i.msg, i])).values()] };
+      return { risk, level, issues: tally(issues) };
     }
   },
 
@@ -93,35 +107,35 @@ const Detectors = {
 
       this.scamPhrases.forEach(phrase => {
         if (lower.includes(phrase)) {
-          issues.push({ type: 'phrase', msg: `Scam-like phrase: "${phrase}"` });
+          issues.push({ type: 'phrase', msg: `Scam-like phrase: "${phrase}"`, points: 18 });
           score += 18;
         }
       });
 
-      if (this.shortUrlPattern.test(text)) {
-        issues.push({ type: 'link', msg: 'Shortened URL - often used in SMS scams' });
+      if (text.search(this.shortUrlPattern) !== -1) {
+        issues.push({ type: 'link', msg: 'Shortened URL - often used in SMS scams', points: 25, found: text.match(this.shortUrlPattern) });
         score += 25;
       }
 
       const numbers = text.match(this.numberPattern) || [];
       if (numbers.length >= 2) {
-        issues.push({ type: 'numbers', msg: 'Multiple long number sequences (account/code impersonation)' });
+        issues.push({ type: 'numbers', msg: 'Multiple long number sequences (account/code impersonation)', points: 15, found: numbers });
         score += 15;
       }
 
       if (text.length < 20 && (lower.includes('http') || lower.includes('click'))) {
-        issues.push({ type: 'short', msg: 'Very short message with link - typical smishing' });
+        issues.push({ type: 'short', msg: 'Very short message with link - typical smishing', points: 20 });
         score += 20;
       }
 
       if (lower.includes('reply') && lower.includes('yes') || lower.includes('reply y')) {
-        issues.push({ type: 'reply', msg: 'Asks you to reply to confirm - common in subscription fraud' });
+        issues.push({ type: 'reply', msg: 'Asks you to reply to confirm - common in subscription fraud', points: 15 });
         score += 15;
       }
 
       const risk = Math.min(100, score);
       const level = risk >= 60 ? 'high' : risk >= 35 ? 'medium' : 'low';
-      return { risk, level, issues: [...new Map(issues.map(i => [i.msg, i])).values()] };
+      return { risk, level, issues: tally(issues) };
     }
   },
 
@@ -143,36 +157,36 @@ const Detectors = {
 
       this.redFlags.forEach(phrase => {
         if (lower.includes(phrase)) {
-          issues.push({ type: 'redflag', msg: `Listing red flag: "${phrase}"` });
+          issues.push({ type: 'redflag', msg: `Listing red flag: "${phrase}"`, points: 22 });
           score += 22;
         }
       });
 
       const vagueCount = this.vagueLanguage.filter(v => lower.includes(v)).length;
       if (vagueCount >= 2) {
-        issues.push({ type: 'vague', msg: 'Vague or generic description (avoids specifics)' });
+        issues.push({ type: 'vague', msg: 'Vague or generic description (avoids specifics)', points: 15 });
         score += 15;
       }
 
       if (lower.includes('price') && (lower.includes('negotiable') || lower.includes('obo')) && text.length < 200) {
-        issues.push({ type: 'price', msg: 'Very short ad with "negotiable" or "OBO" - rush to move off platform' });
+        issues.push({ type: 'price', msg: 'Very short ad with "negotiable" or "OBO" - rush to move off platform', points: 10 });
         score += 10;
       }
 
-      const hasPrice = this.pricePattern.test(text);
+      const hasPrice = text.search(this.pricePattern) !== -1;
       if (hasPrice && (lower.includes('contact') || lower.includes('email')) && !lower.includes('message me on')) {
-        issues.push({ type: 'contact', msg: 'Pushes contact outside platform (email/phone instead of in-app)' });
+        issues.push({ type: 'contact', msg: 'Pushes contact outside platform (email/phone instead of in-app)', points: 20 });
         score += 20;
       }
 
       if (text.length < 80 && (lower.includes('sell') || lower.includes('selling'))) {
-        issues.push({ type: 'short', msg: 'Very short listing - scam ads often lack detail' });
+        issues.push({ type: 'short', msg: 'Very short listing - scam ads often lack detail', points: 12 });
         score += 12;
       }
 
       const risk = Math.min(100, score);
       const level = risk >= 55 ? 'high' : risk >= 30 ? 'medium' : 'low';
-      return { risk, level, issues: [...new Map(issues.map(i => [i.msg, i])).values()] };
+      return { risk, level, issues: tally(issues) };
     }
   },
 
@@ -214,7 +228,7 @@ const Detectors = {
         return {
           risk: 100,
           level: 'high',
-          issues: [{ type: 'invalid', msg: 'This is not a valid URL.' }]
+          issues: [{ type: 'invalid', msg: 'This is not a valid URL.', points: 100 }]
         };
       }
 
@@ -242,7 +256,7 @@ const Detectors = {
         // Typosquatting: looks like a brand but wrong spelling
         for (const { name, pattern } of this.typosquatPatterns) {
           if (pattern.test(hostname)) {
-            issues.push({ type: 'typosquat', msg: `Domain looks like "${name}" but may be misspelled or fake.` });
+            issues.push({ type: 'typosquat', msg: `Domain looks like "${name}" but may be misspelled or fake.`, points: 55 });
             score += 55;
             break;
           }
@@ -252,59 +266,59 @@ const Detectors = {
         if (hostname.includes('amazon.com.') || hostname.includes('ebay.com.') || hostname.includes('paypal.com.')) {
           const afterBrand = hostname.split(/amazon\.com\.|ebay\.com\.|paypal\.com\./)[1];
           if (afterBrand && afterBrand.length > 0) {
-            issues.push({ type: 'subdomain', msg: 'Domain uses brand name as subdomain of another site (common phishing).' });
+            issues.push({ type: 'subdomain', msg: 'Domain uses brand name as subdomain of another site (common phishing).', points: 60 });
             score += 60;
           }
         }
 
         // Hyphen / extra words in “brand” domain (e.g. amazon-secure.com, ebay-verify.net)
         if (/\b(amazon|ebay|paypal|apple|microsoft)-[a-z]+\./i.test(hostname)) {
-          issues.push({ type: 'fake', msg: 'Brand name with hyphen and extra word (e.g. amazon-secure.com) — often fake.' });
+          issues.push({ type: 'fake', msg: 'Brand name with hyphen and extra word (e.g. amazon-secure.com) — often fake.', points: 50 });
           score += 50;
         }
 
         // Suspicious TLD for shopping
         const tld = hostname.includes('.') ? '.' + hostname.split('.').pop() : '';
         if (this.suspiciousTlds.some(s => tld === s)) {
-          issues.push({ type: 'tld', msg: `Suspicious top-level domain (${tld}) for a shopping or brand site.` });
+          issues.push({ type: 'tld', msg: `Suspicious top-level domain (${tld}) for a shopping or brand site.`, points: 35 });
           score += 35;
         }
 
         // Generic “could be anything” if it has brand-like keywords but not official
         if (/amazon|ebay|paypal|apple|microsoft|walmart|bank/i.test(hostname) && score === 0) {
-          issues.push({ type: 'unknown', msg: 'Domain contains brand-like words but is not in the official list — verify separately.' });
+          issues.push({ type: 'unknown', msg: 'Domain contains brand-like words but is not in the official list — verify separately.', points: 30 });
           score += 30;
         }
       }
 
       // ---- Shortened URL ----
       if (this.shortenedHosts.test(hostname)) {
-        issues.push({ type: 'short', msg: 'Shortened URL — real destination is hidden. Do not trust for shopping or login links.' });
+        issues.push({ type: 'short', msg: 'Shortened URL — real destination is hidden. Do not trust for shopping or login links.', points: Math.max(0, 50 - score) });
         score = Math.max(score, 50);
       }
 
       // ---- IP address ----
       const ipV4 = /^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/;
       if (ipV4.test(hostname)) {
-        issues.push({ type: 'ip', msg: 'Host is an IP address, not a domain name — common in phishing.' });
+        issues.push({ type: 'ip', msg: 'Host is an IP address, not a domain name — common in phishing.', points: 40 });
         score += 40;
       }
 
       // ---- HTTP ----
       if (protocol === 'http:') {
-        issues.push({ type: 'http', msg: 'Link uses HTTP (not HTTPS). Legit shopping sites use HTTPS.' });
+        issues.push({ type: 'http', msg: 'Link uses HTTP (not HTTPS). Legit shopping sites use HTTPS.', points: 25 });
         score += 25;
       }
 
       // ---- Suspicious path on non-official domain ----
       if (!isOfficial && this.suspiciousPathSegments.some(seg => path.includes(seg))) {
-        issues.push({ type: 'path', msg: 'URL path suggests login/verify/account — risky if domain is not official.' });
+        issues.push({ type: 'path', msg: 'URL path suggests login/verify/account — risky if domain is not official.', points: 20 });
         score += 20;
       }
 
       const risk = Math.min(100, score);
       const level = risk >= 55 ? 'high' : risk >= 35 ? 'medium' : 'low';
-      const uniqueIssues = [...new Map(issues.map(i => [i.msg, i])).values()];
+      const uniqueIssues = tally(issues);
       return { risk, level, issues: uniqueIssues };
     }
   }

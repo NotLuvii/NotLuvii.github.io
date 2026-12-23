@@ -191,7 +191,7 @@ test.describe("the screens and their models", () => {
     await expect.poll(() => page.evaluate(() => window.__lap!.screens() !== null), { timeout: 30_000 }).toBe(true);
     release();
     await settled(page);
-    for (const stop of ["vehicle-counter", "resume-analyzer", "scam-detection"] as const) {
+    for (const stop of ["vehicle-counter", "lap-delta", "f1-simulator"] as const) {
       await page.evaluate((id) => document.getElementById(id)!.scrollIntoView({ behavior: "instant" }), stop);
       await expect.poll(() => page.evaluate((s) => window.__lap!.screens()![s].drawn, stop), { timeout: 30_000 }).toBeGreaterThan(0);
     }

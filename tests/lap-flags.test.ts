@@ -80,7 +80,8 @@ describe("the address's #hash", () => {
 
 describe("old addresses", () => {
   it("maps old ids to where they are on the lap", () => {
-    expect(startId("#work")).toBe("scam-detection");
+    expect(startId("#work")).toBe("f1-simulator");
+    expect(startId("#more")).toBe("pit-lane");
     expect(startId("#top")).toBe("grid");
     expect(startId("#try")).toBe("scam-detection");
     expect(startId("#pit-lane")).toBe("pit-lane");

@@ -1,6 +1,6 @@
 /**
  * "Try it on your own text": the scam detection tool's own rules (public/vendor/detectors.js, a verbatim
- * copy from its redesign-2026 branch) running in the page.
+ * copy from its portfolio-2026 branch) running in the page.
  *
  * Two guards sit outside the copy, against defects in the tool itself, both described in its case study:
  * - some of its regular expressions are global and reused with test(), so a second check could miss what

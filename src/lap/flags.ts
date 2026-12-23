@@ -39,7 +39,7 @@ export function parseFlags(search: string): Flags {
 }
 
 /** The basic page's old section ids, and where each now is on the lap: old links still land. */
-export const LEGACY: Record<string, string> = { work: "scam-detection", top: "grid", try: "scam-detection" };
+export const LEGACY: Record<string, string> = { work: "f1-simulator", top: "grid", more: "pit-lane", try: "scam-detection" };
 
 /** Where an address's #hash starts the lap: the id it names, or where an old id now is. */
 export function startId(hash: string): string {

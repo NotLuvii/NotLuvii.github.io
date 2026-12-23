@@ -1,8 +1,7 @@
 import { PerspectiveCamera } from "three";
 import { describe, expect, it } from "vitest";
-import { lap, more } from "../src/content";
+import { lap, pit } from "../src/content";
 import { leader, toScreen } from "../src/lap/pins";
-import { PROJECTS } from "../src/lap/projects";
 import { OPEN } from "../src/lap/set/car";
 
 describe("the lines from the skills to the car's parts", () => {
@@ -21,9 +20,8 @@ describe("the lines from the skills to the car's parts", () => {
     for (const { part } of [...lap.car.skills, ...Object.values(lap.car.why), ...Object.values(lap.car.whyPit)]) expect(has, part).toContain(part);
   });
 
-  it("every project after the first says why its part is out", () => {
-    expect(more.length).toBe(PROJECTS.length);
-    expect(Object.keys(lap.car.whyPit)).toEqual(PROJECTS.slice(1).map((p) => p.title));
+  it("every project in the pit lane says why its part is out", () => {
+    expect(Object.keys(lap.car.whyPit)).toEqual(pit.map((p) => p.id));
   });
 
   it("leaves a label from the side that faces the part, never across its words", () => {

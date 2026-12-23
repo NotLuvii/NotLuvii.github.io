@@ -1,10 +1,10 @@
 /* The words over the lap. Every panel is real text in the page, all the time; while the lap runs each one
    stands still over the scene, and shows only while its own shot does, so that one short thing is read at a
-   time and nothing is read against the light between two chapters. */
+   time and nothing is read while the car drives from one section to the next. */
 
 /** In screens of scroll: how long a panel takes to come or go, and how far it keeps from a chapter line. */
 export const FADE = 0.16;
-export const CLEAR = 0.3;
+export const CLEAR = 0.5;
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 

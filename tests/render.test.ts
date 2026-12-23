@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chapters, lap, roles, site } from "../src/content";
+import { atWork, chapters, lap, more, pit, roles, site } from "../src/content";
 import { esc, renderBody, renderHead, setTotals } from "../src/render";
 import { counter } from "../src/content";
 
@@ -23,6 +23,22 @@ describe("the page as written at build time", () => {
       }
       expect(body).toContain(esc(c.limitation));
     }
+  });
+
+  it("shows the pit lane's projects each with its picture, its words and its limitation, the checker with its own", () => {
+    for (const [i, p] of pit.entries()) {
+      const html = body.match(new RegExp(`<li class="tool" id="${p.id}"[\\s\\S]*?<!--/tool-->`))![0];
+      expect(html).toContain(`src="sequences/pit/still-${i + 1}.webp"`);
+      for (const w of [p.title, p.summary, p.shows, p.alt, p.limitation]) expect(html, w).toContain(esc(w));
+      expect(html.includes("data-checker")).toBe(!!p.tryIt);
+    }
+    expect(body.match(/data-checker/g)).toHaveLength(1);
+  });
+
+  it("lists the smaller projects, and with the experience what was built at work", () => {
+    const text = body.replace(/<[^>]+>/g, "");
+    for (const p of [...more, ...atWork]) for (const w of [p.title, p.summary]) expect(text).toContain(esc(w));
+    expect(body.indexOf(esc(atWork[0].title))).toBeGreaterThan(body.indexOf('id="experience"'));
   });
 
   it("keeps every role and its points, word for word", () => {

@@ -1,4 +1,4 @@
-import { about, chapters, checkerCopy, counter, education, footer, greeting, labels, lap, more, roles, site, thread, type Chapter, type CheckKind } from "./content";
+import { about, atWork, chapters, checkerCopy, counter, education, footer, greeting, labels, lap, more, pit, pitRecorded, roles, site, thread, type Chapter, type CheckKind, type PitProject, type Project } from "./content";
 
 /** Escape text for HTML. */
 export const esc = (s: string) =>
@@ -56,6 +56,12 @@ export function totals() {
 }
 
 export const stillSize = (c: Chapter, i: number) => stillSizes[c.sequence]?.[i] ?? [1280, c.device === "wide" ? 720 : 800];
+
+/** A pit project's picture: its moment of the one recording they share. */
+export function pitStill(i: number) {
+  const [w, h] = stillSizes.pit?.[i] ?? [1280, 800];
+  return `<img src="sequences/pit/still-${i + 1}.webp" width="${w}" height="${h}" alt="${esc(pit[i].alt)}" loading="lazy" decoding="async">`;
+}
 
 function moments(c: Chapter) {
   return c.moments
@@ -130,7 +136,6 @@ function chapter(c: Chapter, index: number) {
   </div>
   </div>
   <p class="recorded">${esc(c.recorded)}${c.credit ? ` ${esc(c.credit)}` : ""}</p>
-  ${c.sequence === "scam" ? checker() : ""}
   <p class="limit"><span class="limit-label">${esc(labels.knownLimitation)}</span> ${esc(c.limitation)}</p>
 </article>`;
 }
@@ -148,22 +153,34 @@ function threadSection(id: string, from: string[], to: string[], line: string, k
 </section>`;
 }
 
+/** A project in few words: its name, what it was for, what it does, its links. */
+export const entry = (p: Project) => `
+      <h3>${esc(p.title)}</h3>
+      <p class="meta">${esc([p.kind, p.year, p.note].filter(Boolean).join(", "))}</p>
+      <p>${esc(p.summary)}</p>${p.links ? `
+      <p class="more-links">${p.links.map((l) => link(l.label, l.href)).join("")}</p>` : ""}`;
+
+function pitProject(p: PitProject, i: number) {
+  return `
+    <li class="tool" id="${p.id}">
+      <figure>${pitStill(i)}<figcaption>${esc(p.shows)}</figcaption></figure>
+      <div class="tool-words">${entry(p)}
+        <p class="limit"><span class="limit-label">${esc(labels.knownLimitation)}</span> ${esc(p.limitation)}</p>
+      </div>${p.tryIt ? checker() : ""}
+    </li><!--/tool-->`;
+}
+
 function alsoBuilt() {
   return `
 <section class="section" id="more" aria-labelledby="more-title">
   <span id="pit-lane"></span>
   <h2 id="more-title" class="section-title">${esc(labels.alsoBuilt)}</h2>
-  <ul class="more-list">${more
-    .map(
-      (p) => `
-    <li>
-      <h3>${esc(p.title)}</h3>
-      <p class="meta">${esc([p.kind, p.year].filter(Boolean).join(", "))}${p.note ? ` · ${esc(p.note)}` : ""}</p>
-      <p>${figs(p.summary)}</p>
-      ${p.links ? `<p class="more-links">${p.links.map((l) => link(l.label, l.href)).join("")}</p>` : ""}
-    </li>`
-    )
-    .join("")}
+  <ol class="tools">${pit.map(pitProject).join("")}
+  </ol>
+  <p class="recorded">${esc(pitRecorded)}</p>
+  <ul class="more-list">${more.map((p) => `
+    <li>${entry(p)}
+    </li>`).join("")}
   </ul>
 </section>`;
 }
@@ -196,6 +213,11 @@ function experience() {
       </div>
     </li>
   </ol>
+  <h3 class="small-title at-work">${esc(labels.builtAtWork)}</h3>
+  <ul class="more-list">${atWork.map((p) => `
+    <li>${entry(p).replace(/<(\/?)h3>/g, "<$1h4>")}
+    </li>`).join("")}
+  </ul>
 </section>`;
 }
 
@@ -263,9 +285,9 @@ export function renderBody() {
   <div id="work" class="work">
     <h2 class="visually-hidden">${esc(labels.work)}</h2>
     ${chapter(chapters[0], 0)}
-    ${threadSection("thread-1", thread.phrases, thread.skills, thread.toResume, "chips")}
+    ${threadSection("thread-1", thread.drivers, thread.corners, thread.toDelta, "chips")}
     ${chapter(chapters[1], 1)}
-    ${threadSection("thread-2", thread.skills, ["", "", "", ""], thread.toTraffic, "boxes")}
+    ${threadSection("thread-2", thread.corners, ["", "", "", ""], thread.toTraffic, "boxes")}
     ${chapter(chapters[2], 2)}
   </div>
   ${alsoBuilt()}

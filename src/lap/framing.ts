@@ -29,10 +29,11 @@ export function frameFov(fov: number, aspect: number): number {
   return Math.min(100, (2 * Math.atan(Math.tan(rad(fov) / 2) * open) * 180) / Math.PI);
 }
 
-/** Where the picture's middle goes, in half-frames right and up, for a pose's `shift` (1: words at the left). */
-export function frameShift(shift: number, aspect: number): [number, number] {
+/** Where the picture's middle goes, in half-frames right and up, for a pose's `shift` (1: words at the left).
+    `centre`: how much of a tall screen's move up is taken back, 0–1, while no words stand at its foot. */
+export function frameShift(shift: number, aspect: number, centre = 0): [number, number] {
   // Between a tall screen and a wide one, a little of both.
   const wide = sideways(aspect);
   const further = 1 + 0.7 * Math.max(0, 1 - aspect / COMPOSED);
-  return [shift * ASIDE * further * wide, UP * (1 - wide)];
+  return [shift * ASIDE * further * wide, UP * (1 - wide) * (1 - centre)];
 }

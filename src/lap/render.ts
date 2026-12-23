@@ -1,8 +1,7 @@
-import { about, chapters, checkerCopy, education, greeting, labels, lap, roles, site, type Chapter, type Project, type Role } from "../content";
-import { checkerCard, esc, link, renderHead, stillSize, totals } from "../render";
+import { about, atWork, chapters, checkerCopy, education, greeting, labels, lap, pit, pitRecorded, roles, site, type Chapter, type PitProject, type Role } from "../content";
+import { checkerCard, entry, esc, link, pitStill, renderHead, stillSize, totals } from "../render";
 import { BEATS, globalT, SPANS, type StopId } from "./chapters";
 import { PATH } from "./path";
-import { PROJECTS } from "./projects";
 
 /* The 3D lap's HTML, written from src/content.ts at build time. Every word and figure is real text in the
    page, in the order the lap shows it. Each stop shows one short panel at a time beside its set; what is
@@ -66,7 +65,7 @@ function grid() {
       <h1 id="grid-title" class="display" aria-label="${esc(greeting.label)}">${esc(greeting.lead)} ${esc(greeting.phrases[0])}</h1>
       <p class="lede">${esc(lap.intro)} ${esc(site.lede)}</p>
       <p class="actions">
-        <a class="pill primary" href="#scam-detection">${esc(labels.seeWork)}</a>
+        <a class="pill primary" href="#f1-simulator">${esc(labels.seeWork)}</a>
         <a class="pill" href="${esc(site.resume)}" download>${esc(labels.resume)} <span class="pill-note">${esc(labels.pdf)}</span></a>
       </p>`,
     },
@@ -90,19 +89,17 @@ function workings(c: Chapter) {
       </ol>
       <p class="limit"><strong>${esc(labels.knownLimitation)}.</strong> ${esc(c.limitation)}</p>
       <p class="fine">${esc(c.recorded)}${c.credit ? ` ${esc(c.credit)}` : ""}</p>
-      <p class="links">${codeLinks(c)}</p>`,
+      <p class="links">${links(c)}</p>`,
     " wide"
   );
 }
-/** A tool's links off the page: the checker has a button of its own. */
-const codeLinks = (c: Chapter) => c.links.filter((l) => !l.href.startsWith("#")).map((l) => link(l.label, l.href)).join("");
+const links = (p: Pick<PitProject, "links">) => (p.links ?? []).map((l) => link(l.label, l.href)).join("");
 
 /** The scam detector's checker; its code loads the first time it opens. */
 const checkerSheet = () => sheet("try", checkerCopy.title, checkerCard(), " try");
 
 function tool(c: Chapter) {
   const id = c.id as StopId;
-  const scam = c.sequence === "scam";
   return stop(
     id,
     [
@@ -112,32 +109,45 @@ function tool(c: Chapter) {
       <p class="which">${esc(join(c.name, c.year))}</p>
       <h2 id="${id}-title" class="title">${esc(c.headline)}</h2>
       <p class="lede">${esc(c.lede)}</p>
-      <p class="actions">${scam ? opens("try", checkerCopy.title, "pill primary") : ""}${opens(`${id}-details`, lap.details)}</p>`,
+      <p class="actions">${opens(`${id}-details`, lap.details)}</p>`,
       },
       {
         html: `${c.sequence === "traffic" ? totals() : ""}
       <h3 class="subtitle">${esc(lap.limits)}</h3>
       <p class="lede">${esc(c.limitation)}</p>
-      <p class="links">${codeLinks(c)}</p>`,
+      <p class="links">${links(c)}</p>`,
       },
     ],
-    `${scam ? checkerSheet() : ""}${workings(c)}`
+    workings(c)
   );
 }
 
-/** The pit lane: a project at a time, each beside its board. */
+/** The pit lane: a project at a time, each running on the big screen. */
 function pitLane() {
-  const beat = (p: Project, i: number): Beat => ({
-    id: i === 0 ? "more" : undefined,
-    why: (lap.car.whyPit as Record<string, Why>)[p.title],
+  const beat = (p: PitProject, i: number): Beat => ({
+    id: p.id,
+    why: (lap.car.whyPit as Record<string, Why>)[p.id],
     html: `${i === 0 ? `
       <h2 id="pit-lane-title" class="which">${esc(labels.alsoBuilt)}</h2>` : ""}
       <h3 class="title">${esc(p.title)}</h3>
       <p class="meta">${esc(join(p.kind, p.year, p.note))}</p>
-      <p class="lede">${esc(p.summary)}</p>${p.links ? `
-      <p class="links">${p.links.map((l) => link(l.label, l.href)).join("")}</p>` : ""}`,
+      <p class="lede">${esc(p.summary)}</p>
+      <p class="actions">${p.tryIt ? opens("try", checkerCopy.title, "pill primary") : ""}${opens(`${p.id}-details`, lap.details)}</p>
+      <p class="links">${links(p)}</p>`,
   });
-  return stop("pit-lane", PROJECTS.map(beat));
+  const details = (p: PitProject, i: number) =>
+    sheet(
+      `${p.id}-details`,
+      p.title,
+      `
+      <p>${esc(p.summary)}</p>
+      <figure>${pitStill(i)}<figcaption>${esc(p.shows)}</figcaption></figure>
+      <p class="limit"><strong>${esc(labels.knownLimitation)}.</strong> ${esc(p.limitation)}</p>
+      <p class="fine">${esc(pitRecorded)}</p>
+      <p class="links">${links(p)}</p>`,
+      " wide"
+    );
+  return stop("pit-lane", pit.map(beat), checkerSheet() + pit.map(details).join(""));
 }
 
 /** The paddock: a job at a time while the car comes apart, the degree, how they work, and the skills on
@@ -171,7 +181,12 @@ function paddock() {
           <p class="meta">${esc(join(education.school, education.place, education.date))}</p>
           <p>${esc(labels.coursework)} ${esc(education.coursework)}</p>
         </li>
-      </ol>`,
+      </ol>
+      <h3 class="subtitle">${esc(labels.builtAtWork)}</h3>
+      <ul class="stints">${atWork.map((p) => `
+        <li>${entry(p).replace(/<(\/?)h3>/g, "<$1h4>")}
+        </li>`).join("")}
+      </ul>`,
     " wide"
   );
   const more = sheet("interests", lap.moreAbout, `
@@ -221,7 +236,6 @@ function finish() {
 }
 
 export function renderLapBody() {
-  const [scam, resume, traffic] = chapters;
   return `<header class="hud" data-hud>
   <a class="skip" href="basic.html">${esc(lap.skip)}</a>
   <a class="wordmark" href="#grid">${esc(site.name)}</a>
@@ -239,7 +253,7 @@ export function renderLapBody() {
 <canvas id="gl" aria-hidden="true"></canvas>
 <script type="application/json" id="lap-sizes">${inlineJson(assetSizes_)}</script>
 <div class="veil" data-veil aria-hidden="true"></div>
-<main id="track">${grid()}${tool(scam)}${tool(resume)}${tool(traffic)}${pitLane()}${paddock()}${finish()}
+<main id="track">${grid()}${chapters.map(tool).join("")}${pitLane()}${paddock()}${finish()}
 </main>`;
 }
 

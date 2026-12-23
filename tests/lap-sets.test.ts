@@ -1,11 +1,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { lap, more, roles } from "../src/content";
+import { lap, roles } from "../src/content";
 import { BEATS, type StopId } from "../src/lap/chapters";
-import { projectAt, PROJECTS } from "../src/lap/projects";
-import { BOARDS, carAt, lightsLit, LOOKS, boardUp } from "../src/lap/set/sets";
-import { SPANS } from "../src/lap/chapters";
-import { FADE } from "../src/lap/panels";
+import { projectAt } from "../src/lap/projects";
+import { carAt, lightsLit, LOOKS, screenUp } from "../src/lap/set/sets";
 
 const ids = lap.stops.map((s) => s.id) as StopId[];
 
@@ -62,12 +60,6 @@ describe("the sets", () => {
 });
 
 describe("the pit lane's projects", () => {
-  it("are all of them, the F1 simulator first", () => {
-    expect(PROJECTS[0].title).toBe("F1 Driver Performance Indicator");
-    expect(PROJECTS.map((p) => p.title).sort()).toEqual(more.map((p) => p.title).sort());
-    expect(BOARDS).toBe(PROJECTS.length - 1);
-  });
-
   it("each has an equal share of the chapter", () => {
     expect(projectAt(0, 7)).toBe(0);
     expect(projectAt(0.5, 7)).toBe(3);
@@ -75,15 +67,13 @@ describe("the pit lane's projects", () => {
     expect(projectAt(-1, 7)).toBe(0);
   });
 
-  it("each board stands alone while its panel is read, and none jumps", () => {
-    const n = BOARDS + 1;
-    const share = FADE / (SPANS["pit-lane"] / n);
-    const all = (here: number) => Array.from({ length: n }, (_, k) => boardUp(k, here, n));
-    for (let k = 0; k < n; k++)
-      for (const x of [share, 0.5, 1 - share]) expect(all(k + x).map((up) => Math.round(up * 1000) / 1000), `${k} at ${x}`).toEqual(all(0).map((_, i) => (i === k ? 1 : 0)));
+  it("each one's screen stands alone while its panel is read, and none jumps", () => {
+    const n = BEATS["pit-lane"];
+    const all = (here: number) => Array.from({ length: n }, (_, k) => screenUp(k, here, n));
+    for (let k = 0; k < n; k++) for (const x of [0.17, 0.5, 0.85]) expect(all(k + x), `${k} at ${x}`).toEqual(all(0).map((_, i) => (i === k ? 1 : 0)));
     // The chapter opens on the first and closes on the last.
-    expect(boardUp(0, 0, n)).toBe(1);
-    expect(boardUp(n - 1, n, n)).toBe(1);
-    for (let h = 0; h < n; h += 0.01) all(h).forEach((up, k) => expect(Math.abs(boardUp(k, h + 0.01, n) - up), `${k} at ${h}`).toBeLessThan(0.12));
+    expect(screenUp(0, 0, n)).toBe(1);
+    expect(screenUp(n - 1, n, n)).toBe(1);
+    for (let h = 0; h < n; h += 0.01) all(h).forEach((up, k) => expect(Math.abs(screenUp(k, h + 0.01, n) - up), `${k} at ${h}`).toBeLessThan(0.12));
   });
 });

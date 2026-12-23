@@ -2,7 +2,6 @@ import { ShaderMaterial, type Texture, Vector2, Vector3 } from "three";
 import { BLOOM } from "./bloom";
 import type { FxName } from "./fx";
 import { COMMON } from "./shaders";
-import { CAR_ALPHA } from "../set/car";
 
 /** Film grain, in display space: its amplitude in the shadows and in the highlights. Fine enough that two
     frames at the same pose differ by more than 3 levels in under 40% of pixels. It changes only on frames
@@ -30,40 +29,6 @@ export const CA = { px: 1.2, warpGain: 9, flash: 0.6, zoom: 0.07, tint: 0.12 };
 /** The lens's slow drift, in UV: the image breathes by about 1.7 px at 1440 wide, never still, never
     noticed (the reference's "slow wobble of the UVs"). Part of the lens, so it goes with the CA. */
 export const LENS_DRIFT = 0.0012;
-
-/* Between two chapters: light trails rush out from the middle of the frame, thicken until nothing else is
-   seen, and thin out again over the next set, turning from one chapter's hue to the other's from the middle
-   outwards. How far it has run follows the scroll. */
-const TUNNEL = /* glsl */ `
-  float trailNoise(float a, float cells, float z, float seed) {
-    float id = floor(a * cells);
-    float h = hash12(vec2(id, seed));
-    float across = abs(fract(a * cells) - 0.5) * 2.0;
-    float line = 1.0 - smoothstep(0.15 + 0.5 * h, 1.0, across);
-    float run = fract(z * (0.35 + 0.65 * h) + h * 7.0);
-    return line * smoothstep(0.0, 0.5, run) * (1.0 - smoothstep(0.55, 1.0, run)) * step(0.25, h);
-  }
-  vec3 tunnel(vec3 c) {
-    if (uFlood <= 0.0) return c;
-    vec2 q = (vUv - 0.5) * vec2(uResolution.x / uResolution.y, 1.0);
-    float r = length(q) + 1e-4;
-    float a = atan(q.y, q.x) / 6.28318 + 0.5;
-    float z = 0.22 / r + uTravel;
-    float fine = trailNoise(a, 180.0, z, 1.0) * 0.8 + trailNoise(a + 0.31, 90.0, z * 0.8, 5.0);
-    float wide = trailNoise(a, 34.0, z * 0.6, 9.0);
-    // Down the middle they are too fine to draw: they melt into the light there.
-    float trails = (fine + wide * 0.7) * smoothstep(0.03, 0.2, r);
-    vec3 hue = mix(uFrom, uTo, smoothstep(-0.25, 0.25, uTurn * 1.5 - 0.25 - r * 0.6));
-    // Darker towards the edge of the frame and brightest down the middle, where the light comes from.
-    float deep = exp(-r * 2.2);
-    vec3 light = hue * (0.12 + 0.42 * deep + trails * (0.42 + 0.7 * r)) + vec3(dot(hue, vec3(0.333))) * deep * deep * 0.5;
-    // The trails come first, from the edges in; then the light between them closes.
-    float cover = smoothstep(0.35, 1.0, uFlood);
-    float lines = clamp(trails * smoothstep(0.0, 0.5, uFlood) * smoothstep(0.75 - uFlood * 1.2, 0.95 - uFlood * 0.9, r), 0.0, 1.0);
-    // It all passes behind the car, whose pixels say so in the scene's alpha; a little of it wraps its edges.
-    float car = clamp((texture2D(tCar, vUv).a - 2.0) / ${(CAR_ALPHA - 2).toFixed(1)}, 0.0, 1.0);
-    return mix(c, light, max(cover, lines) * (1.0 - 0.94 * car));
-  }`;
 
 const COMPOSITE_VERT = /* glsl */ `
   uniform float uTime;
@@ -94,7 +59,6 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
     defines,
     uniforms: {
       tScene: { value: null as Texture | null },
-      tCar: { value: null as Texture | null },
       tBloom: { value: null as Texture | null },
       uBloomStrength: { value: BLOOM.strength },
       uExposure: { value: 0 },
@@ -114,17 +78,11 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
       uDirt: { value: 0 },
       uWarp: { value: 0 },
       uFlash: { value: new Vector3(1, 1, 1) },
-      uFlood: { value: 0 },
-      uTurn: { value: 0 },
-      uFrom: { value: new Vector3() },
-      uTo: { value: new Vector3() },
-      uTravel: { value: 0 },
       uVignette: { value: new Vector2(VIGNETTE.strength, VIGNETTE.inner) },
     },
     vertexShader: COMPOSITE_VERT,
     fragmentShader: /* glsl */ `
       uniform sampler2D tScene;
-      uniform sampler2D tCar;
       uniform sampler2D tBloom;
       uniform float uBloomStrength;
       uniform float uExposure;
@@ -144,11 +102,8 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
       uniform float uWarp;
       uniform vec3 uFlash;
       uniform vec2 uVignette;
-      uniform float uFlood, uTurn, uTravel, uTime;
-      uniform vec3 uFrom, uTo;
       varying vec2 vUv;
       ${COMMON}
-      ${TUNNEL}
       void main() {
         // The chromatic split: red out, blue in, along the line from the middle. The warp widens it and
         // blurs the frame towards the middle.
@@ -200,7 +155,6 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
           c = 0.18 * pow(max(c, 0.0) / 0.18, vec3(uContrast));
           c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, uSaturation);
         #endif
-        c = tunnel(c);
         #ifdef FX_VIGNETTE
           // In light, before tone mapping, like a lens's own falloff.
           c *= 1.0 - uVignette.x * smoothstep(uVignette.y, ${CORNER.toFixed(8)}, length(d) * 2.0);

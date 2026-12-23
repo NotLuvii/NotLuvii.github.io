@@ -1,6 +1,7 @@
 import { CatmullRomCurve3, Color, CustomBlending, DoubleSide, Group, Mesh, OneFactor, ShaderMaterial, SrcAlphaFactor, TubeGeometry, Vector3, ZeroFactor } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Vec3 } from "../keyframes";
+import { AIR, VEIL } from "./air";
 
 /* The lap's motif: the trails a long exposure draws from a passing car's lights. A bundle of thin lines
    sweeps through each set along its own curve, drawn on as the visitor scrolls. */
@@ -18,21 +19,23 @@ export function buildTrails(points: Vec3[], spread = 1): Trails {
     name: "set:trails",
     transparent: true,
     depthWrite: false,
-    // Added to the picture, but not to its alpha: that is the car's (car.ts, CAR_ALPHA).
+    // Added to the picture, but not to its alpha.
     blending: CustomBlending,
     blendSrc: SrcAlphaFactor,
     blendDst: OneFactor,
     blendSrcAlpha: ZeroFactor,
     blendDstAlpha: OneFactor,
     side: DoubleSide,
-    uniforms: { uColor: { value: new Color() }, uHead: { value: 1 }, uTime: { value: 0 }, uPower: { value: 1 } },
+    uniforms: { ...AIR, uColor: { value: new Color() }, uHead: { value: 1 }, uTime: { value: 0 }, uPower: { value: 1 } },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
       varying float vFace;
+      varying float vFar;
       void main() {
         vUv = uv;
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
         vFace = abs(dot(normalize(normalMatrix * normal), normalize(-mv.xyz)));
+        vFar = length(mv.xyz);
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: /* glsl */ `
@@ -40,6 +43,8 @@ export function buildTrails(points: Vec3[], spread = 1): Trails {
       uniform float uHead, uTime, uPower;
       varying vec2 vUv;
       varying float vFace;
+      varying float vFar;
+      ${VEIL}
       void main() {
         float along = vUv.x;
         // A tube's edge, sampled just outside itself, can go below 0.
@@ -51,7 +56,7 @@ export function buildTrails(points: Vec3[], spread = 1): Trails {
         float tip = exp(-abs(uHead - along) * 26.0) * step(uHead, 0.999);
         float body = pow(face, 1.4);
         vec3 c = mix(uColor, vec3(dot(uColor, vec3(0.6))) + uColor, pow(face, 5.0) * 0.55);
-        gl_FragColor = vec4(c * body * (pulse + tip * 3.0) * uPower, on * ends);
+        gl_FragColor = vec4(c * body * (pulse + tip * 3.0) * uPower, on * ends * (1.0 - veil(vFar)));
         #include <colorspace_fragment>
       }`,
   });

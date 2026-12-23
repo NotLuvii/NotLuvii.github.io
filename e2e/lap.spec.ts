@@ -1,8 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
-import { chapters, checkerCopy, lap, site } from "../src/content";
-import { chapterAt, globalT } from "../src/lap/chapters";
-import { PROJECTS } from "../src/lap/projects";
-import { frameAt, READING, type ToolStop } from "../src/lap/screens";
+import { chapters, checkerCopy, lap, pit, site } from "../src/content";
+import { BEATS, chapterAt, globalT } from "../src/lap/chapters";
+import { frameAt, PIT_READ, READING, screenFrame, type ToolStop } from "../src/lap/screens";
+import { towerRows } from "../src/lap/set/tower";
+import type { Form } from "../src/sequence";
 import { axe } from "./helpers";
 import { atRest, canvasSpread, canvasStats, goTo, lapState, PANELS, revealed, running, settled, SMALL } from "./lap-helpers";
 import { GO_AT, LIGHTS_AT, STEP } from "../src/lap/set/launch";
@@ -16,6 +17,8 @@ import { GO_AT, LIGHTS_AT, STEP } from "../src/lap/set/launch";
    open LIVE. */
 const LAP = "/?force3d&q=min&still";
 const LIVE = "/?force3d&q=min";
+/** Each stop's recording. */
+const RECORDING: Record<ToolStop, string> = { "f1-simulator": "f1", "lap-delta": "delta", "vehicle-counter": "traffic", "pit-lane": "pit" };
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 700;
 
 /** Scrolls to a point `local` of the way through a chapter's share of the page. */
@@ -76,8 +79,8 @@ test.describe("the gate", () => {
   test("reduced motion goes to the basic page, keeping the place", async ({ browser }) => {
     const ctx = await browser.newContext({ reducedMotion: "reduce" });
     const page = await ctx.newPage();
-    await page.goto("/#resume-analyzer");
-    await expect(page).toHaveURL(/\/basic\.html#resume-analyzer$/);
+    await page.goto("/#lap-delta");
+    await expect(page).toHaveURL(/\/basic\.html#lap-delta$/);
     await ctx.close();
   });
 
@@ -124,8 +127,8 @@ test.describe("the gate", () => {
         return real.call(this, type, ...rest);
       } as typeof HTMLCanvasElement.prototype.getContext;
     });
-    await page.goto("/?force3d#scam-detection");
-    await expect(page).toHaveURL(/\/basic\.html#scam-detection$/);
+    await page.goto("/?force3d#f1-simulator");
+    await expect(page).toHaveURL(/\/basic\.html#f1-simulator$/);
     await expect(page.locator("h1")).toBeVisible();
   });
 
@@ -186,7 +189,7 @@ test.describe("the lap page", () => {
   });
 
   test("the scam checker works on the lap, as the tool does", async ({ page }) => {
-    await page.goto(`${LAP}&chapter=scam-detection`);
+    await page.goto(`${LAP}&chapter=pit-lane`);
     await page.getByRole("button", { name: checkerCopy.title }).click();
     const card = page.locator("dialog#try[open] [data-checker]");
     await card.getByRole("button", { name: checkerCopy.sample }).click();
@@ -195,7 +198,7 @@ test.describe("the lap page", () => {
   });
 
   test("while the checker is open, the camera holds", async ({ page }) => {
-    await page.goto(`${LAP}&chapter=scam-detection`);
+    await page.goto(`${LAP}&chapter=pit-lane`);
     await running(page);
     await page.getByRole("button", { name: checkerCopy.title }).click();
     const input = page.locator("dialog#try[open] textarea");
@@ -215,7 +218,7 @@ test.describe("the lap page", () => {
     const asked: string[] = [];
     page.on("request", (r) => asked.push(r.url()));
     const checkerCode = () => asked.filter((u) => /\/assets\/[^/]*checker[^/]*\.js/.test(u));
-    await page.goto(`${LAP}&chapter=scam-detection`);
+    await page.goto(`${LAP}&chapter=pit-lane`);
     await running(page);
     await page.waitForTimeout(1000);
     expect(checkerCode()).toEqual([]);
@@ -346,18 +349,19 @@ test.describe("the running lap", () => {
   });
 
   test("the recordings play as their chapters pass", async ({ page, request }) => {
-    test.slow();
+    test.setTimeout(300_000); // about a hundred frames each, a few for every one the software renderer draws
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    await page.goto(`${LAP}#scam-detection`);
+    await page.goto(`${LAP}#f1-simulator`);
     await running(page);
     await settled(page);
     await screensIn(page);
-    for (const stop of ["scam-detection", "resume-analyzer", "pit-lane"] as const) {
-      const w = READING[stop];
+    for (const stop of ["f1-simulator", "lap-delta", "pit-lane"] as const) {
+      // The pit lane's, in its first project's share.
+      const w = stop === "pit-lane" ? (PIT_READ.map((x) => x / BEATS[stop]) as [number, number]) : READING[stop];
       await toLocal(page, stop, (w[0] + w[1]) / 2);
       // Every frame in, and the camera at rest: then the frame shown is the one for where the camera is.
-      await expect.poll(async () => { const s = await screen(page, stop); return s && s.loaded === s.frames && s.frames > 0; }, { timeout: 40_000 }).toBe(true);
+      await expect.poll(async () => { const s = await screen(page, stop); return s && s.loaded === s.frames && s.frames > 0; }, { timeout: 90_000 }).toBe(true);
       // The lap has read the new scroll (scrollTo returns before it does), and come to rest there: until it
       // has, its last rest (the previous tool's reading moment) passes for this one.
       const want = globalT(lap.stops.findIndex((s) => s.id === stop), (w[0] + w[1]) / 2);
@@ -368,7 +372,8 @@ test.describe("the running lap", () => {
       const s = (await screen(page, stop))!;
       // Whether the lap is still running (its frame loop counts on), and anything it threw.
       const ticks = await page.evaluate(() => new Promise<number>((r) => { const a = window.__lap!.frames; window.__lap!.redraw(); setTimeout(() => r(window.__lap!.frames - a), 500); }));
-      expect(Math.abs(s.frame - frameAt(local, w, s.frames)), `${stop}: ${JSON.stringify(s)}; local ${local.toFixed(3)}; frames drawn in 0.5 s after a redraw: ${ticks}; errors: ${errors.join(" | ")}`).toBeLessThanOrEqual(2);
+      const { desktop } = (await (await request.get(`/sequences/${RECORDING[stop]}/manifest.json`)).json()) as { desktop: Form };
+      expect(Math.abs(s.frame - screenFrame(stop, local, desktop)), `${stop}: ${JSON.stringify(s)}; local ${local.toFixed(3)}; frames drawn in 0.5 s after a redraw: ${ticks}; errors: ${errors.join(" | ")}`).toBeLessThanOrEqual(2);
       expect(s.drawn).toBeGreaterThan(0);
     }
     // The bridge at its window's end: the last frame, and the clip's final totals beside it.
@@ -393,34 +398,34 @@ test.describe("the running lap", () => {
     await page.waitForTimeout(3000);
     const named = (n: string) => asked.filter((r) => r.at === at && r.url.includes(`/sequences/${n}/`) && r.url.endsWith(".webp"));
     expect(early, "requested before the first frame").toBe(0);
-    expect(named("resume")).toEqual([]);
+    expect(named("delta")).toEqual([]);
     expect(named("traffic")).toEqual([]);
     // At Sector 1: its own recording and the next one's, but not the counter's, two chapters on.
     at = 1;
-    await page.evaluate(() => (location.hash = "#scam-detection"));
-    await expect.poll(() => named("resume").length, { timeout: 20_000 }).toBeGreaterThan(0);
+    await page.evaluate(() => (location.hash = "#f1-simulator"));
+    await expect.poll(() => named("delta").length, { timeout: 20_000 }).toBeGreaterThan(0);
     await page.waitForTimeout(2000);
     expect(named("traffic")).toEqual([]);
   });
 
   test("the timing tower lights its rows as Sector 2 passes", async ({ page, request }) => {
     test.slow();
-    const { result } = (await (await request.get("/sequences/resume/manifest.json")).json()) as { result: { matched: string[]; missing: string[] } };
-    await page.goto(`${LAP}#resume-analyzer`);
+    const { result } = (await (await request.get("/sequences/delta/manifest.json")).json()) as { result: Parameters<typeof towerRows>[0] };
+    await page.goto(`${LAP}#lap-delta`);
     await running(page);
     await settled(page);
     await screensIn(page);
     await expect.poll(() => page.evaluate(() => window.__lap!.tower() !== null), { timeout: 20_000 }).toBe(true);
     const { rows } = (await page.evaluate(() => window.__lap!.tower()))!;
-    expect(rows).toEqual([...result.matched.map((skill) => ({ skill, shared: true })), ...result.missing.map((skill) => ({ skill, shared: false }))]);
+    expect(rows).toEqual(towerRows(result).map((r) => JSON.parse(JSON.stringify(r))));
     const lit = () => page.evaluate(() => window.__lap!.tower()!.lit);
-    const w = READING["resume-analyzer"];
+    const w = READING["lap-delta"];
     // Before the window: dark. At its end: every row. Back to its start: dark again.
-    await toLocal(page, "resume-analyzer", w[0] - 0.08);
+    await toLocal(page, "lap-delta", w[0] - 0.08);
     await expect.poll(lit, { timeout: 40_000 }).toBe(0);
-    await toLocal(page, "resume-analyzer", w[1] + 0.02);
-    await expect.poll(lit, { timeout: 40_000 }).toBe(10);
-    await toLocal(page, "resume-analyzer", w[0] - 0.08);
+    await toLocal(page, "lap-delta", w[1] + 0.02);
+    await expect.poll(lit, { timeout: 40_000 }).toBe(rows.length);
+    await toLocal(page, "lap-delta", w[0] - 0.08);
     await expect.poll(lit, { timeout: 40_000 }).toBe(0);
   });
 
@@ -428,20 +433,20 @@ test.describe("the running lap", () => {
     test.slow();
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    // Every third scam frame fails (file numbers start at 001, frame indices at 0).
+    // Every third frame of the race fails (file numbers start at 001, frame indices at 0).
     const failed = (url: string) => (Number(/\/(\d{3})\.webp$/.exec(url)![1]) - 1) % 3 === 0;
-    await page.route("**/sequences/scam/desktop/*.webp", (r) => (failed(r.request().url()) ? r.abort() : r.continue()));
-    await page.goto(`${LAP}#scam-detection`);
+    await page.route("**/sequences/f1/desktop/*.webp", (r) => (failed(r.request().url()) ? r.abort() : r.continue()));
+    await page.goto(`${LAP}#f1-simulator`);
     await running(page);
     await settled(page);
     await screensIn(page);
     // Where the screen wants frame 21, one of the failed ones.
-    const w = READING["scam-detection"];
-    await toLocal(page, "scam-detection", w[0] + ((w[1] - w[0]) * 21) / 73);
-    await expect.poll(async () => { const s = await screen(page, "scam-detection"); return s ? s.loaded : 0; }, { timeout: 40_000 }).toBe(49);
+    const w = READING["f1-simulator"];
+    await toLocal(page, "f1-simulator", w[0] + ((w[1] - w[0]) * 21) / 95);
+    await expect.poll(async () => { const s = await screen(page, "f1-simulator"); return s ? s.loaded : 0; }, { timeout: 90_000 }).toBe(64);
     await expect.poll(() => page.evaluate(() => window.__lap!.t === window.__lap!.target && window.__lap!.velocity === 0), { timeout: 40_000 }).toBe(true);
-    const s = (await screen(page, "scam-detection"))!;
-    const want = frameAt(chapterAt(await page.evaluate(() => window.__lap!.t)).local, w, 74);
+    const s = (await screen(page, "f1-simulator"))!;
+    const want = frameAt(chapterAt(await page.evaluate(() => window.__lap!.t)).local, w, 96);
     expect(s.drawn).toBeGreaterThan(0);
     expect(s.frame % 3, JSON.stringify({ s, want })).not.toBe(0);
     expect(Math.abs(s.frame - want), JSON.stringify({ s, want })).toBeLessThanOrEqual(1);
@@ -510,7 +515,7 @@ test.describe("the running lap", () => {
   test("scrolling drives the lap", async ({ page }) => {
     await page.goto(LAP);
     await running(page);
-    await page.locator("#resume-analyzer").evaluate((e) => scrollTo(0, e.getBoundingClientRect().top + scrollY));
+    await page.locator("#lap-delta").evaluate((e) => scrollTo(0, e.getBoundingClientRect().top + scrollY));
     // Damping alone takes about 1.6 s to close a jump of this size to within 0.005 (its rate is pinned by
     // the unit tests). The lap moves for at most 0.1 s of any frame, so software rendering under a full
     // parallel run, with frames past 0.1 s, can stretch that several times over.
@@ -566,7 +571,7 @@ test.describe("the running lap", () => {
     const page = await ctx.newPage();
     await page.goto(LAP);
     await running(page);
-    await page.locator("#resume-analyzer").evaluate((e) => scrollTo(0, e.getBoundingClientRect().top + scrollY + (e as HTMLElement).offsetHeight / 2));
+    await page.locator("#lap-delta").evaluate((e) => scrollTo(0, e.getBoundingClientRect().top + scrollY + (e as HTMLElement).offsetHeight / 2));
     await expect.poll(async () => (await lapState(page)).chapter).toBe(2);
     const before = (await lapState(page)).target;
     await page.setViewportSize({ width: 412, height: 835 });
@@ -582,7 +587,7 @@ test.describe("the running lap", () => {
     test.slow();
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    await page.goto(`/?force3d&still&q=${q}#scam-detection`);
+    await page.goto(`/?force3d&still&q=${q}#f1-simulator`);
     await running(page);
     // With the whole set in: the car and every instanced mesh must come back, and at q=med every pass of the look, the depth of field and the streaks included.
     await settled(page);
@@ -592,11 +597,11 @@ test.describe("the running lap", () => {
         .toEqual(["tone", "bloom", "grain", "vignette", "dof", "ca", "warp", "streaks", "dirt"]);
     // The screens too: Sector 1's is in the shot.
     await screensIn(page);
-    await expect.poll(async () => (await screen(page, "scam-detection"))?.drawn ?? 0, { timeout: 40_000 }).toBeGreaterThan(0);
+    await expect.poll(async () => (await screen(page, "f1-simulator"))?.drawn ?? 0, { timeout: 40_000 }).toBeGreaterThan(0);
     // With all its frames in: until then the nearest one that is stands in.
-    await expect.poll(async () => { const s = await screen(page, "scam-detection"); return !!s && s.loaded === s.frames; }, { timeout: 40_000 }).toBe(true);
+    await expect.poll(async () => { const s = await screen(page, "f1-simulator"); return !!s && s.loaded === s.frames; }, { timeout: 40_000 }).toBe(true);
     await atRest(page);
-    const shown = (await screen(page, "scam-detection"))!;
+    const shown = (await screen(page, "f1-simulator"))!;
     await page.evaluate(() => window.__lap!.redraw());
     await page.waitForTimeout(300);
     const before = await canvasStats(page);
@@ -613,8 +618,8 @@ test.describe("the running lap", () => {
     const after = await canvasStats(page);
     expect(Math.abs(after.mean - before.mean), JSON.stringify({ before, after })).toBeLessThan(before.mean * 0.1 + 2);
     // The screens draw their pictures again, at the same frame.
-    await expect.poll(async () => (await screen(page, "scam-detection"))!.drawn).toBeGreaterThan(shown.drawn);
-    expect((await screen(page, "scam-detection"))!.frame).toBe(shown.frame);
+    await expect.poll(async () => (await screen(page, "f1-simulator"))!.drawn).toBeGreaterThan(shown.drawn);
+    expect((await screen(page, "f1-simulator"))!.frame).toBe(shown.frame);
     expect(errors).toEqual([]);
   });
   }
@@ -651,7 +656,7 @@ test.describe("the running lap", () => {
     await page.setViewportSize({ width: 1000, height: 420 });
     await page.goto(LAP);
     await running(page);
-    await goTo(page, PANELS.find((p) => p.stop === "scam-detection")!.t);
+    await goTo(page, PANELS.find((p) => p.stop === "f1-simulator")!.t);
     await revealed(page);
     const at = await page.evaluate(async () => {
       const strip = document.querySelector(".map")!;
@@ -855,11 +860,11 @@ test.describe("the words over the scene", () => {
     await running(page);
     const read = () =>
       page.evaluate(() => {
-        const p = document.querySelector<HTMLElement>("#scam-detection .panel")!;
+        const p = document.querySelector<HTMLElement>("#f1-simulator .panel")!;
         return { text: p.textContent!.trim().length > 50, opacity: Number(getComputedStyle(p).opacity), hidden: p.closest("[hidden], [inert], [aria-hidden=true]") !== null };
       });
     expect(await read()).toEqual({ text: true, opacity: 0, hidden: false });
-    await goTo(page, PANELS.find((p) => p.stop === "scam-detection")!.t);
+    await goTo(page, PANELS.find((p) => p.stop === "f1-simulator")!.t);
     expect(await read()).toEqual({ text: true, opacity: 1, hidden: false });
     await goTo(page, 1);
     expect(await read()).toEqual({ text: true, opacity: 0, hidden: false });
@@ -870,7 +875,7 @@ test.describe("the cursor", () => {
   test("the cursor follows the pointer, grows over a link and gives way over the checker's text box", async ({ page }) => {
     test.skip(isPhone(page), "fine pointers only");
     test.slow();
-    await page.goto(`${LAP}&chapter=scam-detection`);
+    await page.goto(`${LAP}&chapter=pit-lane`);
     await running(page);
     // Loading can hold the main thread (and the ring with it) for seconds under the software renderer.
     await settled(page);
@@ -910,7 +915,7 @@ test.describe("sheets and the pointer", () => {
   test("a drag from inside a sheet out onto the backdrop leaves it open; a click on the backdrop closes it", async ({ page }) => {
     test.skip(isPhone(page), "a mouse drag");
     test.slow();
-    await page.goto(`${LAP}&chapter=scam-detection`);
+    await page.goto(`${LAP}&chapter=pit-lane`);
     await running(page);
     await page.locator('[data-opens="try"]').click();
     const sheet = page.locator("dialog#try[open]");
@@ -985,7 +990,7 @@ test.describe("long jumps", () => {
     await page.goto(LAP);
     await running(page);
     await settled(page);
-    await page.locator('#grid a.pill[href="#scam-detection"]').click();
+    await page.locator('#grid a.pill[href="#f1-simulator"]').click();
     // Once the page has read the scroll, the camera is on its way, not there.
     await expect.poll(() => page.evaluate(() => window.__lap!.target), { timeout: 10_000 }).toBeGreaterThan(0.07);
     const s = await page.evaluate(() => ({ t: window.__lap!.t, target: window.__lap!.target, cuts: window.__lap!.cuts }));
@@ -998,7 +1003,7 @@ test.describe("long jumps", () => {
     await page.goto(LAP);
     await running(page);
     await settled(page);
-    const ids = ["contact", "resume-analyzer", "pit-lane"];
+    const ids = ["contact", "lap-delta", "pit-lane"];
     for (const [n, id] of ids.entries()) {
       await page.locator(`[data-stop-link="${stopIndex(id)}"]`).click();
       await cutTo(page, id, n + 1);
@@ -1020,7 +1025,7 @@ test.describe("long jumps", () => {
 
   test("/#work, /#top and /#try land where they used to", async ({ page }) => {
     test.slow();
-    for (const [hash, id] of [["work", "scam-detection"], ["top", "grid"], ["try", "scam-detection"]] as const) {
+    for (const [hash, id] of [["work", "f1-simulator"], ["top", "grid"], ["try", "pit-lane"]] as const) {
       // A fresh load each time: going from one #hash to another on the same page only scrolls.
       await page.goto("about:blank");
       await page.goto(`${LAP}#${hash}`);
@@ -1098,7 +1103,7 @@ test.describe("the skills on the open car", () => {
     await expect.poll(() => y("floor"), { timeout: 60_000 }).toBeLessThan(was - 4);
     // On a tool, one line: why that part is out.
     await goTo(page, PANELS[1].t);
-    expect((await page.evaluate(() => window.__lap!.pins())).map((p) => p.name)).toEqual(["front-wing"]);
+    expect((await page.evaluate(() => window.__lap!.pins())).map((p) => p.name)).toEqual([lap.car.why["f1-simulator"].part]);
   });
 
   test("on a phone they are a list, without lines", async ({ page }) => {
@@ -1116,16 +1121,16 @@ test("the pit lane shows a project at a time, each with its own words", async ({
   await running(page);
   for (const { beat, t } of PANELS.filter((p) => p.stop === "pit-lane")) {
     await goTo(page, t);
-    await expect(page.locator(".panel[data-on] h3")).toHaveText(PROJECTS[beat].title);
+    await expect(page.locator(".panel[data-on] h3")).toHaveText(pit[beat].title);
   }
 });
 
 test.describe("the sheets", () => {
   /** Opens Sector 1's "How it works" from its button. */
   async function openFirst(page: Page) {
-    await page.goto(`${LAP}&chapter=scam-detection`);
+    await page.goto(`${LAP}&chapter=f1-simulator`);
     await running(page);
-    const button = page.locator('[data-opens="scam-detection-details"]');
+    const button = page.locator('[data-opens="f1-simulator-details"]');
     await button.click();
     const sheet = page.locator("dialog.sheet[open]");
     await expect(sheet).toHaveCount(1);
@@ -1186,7 +1191,7 @@ test.describe("the sheets", () => {
     expect(await page.evaluate(() => scrollY)).toBe(resized.y);
   });
 
-  for (const [stop, id] of [["scam-detection", "scam-detection-details"], ["paddock", "history"], ["paddock", "interests"]] as const)
+  for (const [stop, id] of [["f1-simulator", "f1-simulator-details"], ["paddock", "history"], ["paddock", "interests"]] as const)
     test(`axe passes with ${id} open`, async ({ page }) => {
       await page.goto(LAP);
       await running(page);
@@ -1211,7 +1216,7 @@ test.describe("the strip along the foot", () => {
     await expect(page.locator('[aria-current="step"]')).toHaveCount(1);
     await expect(page.locator('[aria-current="step"]')).toHaveText("Sector 2");
     await expect(page.locator('[data-stop-link="2"] .map-label')).toBeVisible();
-    await expect(page.locator("html")).toHaveAttribute("data-at", "resume-analyzer");
+    await expect(page.locator("html")).toHaveAttribute("data-at", "lap-delta");
     expect([await fill(page, 1), await fill(page, 2), await fill(page, 3)]).toEqual([1, 0.5, 0]);
   });
 

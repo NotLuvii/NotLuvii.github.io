@@ -3,13 +3,13 @@
 Luvneet Bamrah's portfolio, live at **https://notluvii.github.io**.
 
 The site is a racing car, taken apart to show how it works, seen over one lap that the visitor drives by
-scrolling. Each chapter is a close, lit set round the car: the start lights, then three tools I built that
-explain each answer they give (a scam detector that names every warning sign behind its score, a resume
-analyzer that shows which of a posting's skills are missing, and a vehicle counter that boxes and numbers
-what it counted). Then come the pit lane (more projects, an F1 race simulator first), the paddock, where the
-car comes apart beside my experience and each of my skills is pinned to the part that does its job, and the
-finish, where five lights and one more scroll send it off. Real recordings of the tools play on the screens
-beside the car, and the scam detector's own rules run on the page.
+scrolling. The car drives from each chapter to the next, and stops at a close, lit set: the start lights, then
+three tools I built that explain each answer they give (an F1 race simulator that shows the odds behind the
+result, Lap Delta, which finds where one driver gains time on another, and a vehicle counter that boxes and
+numbers what it counted). Then come the pit lane (a scam detector, a resume analyzer and a stock tracker), the
+paddock, where the car comes apart beside my experience and each of my skills is pinned to the part that does
+its job, and the finish, where five lights and one more scroll send it off. Real recordings of the projects play
+on the screens beside the car, and the scam detector's own rules run on the page.
 
 There are two pages, and each links to the other:
 
@@ -23,23 +23,24 @@ There are two pages, and each links to the other:
   waits for it.
 - **Scroll drives the camera.** Scrolling stays native. How far down the page the visitor is becomes a
   damped position on the lap (`src/lap/progress.ts`), and the camera follows keyframes round the car
-  (`src/lap/path.ts`, `src/lap/keyframes.ts`). The speed readout is the visitor's own
-  scroll speed, or the car's as it launches.
+  (`src/lap/path.ts`, `src/lap/keyframes.ts`). The speed readout is the car's, or the visitor's own
+  scroll speed when that is faster.
 - **One short thing at a time.** Each chapter is a few panels (`src/lap/chapters.ts`), and each shows only
   while its own shot does (`src/lap/panels.ts`). What is longer is one click away in a sheet, and all of it is
   always in the page's HTML.
-- **A part for each chapter.** The camera never cuts: it is one shot round one car. The front wing and nose
-  come off to be scanned for the scam detector, a front wheel leaves its hub for the resume analyzer, the whole
-  car is boxed and counted, and each project lifts out a part of its own (`src/lap/set/choreography.ts`). A line
-  of words says why, with a line drawn to the part (`src/lap/pins.ts`).
+- **A part for each chapter.** The camera never cuts: it is one shot round one car. The engine cover comes off
+  over the cockpit for the race simulator, a front wheel leaves its hub for Lap Delta, the whole car is boxed and
+  counted, and each pit-lane project lifts out a part of its own (`src/lap/set/choreography.ts`). A line of words
+  says why, with a line drawn to the part (`src/lap/pins.ts`).
 - **Seven sets, one car.** `src/lap/set/sets.ts` gives each chapter its hue, haze, floor, lamps and what the
   car does; `src/lap/set/` builds them. There is no scenery and no horizon: behind every set is lit haze. The
   hues are the ones a race is read by: the start lights' red, caution's yellow, the pit wall's blue, go's
   green, the fastest lap's purple and the garage's white, all a little muted, with embers at the finish.
-- **Chapters change inside light.** At each chapter line a tunnel of light floods the frame in one hue and turns
-  to the next, and the set changes behind it (`src/lap/look/passage.ts`). The car stays in front of it, as a
-  silhouette, with the part it holds out for one chapter going home as the next one's leaves. The light
-  follows the scroll, so it plays both ways, at any speed.
+- **The car drives between chapters.** Its part clicks back on and it pulls away; the camera follows it down the
+  road, with streaks of light going by at track level; it passes under a gantry that names the next stop, where
+  the colour turns; and it brakes into the next set, whose screen comes down beside it. It follows the scroll, so
+  it plays both ways, at any speed. The car stays at the middle of the world and the road runs under it
+  (`src/lap/look/passage.ts`, `src/lap/set/world.ts`, `src/lap/set/stream.ts`).
 - **Five lights, then go.** At the finish the camera locks. Each step of the scroll, about one notch of a
   wheel, lights a column of lamps; the sixth puts them out and the car launches in real time, out of the frame
   and into black (`src/lap/set/launch.ts`). Scrolling back undoes it.
@@ -67,7 +68,7 @@ Add these to the lap's address, for example `/?chapter=pit-lane&perf`.
 
 | Flag | What it does |
 |---|---|
-| `?chapter=<id>` | Starts at a chapter: `grid`, `scam-detection`, `resume-analyzer`, `vehicle-counter`, `pit-lane`, `paddock` or `contact` |
+| `?chapter=<id>` | Starts at a chapter: `grid`, `f1-simulator`, `lap-delta`, `vehicle-counter`, `pit-lane`, `paddock` or `contact` |
 | `?s=<n>` | Starts at camera keyframe `n` |
 | `?q=min`, `low`, `med` or `high` | Sets the quality tier, and leaves it there |
 | `?clean` | Hides the words, the header and the strip, for a clear picture of the scene |
@@ -173,29 +174,32 @@ The built files are in the repo, so none of this is needed to run the site.
 
 ### The recordings
 
-The three tools' recordings come from each app's `redesign-2026` branch, running locally.
+Every recording is the project itself in use, driven by a script, with nothing on screen drawn for it. Each comes
+from the project's `portfolio-2026` branch (Lap Delta has only one), running locally. The vehicle counter's is
+still from its `redesign-2026` branch.
 
 ```sh
-# Scam detector (Fraud-Detection-Tool, `npm start`) and Resume Analyzer (Resume-Analyze, `python app.py`)
-node tools/record-web.mjs scam <rawDir>
-node tools/record-web.mjs resume <rawDir> --resume path/to/resume.pdf
-python tools/encode_sequence.py <scam|resume> <rawDir> public/sequences/<scam|resume>
+# F1 Driver Performance Indicator (its built site is in that repo's docs/ folder) and Lap Delta (`npm run build`)
+node tools/record-apps.mjs f1 ../F1-Driver-Performance-Indicator/docs
+node tools/record-apps.mjs delta ../Lap-Delta/dist
+
+# The pit lane's three, all running: the scam detector (Fraud-Detection-Tool, `npm start`), Resume Analyzer
+# (Resume-Analyze, `python app.py`) and StockPredict (StockPredictor, `PORT=4303 python StockPredict/app.py`)
+node tools/record-apps.mjs pit path/to/resume.pdf
 
 # Vehicle counter (Traffic-Detection): `python app.py --input clip.webm` writes tracks.json; then, in that repo,
 python render.py clip.webm tracks.json annotated.mp4 --frames-dir <framesDir> --every 3 --width 1600 --max-frames 360
 python tools/encode_traffic.py <framesDir> <tracks.json> public/sequences/traffic --every 3 --count 120
-
-# F1 Driver Performance Indicator: its built site is in that repo's docs/ folder
-node tools/record-f1.mjs ../F1-Driver-Performance-Indicator/docs
 ```
 
 ## Credits
 
 | Folder | What it is | Whose | Licence |
 |---|---|---|---|
-| `public/sequences/scam/`, `public/sequences/resume/` | Recordings of the scam detector and the resume analyzer at work | Luvneet Bamrah's own tools | Luvneet's own |
+| `public/sequences/pit/` | Recordings of the scam detector, the resume analyzer and StockPredict at work; StockPredict's prices came from Yahoo Finance through yfinance | Luvneet Bamrah's own projects | Luvneet's own |
 | `public/sequences/traffic/` | The vehicle counter's annotated frames of a third-party clip (below) | Thomas1313, annotated by the vehicle counter | CC BY-SA 4.0 |
-| `public/sequences/f1/` | A recording of the F1 race simulator's replay | Luvneet Bamrah's own project | Luvneet's own |
+| `public/sequences/f1/` | A recording of the F1 race simulator: the odds, a race and the view on board | Luvneet Bamrah's own project | Luvneet's own |
+| `public/sequences/delta/` | A recording of Lap Delta comparing two qualifying laps; the telemetry is from [OpenF1](https://openf1.org), the corner numbers from MultiViewer | Luvneet Bamrah's own project, showing OpenF1's data | CC BY-NC-SA 4.0, as OpenF1's data is |
 | `public/models/`: `car.glb`, `car-light.glb` and `car-shadow.webp` | The race car: every texture, sponsor and maker's mark removed, repainted, cut into parts that come apart, and compressed by `art/car.py` | "2004 Ferrari F2004" by Dave Love SketchFab (below) | CC BY 4.0 |
 | `public/models/`: `camera.glb` | The vehicle counter's camera, "Security Camera 01", trimmed and compressed by `art/camera.py` | Alexander Otterbeck and Yann Kervran, [Poly Haven](https://polyhaven.com/a/security_camera_01) | CC0 |
 | `public/textures/` | The asphalt's grain (`asphalt_track`: normal and roughness), resized and compressed by `npm run textures` | Dimitrios Savva, [Poly Haven](https://polyhaven.com/a/asphalt_track) | CC0 |
@@ -221,6 +225,6 @@ The vehicle counter chapter uses
 by Thomas1313, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), via Wikimedia
 Commons. The annotated frames in `public/sequences/traffic/` are shared under the same licence.
 
-The lap's techniques (a scroll-driven camera, a look per chapter, changes hidden inside light, a sound choice on entry) were studied from
+The lap's techniques (a scroll-driven camera, a look per chapter, a sound choice on entry) were studied from
 [ysuriadesign.co](https://ysuriadesign.co/); none of its assets, text, models or sounds are used here. The notes
 are in [docs/reference-notes.md](docs/reference-notes.md).

@@ -1,23 +1,63 @@
 {
  "app": "f1",
- "recordedAt": "2026-12-22T06:19:15.860Z",
+ "recordedAt": "2026-12-23T06:15:52.942Z",
  "desktop": {
-  "width": 1280,
-  "height": 720,
-  "frames": 66,
+  "width": 1440,
+  "height": 900,
+  "frames": 96,
   "moments": [
    [
     0,
-    16
+    24
    ],
    [
-    16,
-    42
+    24,
+    64
    ],
    [
-    42,
-    66
+    64,
+    96
+   ]
+  ],
+  "stills": [
+   [
+    1200,
+    750
+   ],
+   [
+    1200,
+    750
+   ],
+   [
+    1200,
+    750
    ]
   ]
+ },
+ "result": {
+  "title": "British Grand Prix, 1,000 times",
+  "outcomes": [
+   "1",
+   "Ayrton Senna",
+   "McLaren 1988",
+   "43%",
+   "2",
+   "Max Verstappen",
+   "Red Bull 2023",
+   "22%",
+   "3",
+   "Lewis Hamilton",
+   "Mercedes 2020",
+   "22%",
+   "4",
+   "Michael Schumacher",
+   "Ferrari 2004",
+   "13%"
+  ],
+  "race": {
+   "laps": 52,
+   "step": 1
+  },
+  "finish": "P1 Max Verstappen (from P2); P3 Lewis Hamilton (from P4); P4 Ayrton Senna (from P3); Michael Schumacher retired on lap 36 (engine)"
  }
 }

@@ -8,6 +8,8 @@ import type { Tier } from "../tier";
    the floor into a small picture, and the floor shows it, sharp in the puddles and smeared by the grain
    between them. It thins out into the haze a few metres on, so it has no far edge. */
 
+/** The ground's side, in metres. */
+const SIDE = 90;
 /** The mirror's size against the frame, by tier. */
 const MIRROR: Record<Tier, number> = { min: 0.25, low: 0.25, med: 0.5, high: 0.5 };
 
@@ -16,7 +18,8 @@ export type Floor = {
   mesh: Mesh;
   /** The asphalt's grain, when its maps are in. */
   dress(maps: { normal: Texture; rough: Texture }): void;
-  set(l: FloorLook): void;
+  /** `run`: metres of road that have gone by under the car. */
+  set(l: FloorLook, run?: number): void;
   /** Draws the mirror for this camera. `hide`: what must not be in it. */
   reflect(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, hide: { visible: boolean }[]): void;
   resize(width: number, height: number): void;
@@ -41,6 +44,7 @@ export function buildFloor(tier: Tier): Floor {
     tMirror: { value: target.texture },
     uToMirror: { value: toMirror },
     uWet: { value: 0.5 },
+    uRun: { value: 0 },
     uShine: { value: 1 },
     uFade: { value: [8, 26] },
     tShadow: { value: texel(255, 255, 255) },
@@ -60,7 +64,7 @@ export function buildFloor(tier: Tier): Floor {
         "#include <common>",
         /* glsl */ `#include <common>
         uniform sampler2D tMirror, tShadow;
-        uniform float uWet, uShine;
+        uniform float uWet, uShine, uRun;
         uniform vec2 uFade;
         uniform vec4 uCar;
         varying vec4 vMirror;
@@ -70,7 +74,7 @@ export function buildFloor(tier: Tier): Floor {
         // 1 in a puddle, 0 on the bare grain.
         float puddle(vec2 p) { float n = n2(p * 0.55 + 3.7) * 0.6 + n2(p * 1.7) * 0.28 + n2(p * 5.1) * 0.12; return uWet <= 0.0 ? 0.0 : smoothstep(0.72 - uWet * 0.5, 0.8 - uWet * 0.42, n); }`,
       )
-      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nfloat pool = puddle(vAt.xz);\nroughnessFactor = mix(roughnessFactor, 0.08, pool);\ndiffuseColor.rgb *= mix(1.0, 0.35, pool);")
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nfloat pool = puddle(vAt.xz + vec2(0.0, uRun));\nroughnessFactor = mix(roughnessFactor, 0.08, pool);\ndiffuseColor.rgb *= mix(1.0, 0.35, pool);")
       .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, pool * 0.94));")
       // The mirror shows what stands here; the studio's own reflection would double it.
       .replace("#include <aomap_fragment>", "#include <aomap_fragment>\nreflectedLight.indirectSpecular *= 0.12;\nreflectedLight.directSpecular *= 0.0;")
@@ -96,7 +100,7 @@ export function buildFloor(tier: Tier): Floor {
         #include <opaque_fragment>`,
       );
   };
-  const mesh = new Mesh(new PlaneGeometry(90, 90).rotateX(-Math.PI / 2), material);
+  const mesh = new Mesh(new PlaneGeometry(SIDE, SIDE).rotateX(-Math.PI / 2), material);
   mesh.name = "floor";
   mesh.renderOrder = -1;
   mesh.userData.car = uniforms.uCar.value;
@@ -119,7 +123,10 @@ export function buildFloor(tier: Tier): Floor {
       material.normalMap = normal;
       material.roughnessMap = rough;
     },
-    set(l) {
+    set(l, run = 0) {
+      uniforms.uRun.value = run;
+      // The grain goes by with the road: v runs from the far edge (0 at +z) to the near one.
+      for (const map of new Set([material.normalMap, material.roughnessMap])) if (map) map.offset.y = (-(run / SIDE) * map.repeat.y) % 1;
       material.color.setRGB(...l.color);
       uniforms.uWet.value = l.wet;
       uniforms.uShine.value = l.shine;

@@ -120,7 +120,7 @@ export function createStage(canvas: HTMLCanvasElement, tier: Tier, fx: readonly 
     // The picture's middle moves aside, or up on a tall screen, for the words: the lens shifts, nothing bends.
     camera.fov = frameFov(pose.fov, camera.aspect);
     camera.updateProjectionMatrix();
-    const [sx, sy] = frameShift(pose.shift, camera.aspect);
+    const [sx, sy] = frameShift(pose.shift, camera.aspect, pose.centre);
     camera.projectionMatrix.elements[8] -= sx;
     camera.projectionMatrix.elements[9] -= sy;
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();

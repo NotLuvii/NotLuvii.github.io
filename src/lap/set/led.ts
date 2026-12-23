@@ -1,4 +1,5 @@
 import { BoxGeometry, CanvasTexture, Color, Group, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshStandardMaterial, PlaneGeometry, ShaderMaterial, SRGBColorSpace, type Texture } from "three";
+import { AIR, VEIL } from "./air";
 
 /* An LED wall, as stands beside a track: lamps in rows, seen when close, that turn into a picture when not.
    It burns brighter than white, so it lights the haze and shows in the floor. */
@@ -6,11 +7,12 @@ import { BoxGeometry, CanvasTexture, Color, Group, LinearFilter, LinearMipmapLin
 const VERT = /* glsl */ `
   varying vec2 vUv;
   varying float vFacing;
-  #include <fog_pars_vertex>
+  varying float vFar;
   void main() {
     vUv = uv;
     vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
     vFacing = abs(dot(normalize(normalMatrix * normal), normalize(-mvPosition.xyz)));
+    vFar = length(mvPosition.xyz);
     gl_Position = projectionMatrix * mvPosition;
   }`;
 
@@ -21,6 +23,8 @@ const FRAG = /* glsl */ `
   uniform float uPower, uWipe, uOn;
   varying vec2 vUv;
   varying float vFacing;
+  varying float vFar;
+  ${VEIL}
   void main() {
     vec3 c = texture2D(map, vUv).rgb;
     // The lamps, once they are big enough on screen to be told apart.
@@ -34,7 +38,7 @@ const FRAG = /* glsl */ `
     float on = smoothstep(0.0, 0.02, edge);
     c = c * on + uHue * smoothstep(0.1, 0.0, abs(edge)) * step(uWipe, 0.999) * 1.5;
     c += uHue * 0.012;
-    gl_FragColor = vec4(c * uPower * uOn * mix(0.35, 1.0, smoothstep(0.0, 0.5, vFacing)), 1.0);
+    gl_FragColor = vec4(mix(c * uPower * uOn * mix(0.35, 1.0, smoothstep(0.0, 0.5, vFacing)), uAirColor, veil(vFar)), 1.0);
     #include <colorspace_fragment>
   }`;
 
@@ -53,9 +57,9 @@ function blank(): Texture {
 export function ledMaterial(hue: Color, lamps: [number, number], power = 1.5): ShaderMaterial {
   return new ShaderMaterial({
     name: "set:led",
-    vertexShader: VERT.replace("#include <fog_pars_vertex>", ""),
+    vertexShader: VERT,
     fragmentShader: FRAG,
-    uniforms: { map: { value: blank() }, uHue: { value: hue }, uLamps: { value: lamps }, uPower: { value: power }, uWipe: { value: 1 }, uOn: { value: 1 } },
+    uniforms: { ...AIR, map: { value: blank() }, uHue: { value: hue }, uLamps: { value: lamps }, uPower: { value: power }, uWipe: { value: 1 }, uOn: { value: 1 } },
   });
 }
 

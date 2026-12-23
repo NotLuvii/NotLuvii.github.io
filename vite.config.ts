@@ -11,9 +11,9 @@ import { renderBody, renderHead, setStillSizes, setTotals, type StillSizes, type
 /** Still sizes from each sequence's manifest, so the stills reserve their space. */
 function stillSizes(): StillSizes {
   const out: StillSizes = {};
-  for (const c of chapters) {
-    const file = `public/sequences/${c.sequence}/manifest.json`;
-    if (existsSync(file)) out[c.sequence] = JSON.parse(readFileSync(file, "utf8")).desktop.stills ?? [];
+  for (const name of [...chapters.map((c) => c.sequence), "pit"]) {
+    const file = `public/sequences/${name}/manifest.json`;
+    if (existsSync(file)) out[name] = JSON.parse(readFileSync(file, "utf8")).desktop.stills ?? [];
   }
   return out;
 }

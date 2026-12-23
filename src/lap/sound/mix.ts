@@ -18,8 +18,8 @@ export type Mood = {
     finish opens up, and the lap resolves from A minor at the grid to A major at the finish. */
 export const MOODS: Record<StopId, Mood> = {
   grid: { cutoff: 900, chord: [45, 52, 60, 64], pulse: 0.3 },
-  "scam-detection": { cutoff: 1500, chord: [41, 48, 57, 64], pulse: 0.6 },
-  "resume-analyzer": { cutoff: 800, chord: [38, 45, 53, 60], pulse: 0.6 },
+  "f1-simulator": { cutoff: 1500, chord: [41, 48, 57, 64], pulse: 0.6 },
+  "lap-delta": { cutoff: 800, chord: [38, 45, 53, 60], pulse: 0.6 },
   "vehicle-counter": { cutoff: 550, chord: [36, 43, 52, 59], pulse: 0.7 },
   "pit-lane": { cutoff: 1200, chord: [43, 50, 59, 66], pulse: 0.4 },
   paddock: { cutoff: 2000, chord: [40, 47, 55, 62], pulse: 0.3 },

@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { globalT } from "../src/lap/chapters";
-import { READING } from "../src/lap/screens";
+import { BEATS, globalT } from "../src/lap/chapters";
+import { screenFrame } from "../src/lap/screens";
 import { cuesBetween, finishCues, VERDICT_LOCAL, type Cue } from "../src/lap/sound/cues";
 
-const PROJECTS = 7;
+const PROJECTS = BEATS["pit-lane"];
 /** The cues heard on a steady drive from `a` to `b` in `steps` frames, counted by name. */
 function drive(a: number, b: number, steps = 4000) {
   const n: Partial<Record<Cue, number>> = {};
@@ -46,9 +46,9 @@ describe("the lap's moments, between two points of it", () => {
   });
 
   it("the verdict sounds where the recording shows it", () => {
-    const desktop = JSON.parse(readFileSync("public/sequences/scam/manifest.json", "utf8")).desktop;
-    const [a, b] = READING["scam-detection"];
-    expect(VERDICT_LOCAL).toBeCloseTo(a + (desktop.moments[1][0] / (desktop.frames - 1)) * (b - a), 9);
-    expect(cuesBetween(globalT(1, VERDICT_LOCAL - 0.01), globalT(1, VERDICT_LOCAL + 0.01), PROJECTS)).toEqual(["verdict"]);
+    const { desktop, result } = JSON.parse(readFileSync("public/sequences/pit/manifest.json", "utf8"));
+    expect(screenFrame("pit-lane", VERDICT_LOCAL + 0.002, desktop)).toBe(result.scam.at);
+    expect(screenFrame("pit-lane", VERDICT_LOCAL - 0.012, desktop)).toBeLessThan(result.scam.at);
+    expect(cuesBetween(globalT(4, VERDICT_LOCAL - 0.01), globalT(4, VERDICT_LOCAL + 0.01), PROJECTS)).toEqual(["verdict"]);
   });
 });

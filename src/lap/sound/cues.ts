@@ -1,7 +1,7 @@
-import { chapterAt, globalT } from "../chapters";
+import { BEATS, chapterAt, globalT } from "../chapters";
 import { isCut } from "../look/warp";
 import { projectAt } from "../projects";
-import { READING } from "../screens";
+import { PIT_READ } from "../screens";
 import { STOP_IDS } from "./mix";
 
 /* The lap's moments that sound (spec 5.7), found between two points of the lap. Pure. */
@@ -14,18 +14,19 @@ export function finishCues(from: { lit: number; gone: number }, to: { lit: numbe
   return from.gone === 0 && to.lit > from.lit ? ["light"] : [];
 }
 
-/** Where, in Sector 1's local progress, the scam detector's verdict lands on its screen: the start of the
-    desktop recording's second moment (frame 36 of 74) within the screen's reading window. */
-export const VERDICT_LOCAL = READING["scam-detection"][0] + (36 / 73) * (READING["scam-detection"][1] - READING["scam-detection"][0]);
+/** The frame of the pit lane's recording where the scam detector's verdict lands (its manifest's
+    result.scam.at), of the 23 of its moment. */
+const VERDICT: [number, number] = [11, 23];
+/** Where that is, in the pit lane's local progress. */
+export const VERDICT_LOCAL = (PIT_READ[0] + ((VERDICT[0] - 0.5) / (VERDICT[1] - 1)) * (PIT_READ[1] - PIT_READ[0])) / BEATS["pit-lane"];
 
-const SCAM = STOP_IDS.indexOf("scam-detection");
 const PIT = STOP_IDS.indexOf("pit-lane");
 const LAST = STOP_IDS.length - 1;
 
 /** The moments between lap progress `from` and `to` (one frame's move), in the order they sound:
     - "sector" once for any chapter line crossed, either way, cut or not;
     - "lights" arriving back at the grid, "finish" arriving at the finish (by a cut too);
-    - going forward and not by a cut: "verdict" passing the verdict's frame, "garage" arriving at a project's board.
+    - going forward and not by a cut: "verdict" passing the verdict's frame, "garage" arriving at a project's screen.
     `projects` is how many there are. */
 export function cuesBetween(from: number, to: number, projects: number): Cue[] {
   if (from === to) return [];
@@ -35,7 +36,7 @@ export function cuesBetween(from: number, to: number, projects: number): Cue[] {
   if (a.index !== b.index) cues.push("sector");
   if (b.index === 0 && a.index !== 0) cues.push("lights");
   if (to > from && !isCut(from, to)) {
-    const verdict = globalT(SCAM, VERDICT_LOCAL);
+    const verdict = globalT(PIT, VERDICT_LOCAL);
     if (from < verdict && to >= verdict) cues.push("verdict");
     if (b.index === PIT) {
       const g = projectAt(b.local, projects);

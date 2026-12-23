@@ -36,9 +36,9 @@ describe("the recorded sequences", () => {
     const file = `public/sequences/${c.sequence}/manifest.json`;
     it.skipIf(!existsSync(file))(`${c.sequence}: every frame, still and view is there and in range`, () => {
       const m: Manifest = JSON.parse(readFileSync(file, "utf8"));
-      for (const [name, form] of Object.entries(m).filter(([k]) => k === "desktop" || k === "phone") as [string, Form][]) {
-        for (let i = 0; i < form.frames; i++) expect(existsSync(`public/${frameUrl(c.sequence, name, i)}`), `${name} ${i}`).toBe(true);
-        expect(existsSync(`public/${frameUrl(c.sequence, name, form.frames)}`)).toBe(false);
+      for (const [formName, form] of Object.entries(m).filter(([k]) => k === "desktop" || k === "phone") as [string, Form][]) {
+        for (let i = 0; i < form.frames; i++) expect(existsSync(`public/${frameUrl(c.sequence, formName, i)}`), `${formName} ${i}`).toBe(true);
+        expect(existsSync(`public/${frameUrl(c.sequence, formName, form.frames)}`)).toBe(false);
         // The three moments cover the whole sequence, in order, without gaps.
         expect(form.moments).toHaveLength(3);
         expect(form.moments[0][0]).toBe(0);

@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { about, chapters, checkerCopy, education, greeting, lap, more, roles, site } from "../src/content";
+import { about, atWork, chapters, checkerCopy, education, greeting, lap, pit, pitRecorded, roles, site } from "../src/content";
 import { BEATS, SPANS, type StopId } from "../src/lap/chapters";
-import { PROJECTS } from "../src/lap/projects";
+import { startId } from "../src/lap/flags";
 import { renderLapBody, renderLapHead, setAssetSizes, sideOf } from "../src/lap/render";
 import { esc, setTotals } from "../src/render";
 
@@ -32,7 +32,9 @@ describe("the lap page as written at build time", () => {
       site.availability,
       site.email,
       ...chapters.flatMap((c) => [c.headline, c.lede, ...c.moments.flatMap((m) => [m.title, m.text]), c.limitation, c.recorded, ...(c.credit ? [c.credit] : [])]),
-      ...more.flatMap((p) => [p.title, p.summary]),
+      ...pit.flatMap((p) => [p.title, p.summary, p.shows, p.limitation]),
+      pitRecorded,
+      ...atWork.flatMap((p) => [p.title, p.summary]),
       ...roles.flatMap((r) => [r.title, r.organization, ...r.points]),
       education.degree,
       education.school,
@@ -76,13 +78,14 @@ describe("the lap page as written at build time", () => {
     }
   });
 
-  it("the pit lane gives each project a panel with its words and links, the F1 simulator first", () => {
+  it("the pit lane gives each project a panel with its words and links, and a place to link to", () => {
     panels("pit-lane").forEach((html, i) => {
-      const p = PROJECTS[i];
+      const p = pit[i];
       for (const w of [p.title, p.summary, p.kind, p.year, p.note].filter((w): w is string => !!w)) expect(html, `${p.title}: ${w}`).toContain(esc(w));
       for (const l of p.links ?? []) expect(html).toContain(`href="${esc(l.href)}"`);
     });
-    expect(panels("pit-lane")).toHaveLength(more.length);
+    expect(panels("pit-lane")).toHaveLength(pit.length);
+    for (const p of pit) expect(section("pit-lane")).toContain(`<div class="stick" id="${p.id}">`);
   });
 
   it("the paddock tells each role by one point, and holds them all in the full history", () => {
@@ -93,6 +96,7 @@ describe("the lap page as written at build time", () => {
     const history = body.match(/<dialog class="sheet wide" id="history"[\s\S]*?<\/dialog>/)![0];
     for (const r of roles) for (const p of r.points) expect(history).toContain(esc(p));
     expect(history).toContain(esc(education.degree));
+    for (const p of atWork) expect(history).toContain(esc(p.title));
   });
 
   it("the skills are a list with a line each to the car, the lines hidden from screen readers", () => {
@@ -105,7 +109,7 @@ describe("the lap page as written at build time", () => {
 
   it("every sheet has a button that opens it, a heading that takes the focus, and a way out", () => {
     const sheets = [...body.matchAll(/<dialog class="sheet[^"]*" id="([^"]+)" aria-labelledby="([^"]+)">([\s\S]*?)<\/dialog>/g)];
-    expect(sheets.map((s) => s[1]).sort()).toEqual(["history", "interests", "resume-analyzer-details", "scam-detection-details", "try", "vehicle-counter-details"]);
+    expect(sheets.map((s) => s[1]).sort()).toEqual(["f1-simulator-details", "history", "interests", "lap-delta-details", "resume-analyzer-details", "scam-detection-details", "stock-predict-details", "try", "vehicle-counter-details"]);
     for (const [, id, label, html] of sheets) {
       expect(body, id).toMatch(new RegExp(`<button type="button" class="[^"]+" data-opens="${id}" aria-haspopup="dialog">`));
       expect(html, id).toContain(`<h2 id="${label}" class="title" tabindex="-1">`);
@@ -121,9 +125,17 @@ describe("the lap page as written at build time", () => {
     }
   });
 
-  it("the checker is a sheet in Sector 1, opened by a button in its panel", () => {
-    const sector = section("scam-detection");
-    expect(panels("scam-detection")[0]).toContain(`<button type="button" class="pill primary" data-opens="try" aria-haspopup="dialog">${esc(checkerCopy.title)}</button>`);
+  it("each pit project's sheet has its picture, what it shows, its limitation and how it was recorded", () => {
+    pit.forEach((p, i) => {
+      const html = body.match(new RegExp(`<dialog class="sheet wide" id="${p.id}-details"[\\s\\S]*?</dialog>`))![0];
+      expect(html).toContain(`src="sequences/pit/still-${i + 1}.webp"`);
+      for (const w of [p.alt, p.shows, p.limitation, pitRecorded]) expect(html).toContain(esc(w));
+    });
+  });
+
+  it("the checker is a sheet in the pit lane, opened by a button in its panel", () => {
+    const sector = section("pit-lane");
+    expect(panels("pit-lane")[0]).toContain(`<button type="button" class="pill primary" data-opens="try" aria-haspopup="dialog">${esc(checkerCopy.title)}</button>`);
     const sheet = sector.match(/<dialog class="sheet try" id="try" aria-labelledby="try-title">([\s\S]*?)<\/dialog>/)!;
     expect(sheet).not.toBeNull();
     expect(sheet[1]).toContain(`<h2 id="try-title" class="title" tabindex="-1">${esc(checkerCopy.title)}</h2>`);
@@ -163,7 +175,7 @@ describe("the lap page as written at build time", () => {
   });
 
   it("keeps the old addresses' targets", () => {
-    for (const id of ["more", "experience", "about", "contact", "scam-detection", "resume-analyzer", "try"]) expect(body).toContain(`id="${id}"`);
+    for (const id of ["work", "more", "experience", "about", "contact", "scam-detection", "resume-analyzer", "try"]) expect(body, id).toContain(`id="${startId(`#${id}`)}"`);
   });
 
   it("has the canvas, hidden from screen readers, before the track", () => {

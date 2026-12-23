@@ -70,8 +70,8 @@ async function goTo(page, id, f) {
   await ready(page);
   await page.addStyleTag({ content: "#track { visibility: hidden !important; }" });
   const LINES = [
-    ["scam-detection", "resume-analyzer"],
-    ["resume-analyzer", "vehicle-counter"],
+    ["f1-simulator", "lap-delta"],
+    ["lap-delta", "vehicle-counter"],
     ["vehicle-counter", "pit-lane"],
   ];
   const TILE = { width: 384, height: 240, label: 28 };

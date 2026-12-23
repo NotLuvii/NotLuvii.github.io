@@ -35,7 +35,7 @@ export function updateHud(state: { index: number; t: number; velocity: number; c
   const filled = fills(state.t);
   hud.links.forEach((a, i) => filled[i] !== hud!.filled[i] && a.style.setProperty("--driven", String(filled[i])));
   hud.filled = filled;
-  // The car's own speed, when it is sent off at the finish.
+  // The car's own speed, as it drives to the next section and when it is sent off at the finish.
   const k = Math.max(kmh(state.velocity), Math.round(state.car ?? 0));
   if (k !== hud.kmh && now - hud.wrote >= 100) {
     hud.kmh = k;

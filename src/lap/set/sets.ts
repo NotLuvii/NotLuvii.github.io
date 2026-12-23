@@ -1,5 +1,5 @@
-import { more, roles } from "../../content";
-import type { StopId } from "../chapters";
+import { roles } from "../../content";
+import { BEATS, SPANS, type StopId } from "../chapters";
 import type { Vec3 } from "../keyframes";
 import type { FloorLook } from "./floor";
 import type { Launch } from "./launch";
@@ -11,7 +11,7 @@ import type { Lamp, RigLook, Studio } from "./rig";
    caution's yellow, the pit wall's blue, go's green, the fastest lap's purple, and the garage's white. */
 
 export type SetLook = {
-  /** The chapter's one colour: the trails, the car's line, the light between chapters. */
+  /** The chapter's one colour: the trails, the car's line, the light on the way there. */
   hue: Vec3;
   haze: { deep: Vec3; haze: Vec3; glow: Vec3; from: Vec3; size: number };
   floor: FloorLook;
@@ -29,12 +29,17 @@ export type SetLook = {
 
 const lamp = (at: Vec3, color: Vec3, power: number, to?: Vec3): Lamp => (to ? { at, color, power, to } : { at, color, power });
 const strip = (at: Vec3, size: Vec3, color: Vec3) => ({ at, size, color });
+const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
+const smooth = (a: number, b: number, x: number) => {
+  const k = clamp01((x - a) / (b - a));
+  return k * k * (3 - 2 * k);
+};
 const times = (c: Vec3, k: number): Vec3 => [c[0] * k, c[1] * k, c[2] * k];
 
 export const HUES: Record<StopId, Vec3> = {
   grid: [0.78, 0.06, 0.035],
-  "scam-detection": [0.8, 0.42, 0.06],
-  "resume-analyzer": [0.07, 0.2, 0.7],
+  "f1-simulator": [0.8, 0.42, 0.06],
+  "lap-delta": [0.07, 0.2, 0.7],
   "vehicle-counter": [0.06, 0.56, 0.24],
   "pit-lane": [0.34, 0.1, 0.72],
   paddock: [0.9, 0.9, 0.86],
@@ -49,7 +54,7 @@ function dark(hue: Vec3, o: { haze: number; glow: number; from: Vec3; size: numb
     hue,
     haze: { deep: times(hue, 0.006), haze: times(hue, o.haze), glow: times(hue, o.glow), from: o.from, size: o.size },
     floor: { color: [0.03, 0.03, 0.033], wet: o.wet, shine: 1, fade: [6, 24] },
-    rig: { key: o.key, rim: o.rim, fill: o.fill, trail: lamp([-1.4, 0.7, 0.6], hue, 1.6) },
+    rig: { key: o.key, rim: o.rim, fill: o.fill, trail: lamp([-1.4, 0.7, 0.6], hue, 0.7) },
     studio: o.studio,
     shine: o.shine ?? 1,
     fog: [7, 30],
@@ -71,24 +76,24 @@ export const LOOKS: Record<StopId, SetLook> = {
     wet: 0.75,
     studio: { wall: [0.02, 0.012, 0.014], strips: [strip([0, 8, 2], [5, 0.2, 9], [1.7, 1.62, 1.5]), strip([-9, 3, -4], [0.2, 2.4, 9], times(HUES.grid, 5)), strip([9, 3, -4], [0.2, 2.4, 9], times(HUES.grid, 5)), strip([0, 3.4, -9], [9, 1, 0.2], times(HUES.grid, 9))] },
   }),
-  "scam-detection": dark(HUES["scam-detection"], {
+  "f1-simulator": dark(HUES["f1-simulator"], {
     haze: 0.13,
     glow: 0.6,
     from: [0.5, 0.15, -1],
     size: 0.4,
     key: lamp([-3.6, 4.8, 3.6], WHITE, 26, [0, 0.4, 0.4]),
-    rim: lamp([4, 3, -5], HUES["scam-detection"], 110, [0, 0.5, 0]),
-    fill: lamp([1.6, 1.4, -2.2], HUES["scam-detection"], 14),
+    rim: lamp([4, 3, -5], HUES["f1-simulator"], 110, [0, 0.5, 0]),
+    fill: lamp([1.6, 1.4, -2.2], HUES["f1-simulator"], 14),
     wet: 0.6,
-    studio: { wall: [0.02, 0.016, 0.006], strips: [strip([-2, 8, 3], [4, 0.2, 8], [1.5, 1.44, 1.3]), strip([9, 2.6, 0], [0.2, 4, 12], times(HUES["scam-detection"], 3.4)), strip([0, 2, -9], [12, 3, 0.2], times(HUES["scam-detection"], 3))] },
+    studio: { wall: [0.02, 0.016, 0.006], strips: [strip([-2, 8, 3], [4, 0.2, 8], [1.5, 1.44, 1.3]), strip([9, 2.6, 0], [0.2, 4, 12], times(HUES["f1-simulator"], 3.4)), strip([0, 2, -9], [12, 3, 0.2], times(HUES["f1-simulator"], 3))] },
   }),
-  "resume-analyzer": dark(HUES["resume-analyzer"], {
+  "lap-delta": dark(HUES["lap-delta"], {
     haze: 0.16,
     glow: 0.85,
     from: [-0.6, 0.2, -1],
     size: 0.5,
     key: lamp([3.4, 4.6, 3.2], [0.8, 0.9, 1], 24, [0, 0.4, 0]),
-    rim: lamp([-4, 3, -4], HUES["resume-analyzer"], 200, [0, 0.5, 0]),
+    rim: lamp([-4, 3, -4], HUES["lap-delta"], 200, [0, 0.5, 0]),
     fill: lamp([-1.8, 1.4, -1.8], [0.1, 0.35, 1], 20),
     wet: 0.5,
     studio: { wall: [0.006, 0.012, 0.03], strips: [strip([1, 8, 2], [4, 0.2, 8], [1.3, 1.5, 1.7]), strip([-9, 2.4, -1], [0.2, 3.4, 12], times([0.08, 0.35, 1], 4)), strip([0, 2, -9], [12, 2.4, 0.2], times([0.08, 0.35, 1], 3.4))] },
@@ -142,33 +147,40 @@ export const LOOKS: Record<StopId, SetLook> = {
   }),
 };
 
+/** A look between two: every number `k` of the way from one to the other. The studio (what the paintwork
+    reflects) and the ink can't be halfway: they change in the middle, in the gantry's shadow. */
+export function mixLook(a: SetLook, b: SetLook, k: number): SetLook {
+  const mix = <T>(x: T, y: T): T => {
+    if (typeof x === "number") return (x + ((y as number) - x) * k) as T;
+    if (Array.isArray(x)) return x.map((v, i) => mix(v, (y as unknown[])[i])) as T;
+    if (x && typeof x === "object") return Object.fromEntries(Object.entries(x).map(([key, v]) => [key, key in (y as object) ? mix(v, (y as Record<string, unknown>)[key]) : v])) as T;
+    return (k < 0.5 ? x : y) as T;
+  };
+  const { studio: sa, ...restA } = a;
+  const { studio: sb, ...restB } = b;
+  return { ...mix(restA, restB), studio: k < 0.5 ? sa : sb } as SetLook;
+}
+
+/** How far down what hangs over the road is, 0–1, `into` screens past the chapter's start and `left` before its
+    end: the car drives in under it, and out. */
+export const lowered = (into: number, left: number) => smooth(0.56, 0.94, into) * smooth(0.5, 0.86, left);
+
 /** What the car does at a point of a chapter, besides the part that comes forward (choreography.ts). `open`: 0
     whole, 1 taken apart. `drive`: metres rolled. `squat`, `scan`: see car.ts. */
 export type CarPose = { at: Vec3; turn: number; open: number; drive: number; heat: number; lamp: number; squat: number; scan: [x: number, power: number] };
 
-const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
-const smooth = (a: number, b: number, x: number) => {
-  const k = clamp01((x - a) / (b - a));
-  return k * k * (3 - 2 * k);
-};
-
 /** Where in the paddock the car starts to come apart, and is fully open: over the roles, so that it stands
     open when the way of working and the skills are read. */
 const OPENS: [number, number] = [0.5 / (roles.length + 3), (roles.length + 1.3) / (roles.length + 3)];
-/** And closes again before it leaves. */
-const SHUTS: [number, number] = [0.94, 1];
+/** And closes again as it leaves. */
+const SHUTS: [number, number] = [1 - 0.7 / SPANS.paddock, 1 - 0.25 / SPANS.paddock];
 
 /** The car stands at the middle of the stage all lap, so that one chapter can follow another round it; only
     the finish sends it off (`launch`). */
 export function carAt(stop: StopId, local: number, time: number, launch?: Launch): CarPose {
   const rest: CarPose = { at: [0, 0, 0], turn: 0, open: 0, drive: 0, heat: 0, lamp: 0, squat: 0, scan: [0, 0] };
-  if (stop === "scam-detection") {
-    // The sheet of light goes over the wing and back, and rests a moment at each end.
-    const sweep = Math.sin(time * 1.1);
-    return { ...rest, scan: [Math.sign(sweep) * Math.abs(sweep) ** 0.7 * 1.05, smooth(0.12, 0.26, local) * (1 - smooth(0.84, 0.94, local))] };
-  }
   // The bare hub, its brake still hot.
-  if (stop === "resume-analyzer") return { ...rest, heat: smooth(0.05, 0.25, local) * (1 - smooth(0.85, 1, local)) };
+  if (stop === "lap-delta") return { ...rest, heat: smooth(0.1, 0.3, local) * (1 - smooth(0.8, 0.95, local)) };
   // On the move: the tool counts what drives by.
   if (stop === "vehicle-counter") return { ...rest, drive: 14 * local + 7 * time };
   if (stop === "paddock") return { ...rest, open: smooth(...OPENS, local) * (1 - smooth(...SHUTS, local)) };
@@ -176,7 +188,12 @@ export function carAt(stop: StopId, local: number, time: number, launch?: Launch
     // The rain light flashes as it does on track.
     return { ...rest, at: [0, 0, launch?.gone ?? 0], drive: launch?.spun ?? 0, squat: launch?.squat ?? 0, lamp: Math.sin(time * 9) > -0.2 ? 1 : 0.25 };
   }
-  if (stop === "pit-lane") return { ...rest, heat: 0.15 + 0.85 * smooth(0.8, 0.9, local) };
+  if (stop === "pit-lane") {
+    // The scam detector's sheet of light goes over the wing and back, and rests a moment at each end.
+    const sweep = Math.sin(time * 1.1);
+    const here = local * BEATS["pit-lane"];
+    return { ...rest, scan: [Math.sign(sweep) * Math.abs(sweep) ** 0.7 * 1.05, smooth(0.25, 0.45, here) * (1 - smooth(0.8, 0.95, here))] };
+  }
   return rest;
 }
 
@@ -187,14 +204,11 @@ export function lightsLit(local: number, sinceStart: number): number {
   return Math.min(5, Math.max(0, Math.floor(sinceStart / 0.45)));
 }
 
-/** The pit lane's boards: one per project after the first, which has the big screen. */
-export const BOARDS = more.length - 1;
-
-/** How far up project `k`'s board stands (0: under the floor, 1: in place), `here` projects into the chapter's
-    `n`: it rises as its panel comes and sinks as that goes, so no other stands before it while it is read. */
-export function boardUp(k: number, here: number, n: number): number {
+/** How far down project `k`'s screen hangs (0: up out of the frame, 1: in place), `here` projects into the pit
+    lane's `n`: one goes up as its panel goes, and then the next comes down, so only ever one is there. */
+export function screenUp(k: number, here: number, n: number): number {
   const x = here - k;
-  const come = k === 0 ? 1 : smooth(-0.1, 0.12, x);
-  const go = k === n - 1 ? 1 : 1 - smooth(0.88, 1.1, x);
+  const come = k === 0 ? 1 : smooth(0, 0.16, x);
+  const go = k === n - 1 ? 1 : 1 - smooth(0.86, 1, x);
   return Math.min(come, go);
 }

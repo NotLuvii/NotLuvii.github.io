@@ -1,6 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { checkerCopy } from "../src/content";
-import { PROJECTS } from "../src/lap/projects";
+import { checkerCopy, pit } from "../src/content";
 import { axe } from "./helpers";
 import { atRest, revealed, running, SMALL, toMiddle } from "./lap-helpers";
 
@@ -112,7 +111,7 @@ test.describe("the sound choice", () => {
     await page.goto(LAP);
     await running(page);
     await expect(page.locator("[data-entry]")).toBeVisible();
-    await toMiddle(page, "scam-detection");
+    await toMiddle(page, "f1-simulator");
     await atRest(page);
     await expect(page.locator("[data-entry]")).toBeHidden();
     expect(await stored(page)).toBeNull();
@@ -282,8 +281,8 @@ test.describe("the sound itself", () => {
 /** The music's mood per chapter, copied from src/lap/sound/mix.ts so that a change there fails here too. */
 const MOODS: Record<string, { cutoff: number; chord: number[] }> = {
   grid: { cutoff: 900, chord: [45, 52, 60, 64] },
-  "scam-detection": { cutoff: 1500, chord: [41, 48, 57, 64] },
-  "resume-analyzer": { cutoff: 800, chord: [38, 45, 53, 60] },
+  "f1-simulator": { cutoff: 1500, chord: [41, 48, 57, 64] },
+  "lap-delta": { cutoff: 800, chord: [38, 45, 53, 60] },
   "vehicle-counter": { cutoff: 550, chord: [36, 43, 52, 59] },
   "pit-lane": { cutoff: 1200, chord: [43, 50, 59, 66] },
   paddock: { cutoff: 2000, chord: [40, 47, 55, 62] },
@@ -306,7 +305,7 @@ test.describe("the music follows the lap", () => {
     await page.goto(LAP);
     await running(page);
     await startSound(page);
-    for (const id of ["grid", "scam-detection", "vehicle-counter", "contact"]) {
+    for (const id of ["grid", "f1-simulator", "vehicle-counter", "contact"]) {
       await arrive(page, id);
       const want = MOODS[id];
       await expect
@@ -321,7 +320,7 @@ test.describe("the music follows the lap", () => {
     await page.goto(LAP);
     await running(page);
     await startSound(page);
-    await arrive(page, "resume-analyzer");
+    await arrive(page, "lap-delta");
     await expect.poll(async () => (await sound(page)).cutoff, { timeout: 15_000 }).toBeLessThan(800 * 1.05);
     const v = page.viewportSize()!;
     await page.mouse.move(v.width / 2, v.height / 2);
@@ -333,7 +332,7 @@ test.describe("the music follows the lap", () => {
     }
     expect(most).toBeGreaterThan(1.5 * 800);
     // Back in Sector 2 and at rest, the filter closes to the chapter's own again.
-    await arrive(page, "resume-analyzer");
+    await arrive(page, "lap-delta");
     await expect.poll(async () => Math.abs((await sound(page)).cutoff / 800 - 1), { timeout: 15_000 }).toBeLessThan(0.05);
   });
 });
@@ -368,7 +367,7 @@ test.describe("the lap's moments", () => {
     await driveToFinish(page, 1 / 8);
     // With time held still a lamp may light with the next, so at least one sounds (each by itself: tests/lap-sound-cues.test.ts).
     const { light, ...rest } = await cues(page);
-    expect(rest).toEqual({ lights: 1, sector: 6, verdict: 1, garage: PROJECTS.length, finish: 1, launch: 1 });
+    expect(rest).toEqual({ lights: 1, sector: 6, verdict: 1, garage: pit.length, finish: 1, launch: 1 });
     expect(light).toBeGreaterThanOrEqual(1);
     expect(light).toBeLessThanOrEqual(5);
     expect((await sound(page)).peakMax).toBeLessThan(1);
@@ -414,7 +413,7 @@ test.describe("the lap's moments", () => {
   });
 
   test("sheets and buttons click, quietly", async ({ page }) => {
-    await page.goto(`${LAP}&chapter=scam-detection`);
+    await page.goto(`${LAP}&chapter=pit-lane`);
     await running(page);
     await page.locator("[data-sound]").click();
     await expect.poll(async () => (await sound(page)).state, { timeout: 15_000 }).toBe("running");
@@ -598,7 +597,7 @@ test.describe("sound that keeps its word", () => {
     await startSound(page);
     await page.evaluate(() => ((window as unknown as { __breakAudio: boolean }).__breakAudio = true));
     const before = await page.evaluate(() => window.__lap!.target);
-    await toMiddle(page, "scam-detection");
+    await toMiddle(page, "f1-simulator");
     await expect.poll(() => page.evaluate(() => window.__lap!.target), { timeout: 15_000 }).not.toBe(before);
     await atRest(page);
     await expect.poll(async () => (await sound(page)).state, { timeout: 15_000 }).toBe("failed");

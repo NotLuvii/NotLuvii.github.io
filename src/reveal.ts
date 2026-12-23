@@ -118,7 +118,7 @@ function timeline() {
 }
 
 function cards() {
-  const groups = [".more-list > li", ".skills > div", ".approach > li", ".try > .try-note, .try > .try-card", ".limit", ".contact > :not(h2)"];
+  const groups = [".tools > li", ".more-list > li", ".skills > div", ".approach > li", ".try > .try-note, .try > .try-card", ".limit", ".contact > :not(h2)"];
   for (const sel of groups) {
     const items = [...document.querySelectorAll<HTMLElement>(sel)];
     // Items side by side in a row arrive one after another; each row as it enters.

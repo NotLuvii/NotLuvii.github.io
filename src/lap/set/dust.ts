@@ -12,7 +12,7 @@ function random(seed: number) {
   return () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
 }
 
-export type Dust = { points: Points; set(o: { color: Vec3; amount: number; fall: number; time: number; camera: Vec3; height: number }): void };
+export type Dust = { points: Points; set(o: { color: Vec3; amount: number; fall: number; time: number; camera: Vec3; height: number; run: number }): void };
 
 export function buildDust(count: number): Dust {
   const next = random(7);
@@ -29,21 +29,23 @@ export function buildDust(count: number): Dust {
     name: "set:dust",
     transparent: true,
     depthWrite: false,
-    // Added to the picture, but not to its alpha: that is the car's (car.ts, CAR_ALPHA).
+    // Added to the picture, but not to its alpha.
     blending: CustomBlending,
     blendSrc: SrcAlphaFactor,
     blendDst: OneFactor,
     blendSrcAlpha: ZeroFactor,
     blendDstAlpha: OneFactor,
-    uniforms: { uColor: { value: new Color() }, uAmount: { value: 0.5 }, uFall: { value: 0 }, uTime: { value: 0 }, uEye: { value: new Vector3() }, uHeight: { value: 900 } },
+    uniforms: { uColor: { value: new Color() }, uAmount: { value: 0.5 }, uFall: { value: 0 }, uRun: { value: 0 }, uTime: { value: 0 }, uEye: { value: new Vector3() }, uHeight: { value: 900 } },
     vertexShader: /* glsl */ `
       attribute float kind;
-      uniform float uTime, uFall, uHeight;
+      uniform float uTime, uFall, uHeight, uRun;
       uniform vec3 uEye;
       varying float vLight;
       varying float vSoft;
       void main() {
         vec3 p = position;
+        // It hangs over the road, which runs under the car.
+        p.z -= uRun;
         p.y -= uFall * uTime * (0.6 + kind * 0.8);
         p += vec3(sin(uTime * 0.21 + kind * 40.0), sin(uTime * 0.17 + kind * 71.0), cos(uTime * 0.19 + kind * 23.0)) * 0.25;
         p = mod(p - uEye + ${(BOX / 2).toFixed(1)}, ${BOX.toFixed(1)}) - ${(BOX / 2).toFixed(1)} + uEye;
@@ -81,6 +83,7 @@ export function buildDust(count: number): Dust {
       u.uColor.value.setRGB(...o.color);
       u.uAmount.value = o.amount;
       u.uFall.value = o.fall;
+      u.uRun.value = o.run % BOX;
       u.uTime.value = o.time;
       u.uEye.value.set(...o.camera);
       u.uHeight.value = o.height;

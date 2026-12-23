@@ -1,0 +1,109 @@
+{
+ "app": "delta",
+ "recordedAt": "2026-12-23T06:17:29.570Z",
+ "desktop": {
+  "width": 1440,
+  "height": 900,
+  "frames": 80,
+  "moments": [
+   [
+    0,
+    22
+   ],
+   [
+    22,
+    56
+   ],
+   [
+    56,
+    80
+   ]
+  ],
+  "stills": [
+   [
+    1200,
+    750
+   ],
+   [
+    1200,
+    750
+   ],
+   [
+    1200,
+    750
+   ]
+  ]
+ },
+ "result": {
+  "circuit": "Austin, October 24",
+  "drivers": [
+   "Lewis Hamilton",
+   "George Russell"
+  ],
+  "answer": "Russell is 0.006 s faster.",
+  "why": "The biggest gain, 0.12 s, is at turns 1 to 4, where Russell arrives 4 km/h faster and leaves 3 km/h faster.",
+  "rows": [
+   {
+    "name": "Turns 1 to 4",
+    "gain": "0.12 s",
+    "who": "RUS"
+   },
+   {
+    "name": "Turns 5 to 9",
+    "gain": "±0.04 s",
+    "who": null
+   },
+   {
+    "name": "Turn 11",
+    "gain": "±0.05 s",
+    "who": null
+   },
+   {
+    "name": "Turn 12",
+    "gain": "0.07 s",
+    "who": "HAM"
+   },
+   {
+    "name": "Turns 13 to 14",
+    "gain": "0.11 s",
+    "who": "HAM"
+   },
+   {
+    "name": "Turns 15 to 16",
+    "gain": "0.11 s",
+    "who": "HAM"
+   },
+   {
+    "name": "Turn 19",
+    "gain": "0.08 s",
+    "who": "RUS"
+   },
+   {
+    "name": "Turn 20",
+    "gain": "±0.02 s",
+    "who": null
+   }
+  ],
+  "colours": [
+   "#f1475f",
+   "#00d7b6"
+  ],
+  "sections": [
+   [
+    "Turns 1 to 4",
+    "RUS arrives 4 km/h faster and leaves 3 km/h faster",
+    "0.12 s"
+   ],
+   [
+    "Turns 13 to 14",
+    "HAM is a little faster all the way through, by 3.3 km/h on average",
+    "0.11 s"
+   ],
+   [
+    "Turns 15 to 16",
+    "HAM arrives 3 km/h faster and carries 3 km/h more through the slowest point",
+    "0.11 s"
+   ]
+  ]
+ }
+}

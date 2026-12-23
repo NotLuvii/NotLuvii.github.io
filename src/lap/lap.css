@@ -31,8 +31,8 @@
   --words: clamp(21rem, 38.2vw - var(--gutter), 34rem);
 }
 /* The chapter on screen (src/lap/hud.ts). */
-html[data-at="scam-detection"] { --hue: #dfb24c; }
-html[data-at="resume-analyzer"] { --hue: #88a6e6; }
+html[data-at="f1-simulator"] { --hue: #dfb24c; }
+html[data-at="lap-delta"] { --hue: #88a6e6; }
 html[data-at="vehicle-counter"] { --hue: #74d6a2; }
 html[data-at="pit-lane"] { --hue: #b99ce4; }
 html[data-at="contact"] { --hue: #e39461; }
@@ -354,8 +354,9 @@ html[data-scene="ready"] .loader {
 .stop {
   position: relative;
   min-height: calc(var(--span) * 100svh);
-  /* A link to a stop lands past the light that opens it, where its first panel stands in full. */
-  scroll-margin-top: -60svh;
+  /* A link to a stop lands where the car has stopped and its first panel stands in full (look/passage.ts).
+     The page's own scroll padding takes some of this back. */
+  scroll-margin-top: -90svh;
   display: flex;
   flex-direction: column;
 }
@@ -487,7 +488,7 @@ html[data-live] .panel[data-on] :is(a, button, .words > *) {
   font-size: 1rem;
 }
 /* Dark enough by itself: a lit board may stand behind it. */
-html[data-live] :is(.stop-scam-detection, .stop-resume-analyzer, .stop-vehicle-counter, .stop-pit-lane) .pill:not(.primary) {
+html[data-live] :is(.stop-f1-simulator, .stop-lap-delta, .stop-vehicle-counter, .stop-pit-lane) .pill:not(.primary) {
   background: rgba(8, 6, 7, 0.62);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
 }
@@ -734,6 +735,18 @@ html[data-live] :is(.stop-scam-detection, .stop-resume-analyzer, .stop-vehicle-c
     object-fit: cover;
   }
 }
+.sheet figure {
+  margin: 0;
+}
+.sheet figure img {
+  width: 100%;
+  height: auto;
+}
+.sheet figcaption {
+  margin-top: 0.5rem;
+  font-size: 0.9375rem;
+  color: var(--text-3);
+}
 .stints {
   display: grid;
   gap: 1.75rem;
@@ -777,6 +790,9 @@ html[data-live] :is(.stop-scam-detection, .stop-resume-analyzer, .stop-vehicle-c
   }
   .words {
     gap: 0.618rem;
+  }
+  .stop .title {
+    font-size: clamp(2rem, 1.2rem + 1.7vw, var(--t5));
   }
 }
 

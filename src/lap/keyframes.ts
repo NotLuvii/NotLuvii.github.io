@@ -4,7 +4,7 @@ export type Vec3 = readonly [number, number, number];
     (the depth of field's sharp distance; by default the look point's). `shift` moves the picture aside to
     leave room for the words: 1 when they stand at the left, -1 at the right, 0 for none. */
 export type Keyframe = { at: number; pos: Vec3; look: Vec3; fov: number; roll?: number; focus?: number; shift?: number };
-export type Pose = { pos: Vec3; look: Vec3; fov: number; roll: number; focus: number; shift: number };
+export type Pose = { pos: Vec3; look: Vec3; fov: number; roll: number; focus: number; shift: number; centre?: number };
 
 type V = [number, number, number];
 const sub = (a: Vec3, b: Vec3): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];

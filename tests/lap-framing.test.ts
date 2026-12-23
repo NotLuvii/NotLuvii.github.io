@@ -35,4 +35,9 @@ describe("how a shot sits on a screen", () => {
     expect(frameShift(0, 1.6)[0]).toBeCloseTo(0);
     expect(frameShift(1, 0.46)).toEqual([0, UP]);
   });
+
+  it("on a tall one, comes back to the middle while the car drives and there are no words", () => {
+    expect(frameShift(0, 0.46, 1)).toEqual([0, 0]);
+    expect(frameShift(0, 0.46, 0.5)[1]).toBeCloseTo(UP / 2);
+  });
 });

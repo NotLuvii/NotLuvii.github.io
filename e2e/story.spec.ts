@@ -89,7 +89,7 @@ test.describe("the story", () => {
   });
 
   test("a link to a section opens at that section, after the chapters take their full length", async ({ context }) => {
-    for (const id of ["resume-analyzer", "vehicle-counter", "contact"]) {
+    for (const id of ["lap-delta", "vehicle-counter", "contact"]) {
       // A fresh load each time: arriving from a link, not moving within the page.
       const page = await context.newPage();
       await page.goto(`${BASIC}#${id}`, { waitUntil: "networkidle" });
@@ -112,7 +112,7 @@ test.describe("the story", () => {
     const requested: string[] = [];
     page.on("request", (r) => r.url().includes("/sequences/scam/") && requested.push(r.url()));
     await page.goto(BASIC);
-    await into(page, "scam-detection", 0.5);
+    await into(page, "f1-simulator", 0.5);
     await page.waitForTimeout(500);
     const form = isPhone(page) ? "phone" : "desktop";
     const other = isPhone(page) ? "desktop" : "phone";
@@ -157,14 +157,14 @@ test.describe("the story", () => {
 
   test("nothing overlaps the next chapter's heading when it arrives", async ({ page }) => {
     await page.goto(BASIC);
-    await page.locator("#resume-analyzer .chapter-title").scrollIntoViewIfNeeded();
+    await page.locator("#lap-delta .chapter-title").scrollIntoViewIfNeeded();
     await page.waitForTimeout(300);
     const over = await page.evaluate(() => {
-      const h = document.querySelector("#resume-analyzer .chapter-title")!.getBoundingClientRect();
+      const h = document.querySelector("#lap-delta .chapter-title")!.getBoundingClientRect();
       return [...document.querySelectorAll(".thread-stage, .stage")].some((s) => {
         const r = s.getBoundingClientRect();
         const style = getComputedStyle(s);
-        return style.position === "sticky" && r.top < h.bottom && r.bottom > h.top && s.closest(".thread, .chapter") !== document.getElementById("resume-analyzer") && r.top === 0 && r.bottom > h.top;
+        return style.position === "sticky" && r.top < h.bottom && r.bottom > h.top && s.closest(".thread, .chapter") !== document.getElementById("lap-delta") && r.top === 0 && r.bottom > h.top;
       });
     });
     expect(over).toBe(false);
@@ -205,7 +205,7 @@ test.describe("the story", () => {
       await expect(page.locator("#vehicle-counter")).toHaveClass(/has-sequence/);
       const r = await page.evaluate(() => ({
         root: parseFloat(getComputedStyle(document.documentElement).fontSize),
-        device: document.querySelector("#scam-detection .device")!.getBoundingClientRect().width,
+        device: document.querySelector("#f1-simulator .device")!.getBoundingClientRect().width,
         sideways: document.documentElement.scrollWidth - innerWidth,
       }));
       await ctx.close();
@@ -252,7 +252,7 @@ test.describe("the story", () => {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const page = await ctx.newPage();
     await page.goto(BASIC, { waitUntil: "networkidle" });
-    await into(page, "scam-detection", 0);
+    await into(page, "f1-simulator", 0);
     await page.evaluate(() => {
       const t = document.getElementById("thread-1")!;
       scrollTo({ top: t.getBoundingClientRect().top + scrollY + (t.offsetHeight - innerHeight) * 0.05, behavior: "instant" });
@@ -274,7 +274,7 @@ test.describe("the story", () => {
   test("passes axe", async ({ page }) => {
     await page.goto(BASIC, { waitUntil: "networkidle" });
     expect(await axe(page)).toEqual([]);
-    await into(page, "scam-detection", 0.6);
+    await into(page, "f1-simulator", 0.6);
     expect(await axe(page)).toEqual([]);
   });
 });
@@ -569,7 +569,7 @@ test.describe("scroll animations", () => {
 
   test("chapter intros light up word by word as you read down", async ({ page }) => {
     await ready(page);
-    const p = "#scam-detection .chapter-lede";
+    const p = "#f1-simulator .chapter-lede";
     await placeTop(page, p, 0.95);
     let c = await colours(page, `${p} .read`);
     expect(c.length).toBeGreaterThan(10);

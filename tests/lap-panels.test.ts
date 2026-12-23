@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { BEATS, SPANS, type StopId } from "../src/lap/chapters";
-import { REACH } from "../src/lap/look/passage";
+import { lap } from "../src/content";
+import { BEATS, chapterStart, SPANS, TOTAL_SPAN, type StopId } from "../src/lap/chapters";
+import { passageAt } from "../src/lap/look/passage";
 import { CLEAR, FADE, rolled, shown } from "../src/lap/panels";
 
 describe("a panel over the lap", () => {
@@ -17,10 +18,14 @@ describe("a panel over the lap", () => {
     expect(shown(2, 2, { last: true, ends: true })).toBe(1);
   });
 
-  it("keeps clear of a chapter line, where the light is", () => {
+  it("keeps clear of a chapter line, and stands in full only once the car has all but stopped", () => {
     expect(shown(CLEAR, 1.8, { opens: true })).toBe(0);
     expect(shown(1.8 - CLEAR, 1.8, { ends: true })).toBe(0);
-    expect(CLEAR + FADE).toBeGreaterThan(REACH);
+    for (let i = 1; i < lap.stops.length; i++)
+      for (const side of [-1, 1]) {
+        const at = chapterStart(i) + (side * (CLEAR + FADE)) / (TOTAL_SPAN - 1);
+        expect(passageAt(at).flood, lap.stops[i].id).toBeLessThan(0.03);
+      }
   });
 
   it("two neighbours are never both on: one has gone before the next comes", () => {

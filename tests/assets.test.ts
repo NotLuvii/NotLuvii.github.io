@@ -27,10 +27,10 @@ const sizes = (files: string[]) => files.map((f) => ({ f, bytes: statSync(f).siz
 
 describe("asset credits", () => {
   const ASSET_FOLDERS = [
-    "public/sequences/scam",
-    "public/sequences/resume",
-    "public/sequences/traffic",
     "public/sequences/f1",
+    "public/sequences/delta",
+    "public/sequences/pit",
+    "public/sequences/traffic",
     "public/models",
     "public/textures",
   ];
@@ -100,8 +100,11 @@ describe("asset sizes", () => {
     expect(of("car-light.glb") + of("camera.glb") + of("car-shadow.webp")).toBeLessThanOrEqual(1024 * KB);
   });
 
-  it("keeps the race recording under 2.5 MB", () => {
-    expect(sizes(filesIn("public/sequences/f1")).reduce((a, f) => a + f.bytes, 0)).toBeLessThanOrEqual(2.5 * KB * KB);
+  it("keeps each app's recording under 4.5 MB", () => {
+    for (const name of ["f1", "delta", "pit"]) {
+      const files = filesIn(`public/sequences/${name}`).concat(filesIn(`public/sequences/${name}/desktop`));
+      expect(sizes([...new Set(files)]).reduce((a, f) => a + f.bytes, 0), name).toBeLessThanOrEqual(4.5 * KB * KB);
+    }
   });
 });
 

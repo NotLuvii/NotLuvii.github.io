@@ -40,9 +40,6 @@ const HUE = { value: new Color(1, 0, 0) };
 const HEAT = { value: 0 };
 /** A sheet of light that sweeps across the bodywork: where it stands along the world's x, and how bright. */
 const SCAN = { value: new Vector2() };
-/** What the car writes in its pixels' alpha, where all else writes at most a few ones: the light between two
-    chapters passes behind it (look/composite.ts). */
-export const CAR_ALPHA = 8;
 
 /** Shades by the sky each point sees (the model's vertex colours), reflections included. */
 const SHADE = /* glsl */ `
@@ -75,7 +72,6 @@ function patch(m: Std, o: { body?: string; pars?: string; emissive?: string; pla
       .replace("#include <common>", `#include <common>\nuniform vec3 uHue;\nuniform float uHeat;\n${o.place ? "varying vec3 vCar;" : ""}\n${o.scan ? "varying float vAcross;\nuniform vec2 uScan;" : ""}\n${o.pars ?? ""}`)
       .replace("#include <color_fragment>", `#include <color_fragment>\n${o.body ?? ""}`)
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\n${o.emissive ?? ""}\n${o.scan ? SWEEP : ""}`)
-      .replace("#include <opaque_fragment>", `#include <opaque_fragment>\ngl_FragColor.a = ${CAR_ALPHA.toFixed(1)};`)
       .replace("#include <aomap_fragment>", SHADE + SHADE_COAT);
   };
   m.customProgramCacheKey = () => m.name;

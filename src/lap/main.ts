@@ -5,7 +5,8 @@ import { lift, pinState, updatePins } from "./pins";
 import { hashId, parseFlags, startId, type Flags } from "./flags";
 import { fxFor, type FxName } from "./look/fx";
 import { gradeFor } from "./look/grade";
-import { passageAt } from "./look/passage";
+import type { Row } from "./set/tower";
+import { alone, type Passage, passageAt, TOP } from "./look/passage";
 import { createWarp, isCut } from "./look/warp";
 import { updateHud } from "./hud";
 import { createPanels } from "./panels";
@@ -20,7 +21,6 @@ import { mountLoader } from "./loading/loader";
 import { lapParts, readSizes } from "./loading/parts";
 import { createQueue, type PartState, type Queue } from "./loading/queue";
 import type { Launch } from "./set/launch";
-import { HUES } from "./set/sets";
 import { buildWorld } from "./set/world";
 import type { ScreenState, Screens } from "./set/screens";
 import type { ToolStop } from "./screens";
@@ -62,7 +62,7 @@ type LapDebug = {
   info(): { calls: number; triangles: number; geometries: number; textures: number };
   /** The look: the passes running, the light between chapters (how much, and how far it has turned from one
       hue to the next), and the warp's strength. */
-  look(): { passes: FxName[]; from: string; to: string; flood: number; turn: number; warp: number };
+  look(): { passes: FxName[]; warp: number } & Passage;
   /** The recordings on the screens (null until their chunk loads, after the start chapter's parts): each one's frame
       drawn, frames in, frames in all, draws so far, and for the bridge the totals it shows. */
   screens(): Record<ToolStop, ScreenState> | null;
@@ -70,7 +70,7 @@ type LapDebug = {
       screen (CSS pixels). None on phones, where they stand in the words. */
   pins(): { name: string; x: number; y: number }[];
   /** The timing tower's rows, top down, and how many are lit (null until they're painted). */
-  tower(): { rows: { skill: string; shared: boolean }[]; lit: number } | null;
+  tower(): { rows: Row[]; lit: number } | null;
   jump(key: string | number): void;
   /** Goes straight to a lap progress, with the camera already there. */
   to(t: number): void;
@@ -455,8 +455,6 @@ function boot() {
   // The speed warp at each chapter line; the lap keeps drawing while it fades, then once more at 0.
   const warp = createWarp();
   let warpStrength = 0;
-  // How far the light between chapters has run: with the scroll, so it plays both ways.
-  const TRAVEL = 60;
   function frame(now: number) {
     const dt = (now - last) / 1000;
     last = now;
@@ -510,10 +508,10 @@ function boot() {
     const raised = lift(dt);
     if (raised?.moving) stage.stale = true;
     if (progress.value !== poseT) {
-      pose = PATH(progress.value);
+      pose = { ...PATH(progress.value), centre: alone(passageAt(progress.value)) };
       poseT = progress.value;
     }
-    updateHud({ index: chapterAt(progress.value).index, t: progress.value, velocity: progress.velocity, car: world.launch.speed }, now);
+    updateHud({ index: chapterAt(progress.value).index, t: progress.value, velocity: progress.velocity, car: world.launch.speed || TOP * passageAt(progress.value).flood }, now);
     const want = moved || stage.stale || warped || warpStrength > 0 ? "motion" : flags.still || drawnBlack === 1 || !restReady(loaded(), now - firstAt) ? undefined : "ambient";
     if (!stage.lost && !document.hidden && want && gate(now, want)) {
       swapTier?.();
@@ -522,7 +520,6 @@ function boot() {
       drawnTarget = progress.target;
       const { black } = world.launch;
       if (black !== drawnBlack) canvas.style.opacity = String(1 - (drawnBlack = black));
-      const passage = passageAt(progress.value);
       const b = flags.still ? { x: 0, y: 0 } : breath(time);
       const began = performance.now();
       const programsBefore = first || flags.force3d ? new Set(programs().map((p) => p.id)) : undefined;
@@ -532,7 +529,6 @@ function boot() {
         focus: pose.focus,
         seed: debug.frames,
         time,
-        tunnel: { flood: passage.flood, turn: passage.turn, from: HUES[passage.from], to: HUES[passage.to], travel: progress.value * TRAVEL },
       });
       const { calls, triangles } = stage.renderer.info.render;
       drawn = { calls, triangles };

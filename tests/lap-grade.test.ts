@@ -1,15 +1,24 @@
 import { describe, expect, it } from "vitest";
 import { lap } from "../src/content";
-import { globalT, type StopId } from "../src/lap/chapters";
+import { BEATS, globalT, type StopId } from "../src/lap/chapters";
 import { gradeFor, GRADES, NEUTRAL } from "../src/lap/look/grade";
 
 const ids = lap.stops.map((s) => s.id) as StopId[];
 
 describe("the grade per chapter", () => {
-  it("is each chapter's own, all through it", () => {
+  it("is each chapter's own while its panels are read", () => {
     ids.forEach((id, i) => {
-      for (const local of [0.01, 0.5, 0.99]) expect(gradeFor(globalT(i, local)), id).toBe(GRADES[id]);
+      for (let b = 0; b < BEATS[id]; b++) expect(gradeFor(globalT(i, (b + 0.5) / BEATS[id])), id).toBe(GRADES[id]);
     });
+  });
+
+  it("goes from one chapter's to the next without a jump", () => {
+    let was = gradeFor(0);
+    for (let s = 1; s <= 8000; s++) {
+      const g = gradeFor(s / 8000);
+      for (const k of ["contrast", "saturation", "bloom"] as const) expect(Math.abs(g[k] - was[k]), `${k} at ${s / 8000}`).toBeLessThan(0.03);
+      was = g;
+    }
   });
 
   it("only settles how the picture prints: no chapter's is far from neutral", () => {

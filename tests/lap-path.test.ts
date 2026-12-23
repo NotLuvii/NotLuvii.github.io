@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lap, more } from "../src/content";
+import { lap, pit } from "../src/content";
 import { BEATS, chapterAt, chapterStart, globalT, TOTAL_SPAN, type StopId } from "../src/lap/chapters";
 import type { Vec3 } from "../src/lap/keyframes";
 import { KEYFRAMES, PATH, PIT } from "../src/lap/path";
@@ -21,7 +21,7 @@ describe("the camera path", () => {
   });
 
   it("has a shot for every project", () => {
-    expect(PIT).toHaveLength(more.length);
+    expect(PIT).toHaveLength(pit.length);
   });
 
   it("stays above the floor, and focuses on something", () => {
@@ -53,7 +53,7 @@ describe("the camera path", () => {
     }
   });
 
-  it("keeps the car in the middle of the light between two chapters", () => {
+  it("keeps the car in the middle of the frame as it drives from one section to the next", () => {
     for (let i = 1; i < stops.length; i++) {
       const p = PATH(chapterStart(i));
       expect(Math.abs(p.shift), stops[i]).toBeLessThan(0.05);

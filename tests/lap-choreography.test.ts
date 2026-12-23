@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { about, lap } from "../src/content";
+import { about, lap, pit } from "../src/content";
 import { BEATS, chapterStart, globalT, screensAt, SPANS, type StopId } from "../src/lap/chapters";
-import { passageAt } from "../src/lap/look/passage";
-import { PROJECTS } from "../src/lap/projects";
 import { CUES, partsAt } from "../src/lap/set/choreography";
 import { OPEN } from "../src/lap/set/car";
 
@@ -16,18 +14,16 @@ const out = (id: StopId, local: number) =>
 const beat = (id: StopId, b: number) => (b + 0.5) / BEATS[id];
 
 describe("the parts that come forward", () => {
-  it("each tool has its own: the front wing is scanned, a wheel goes missing, and the car that's counted is whole", () => {
+  it("each tool has its own: the cockpit is bared, a wheel comes off, and the car that's counted is whole", () => {
     for (const b of [0, 1]) {
-      expect(out("scam-detection", beat("scam-detection", b))).toEqual(["front-wing", "nose"]);
-      expect(out("resume-analyzer", beat("resume-analyzer", b))).toEqual(["wheel-front-left"]);
+      expect(out("f1-simulator", beat("f1-simulator", b))).toEqual(["cover"]);
+      expect(out("lap-delta", beat("lap-delta", b))).toEqual(["wheel-front-left"]);
       expect(out("vehicle-counter", beat("vehicle-counter", b))).toEqual([]);
     }
   });
 
-  it("every project after the first lifts a part of its own", () => {
-    const lifted = PROJECTS.map((_, k) => out("pit-lane", beat("pit-lane", k)).join());
-    expect(lifted[0]).toBe("");
-    expect(new Set(lifted).size).toBe(PROJECTS.length);
+  it("every project in the pit lane lifts the part its words name", () => {
+    pit.forEach((p, k) => expect(out("pit-lane", beat("pit-lane", k)), p.title).toEqual([lap.car.whyPit[p.id as keyof typeof lap.car.whyPit].part]));
   });
 
   it("the car is whole on the grid and at the finish", () => {
@@ -39,13 +35,8 @@ describe("the parts that come forward", () => {
     for (const c of CUES) for (const part of Object.keys(c.parts)) expect(Object.keys(OPEN), part).toContain(part);
   });
 
-  it("goes from one chapter to the next in the light: a part is on its way on at least one line", () => {
-    const moving = ids.slice(1).filter((_, i) => {
-      const [a, b] = [partsAt(chapterStart(i + 1) - 0.002), partsAt(chapterStart(i + 1) + 0.002)];
-      return Object.keys(OPEN).some((p) => Math.hypot(...[0, 1, 2].map((k) => (a[p]?.at[k] ?? 0) - (b[p]?.at[k] ?? 0))) > 1e-4);
-    });
-    expect(moving.length).toBeGreaterThanOrEqual(2);
-    for (let i = 1; i < ids.length; i++) expect(passageAt(chapterStart(i)).flood).toBe(1);
+  it("is whole again to drive: every part is home on every chapter line", () => {
+    for (let i = 1; i < ids.length; i++) expect(partsAt(chapterStart(i)), ids[i]).toEqual({});
   });
 
   it("never jumps", () => {

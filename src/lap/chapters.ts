@@ -1,4 +1,4 @@
-import { lap, more, roles } from "../content";
+import { lap, pit, roles } from "../content";
 
 /** One stop on the lap: the grid, the three sectors, the pit lane, the paddock and the finish. */
 export type StopId = (typeof lap.stops)[number]["id"];
@@ -7,24 +7,24 @@ export type StopId = (typeof lap.stops)[number]["id"];
     what else it has to say (a tool's limitation; a project, a role each). */
 export const BEATS: Record<StopId, number> = {
   grid: 1,
-  "scam-detection": 2,
-  "resume-analyzer": 2,
+  "f1-simulator": 2,
+  "lap-delta": 2,
   "vehicle-counter": 2,
-  "pit-lane": more.length,
+  "pit-lane": pit.length,
   paddock: roles.length + 3,
   contact: 1,
 };
 
-/** How long each stop lasts, in viewport heights of scrolling: about a screen and a half a panel for the
-    tools, a little over one for the projects and roles. Its section is this tall, so the text and the camera
-    stay together. */
+/** How long each stop lasts, in viewport heights of scrolling: two a panel for the tools, which have a recording
+    to play, and one and a half for the roles; the drive to the next takes some of it (look/passage.ts). Its
+    section is this tall, so the text and the camera stay together. */
 export const SPANS: Record<StopId, number> = {
   grid: 2.4,
-  "scam-detection": 3.6,
-  "resume-analyzer": 3.6,
-  "vehicle-counter": 3.6,
-  "pit-lane": 1.15 * more.length,
-  paddock: 1.2 * (roles.length + 3),
+  "f1-simulator": 4,
+  "lap-delta": 4,
+  "vehicle-counter": 4,
+  "pit-lane": 2 * pit.length,
+  paddock: 1.45 * (roles.length + 3),
   contact: 2.5,
 };
 

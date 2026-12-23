@@ -55,7 +55,7 @@ export function totals() {
     : "";
 }
 
-export const stillSize = (c: Chapter, i: number) => stillSizes[c.sequence]?.[i] ?? [1280, c.device === "wide" ? 720 : 800];
+export const stillSize = (c: Chapter, i: number) => stillSizes[c.sequence]?.[i] ?? [1280, 800];
 
 /** A pit project's picture: its moment of the one recording they share. */
 export function pitStill(i: number) {
@@ -113,7 +113,7 @@ export function checker() {
 
 function chapter(c: Chapter, index: number) {
   return `
-<article class="chapter" id="${c.id}" data-chapter="${c.sequence}" data-device="${c.device}" aria-labelledby="${c.id}-title">
+<article class="chapter" id="${c.id}" data-chapter="${c.sequence}" aria-labelledby="${c.id}-title">
   <header class="chapter-head">
     <p class="eyebrow"><span class="chapter-index" aria-hidden="true">0${index + 1}</span> ${esc(c.name)} · ${esc(c.year)}</p>
     <h2 id="${c.id}-title" class="chapter-title">${esc(c.headline)}</h2>
@@ -122,19 +122,15 @@ function chapter(c: Chapter, index: number) {
   </header>
   <div class="stage-track">
   <div class="stage" data-stage>
-    <div class="device device-${c.device}" data-device-frame>
+    <div class="device" data-device-frame>
       <div class="screen"><canvas class="sequence" data-sequence="${c.sequence}" aria-hidden="true"></canvas></div>
     </div>
     <div class="side">
       <ol class="moments">${moments(c)}</ol>
-      ${
-        c.sequence === "traffic"
-          ? `<dl class="counts" data-counts aria-hidden="true"><div><dt>${esc(counter.car)}</dt><dd data-car>${totals_?.car ?? 0}</dd></div><div><dt>${esc(counter.bus)}</dt><dd data-bus>${totals_?.bus ?? 0}</dd></div><div><dt>${esc(counter.truck)}</dt><dd data-truck>${totals_?.truck ?? 0}</dd></div></dl>${totals()}`
-          : ""
-      }
     </div>
   </div>
   </div>
+  ${c.sequence === "traffic" ? totals() : ""}
   <p class="recorded">${esc(c.recorded)}${c.credit ? ` ${esc(c.credit)}` : ""}</p>
   <p class="limit"><span class="limit-label">${esc(labels.knownLimitation)}</span> ${esc(c.limitation)}</p>
 </article>`;

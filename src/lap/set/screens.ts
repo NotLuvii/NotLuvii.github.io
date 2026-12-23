@@ -59,7 +59,7 @@ export function createScreens(world: Group, tier: Tier, base: string) {
   function addScreen(t: (typeof TOOLS)[number]) {
     const mesh = world.getObjectByName(`screen:${t.stop}`);
     if (!(mesh instanceof Mesh)) return;
-    const [w, h] = canvasSize(t.stop, tier);
+    const [w, h] = canvasSize(tier);
     const canvas = document.createElement("canvas");
     canvas.width = w;
     canvas.height = h;

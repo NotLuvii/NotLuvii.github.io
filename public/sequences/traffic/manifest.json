@@ -1,150 +1,28 @@
 {
  "app": "traffic",
+ "recordedAt": "2026-12-23T15:34:38.928Z",
  "source": {
   "title": "Intersection Pie-IX-Sherbrooke",
   "author": "Thomas1313",
   "licence": "CC BY-SA 4.0",
   "url": "https://commons.wikimedia.org/wiki/File:Intersection_Pie-IX-Sherbrooke.webm"
  },
- "fps": 9.99000999000999,
- "sourceFrames": [
-  0,
-  3,
-  6,
-  9,
-  12,
-  15,
-  18,
-  21,
-  24,
-  27,
-  30,
-  33,
-  36,
-  39,
-  42,
-  45,
-  48,
-  51,
-  54,
-  57,
-  60,
-  63,
-  66,
-  69,
-  72,
-  75,
-  78,
-  81,
-  84,
-  87,
-  90,
-  93,
-  96,
-  99,
-  102,
-  105,
-  108,
-  111,
-  114,
-  117,
-  120,
-  123,
-  126,
-  129,
-  132,
-  135,
-  138,
-  141,
-  144,
-  147,
-  150,
-  153,
-  156,
-  159,
-  162,
-  165,
-  168,
-  171,
-  174,
-  177,
-  180,
-  183,
-  186,
-  189,
-  192,
-  195,
-  198,
-  201,
-  204,
-  207,
-  210,
-  213,
-  216,
-  219,
-  222,
-  225,
-  228,
-  231,
-  234,
-  237,
-  240,
-  243,
-  246,
-  249,
-  252,
-  255,
-  258,
-  261,
-  264,
-  267,
-  270,
-  273,
-  276,
-  279,
-  282,
-  285,
-  288,
-  291,
-  294,
-  297,
-  300,
-  303,
-  306,
-  309,
-  312,
-  315,
-  318,
-  321,
-  324,
-  327,
-  330,
-  333,
-  336,
-  339,
-  342,
-  345,
-  348,
-  351,
-  354,
-  357
- ],
  "desktop": {
   "width": 1280,
-  "height": 720,
-  "frames": 120,
+  "height": 800,
+  "frames": 102,
   "moments": [
    [
     0,
-    40
+    38
    ],
    [
-    40,
-    80
+    38,
+    66
    ],
    [
-    80,
-    120
+    66,
+    102
    ]
   ],
   "counts": [
@@ -156,20 +34,30 @@
    {
     "car": 6,
     "bus": 1,
-    "truck": 0
+    "truck": 1
    },
    {
-    "car": 6,
+    "car": 8,
     "bus": 1,
     "truck": 1
    },
    {
-    "car": 7,
+    "car": 8,
     "bus": 1,
     "truck": 1
    },
    {
-    "car": 7,
+    "car": 8,
+    "bus": 1,
+    "truck": 1
+   },
+   {
+    "car": 8,
+    "bus": 1,
+    "truck": 1
+   },
+   {
+    "car": 8,
     "bus": 1,
     "truck": 1
    },
@@ -185,71 +73,11 @@
    },
    {
     "car": 9,
-    "bus": 1,
-    "truck": 1
-   },
-   {
-    "car": 9,
-    "bus": 1,
-    "truck": 1
-   },
-   {
-    "car": 9,
-    "bus": 1,
-    "truck": 1
-   },
-   {
-    "car": 9,
-    "bus": 1,
-    "truck": 1
-   },
-   {
-    "car": 9,
-    "bus": 1,
-    "truck": 1
-   },
-   {
-    "car": 9,
-    "bus": 1,
-    "truck": 1
-   },
-   {
-    "car": 9,
-    "bus": 1,
-    "truck": 1
-   },
-   {
-    "car": 9,
-    "bus": 1,
-    "truck": 1
-   },
-   {
-    "car": 9,
-    "bus": 1,
-    "truck": 1
-   },
-   {
-    "car": 9,
-    "bus": 1,
-    "truck": 1
-   },
-   {
-    "car": 10,
-    "bus": 1,
-    "truck": 1
-   },
-   {
-    "car": 10,
-    "bus": 1,
-    "truck": 1
-   },
-   {
-    "car": 10,
     "bus": 2,
     "truck": 1
    },
    {
-    "car": 10,
+    "car": 9,
     "bus": 2,
     "truck": 1
    },
@@ -274,32 +102,12 @@
     "truck": 1
    },
    {
-    "car": 12,
+    "car": 13,
     "bus": 2,
     "truck": 1
    },
    {
-    "car": 12,
-    "bus": 2,
-    "truck": 1
-   },
-   {
-    "car": 12,
-    "bus": 2,
-    "truck": 1
-   },
-   {
-    "car": 12,
-    "bus": 2,
-    "truck": 1
-   },
-   {
-    "car": 12,
-    "bus": 2,
-    "truck": 1
-   },
-   {
-    "car": 14,
+    "car": 13,
     "bus": 2,
     "truck": 1
    },
@@ -314,7 +122,17 @@
     "truck": 1
    },
    {
-    "car": 16,
+    "car": 15,
+    "bus": 2,
+    "truck": 1
+   },
+   {
+    "car": 15,
+    "bus": 2,
+    "truck": 1
+   },
+   {
+    "car": 15,
     "bus": 2,
     "truck": 1
    },
@@ -339,56 +157,6 @@
     "truck": 1
    },
    {
-    "car": 18,
-    "bus": 2,
-    "truck": 1
-   },
-   {
-    "car": 18,
-    "bus": 2,
-    "truck": 1
-   },
-   {
-    "car": 18,
-    "bus": 2,
-    "truck": 1
-   },
-   {
-    "car": 18,
-    "bus": 2,
-    "truck": 1
-   },
-   {
-    "car": 18,
-    "bus": 2,
-    "truck": 1
-   },
-   {
-    "car": 18,
-    "bus": 2,
-    "truck": 1
-   },
-   {
-    "car": 18,
-    "bus": 2,
-    "truck": 1
-   },
-   {
-    "car": 18,
-    "bus": 2,
-    "truck": 1
-   },
-   {
-    "car": 18,
-    "bus": 2,
-    "truck": 1
-   },
-   {
-    "car": 18,
-    "bus": 2,
-    "truck": 1
-   },
-   {
     "car": 19,
     "bus": 2,
     "truck": 1
@@ -399,379 +167,938 @@
     "truck": 1
    },
    {
-    "car": 21,
-    "bus": 2,
-    "truck": 1
-   },
-   {
-    "car": 21,
-    "bus": 2,
-    "truck": 1
-   },
-   {
-    "car": 21,
-    "bus": 2,
-    "truck": 1
-   },
-   {
-    "car": 21,
-    "bus": 2,
-    "truck": 1
-   },
-   {
-    "car": 21,
-    "bus": 2,
-    "truck": 1
-   },
-   {
-    "car": 23,
-    "bus": 2,
-    "truck": 1
-   },
-   {
-    "car": 23,
-    "bus": 2,
-    "truck": 1
-   },
-   {
-    "car": 23,
-    "bus": 2,
-    "truck": 1
-   },
-   {
-    "car": 23,
-    "bus": 2,
-    "truck": 1
-   },
-   {
-    "car": 23,
-    "bus": 2,
-    "truck": 1
-   },
-   {
     "car": 24,
-    "bus": 2,
-    "truck": 1
-   },
-   {
-    "car": 24,
-    "bus": 2,
-    "truck": 1
-   },
-   {
-    "car": 24,
-    "bus": 2,
-    "truck": 1
-   },
-   {
-    "car": 24,
-    "bus": 2,
-    "truck": 1
-   },
-   {
-    "car": 24,
-    "bus": 2,
-    "truck": 1
-   },
-   {
-    "car": 24,
-    "bus": 2,
-    "truck": 1
-   },
-   {
-    "car": 24,
-    "bus": 2,
-    "truck": 1
-   },
-   {
-    "car": 24,
-    "bus": 2,
-    "truck": 1
-   },
-   {
-    "car": 24,
-    "bus": 2,
-    "truck": 1
-   },
-   {
-    "car": 24,
-    "bus": 2,
-    "truck": 1
-   },
-   {
-    "car": 24,
-    "bus": 2,
-    "truck": 1
-   },
-   {
-    "car": 24,
-    "bus": 2,
-    "truck": 1
-   },
-   {
-    "car": 25,
-    "bus": 2,
-    "truck": 1
-   },
-   {
-    "car": 25,
-    "bus": 2,
-    "truck": 1
-   },
-   {
-    "car": 26,
     "bus": 2,
     "truck": 1
    },
    {
     "car": 27,
-    "bus": 2,
-    "truck": 1
-   },
-   {
-    "car": 27,
-    "bus": 2,
-    "truck": 1
-   },
-   {
-    "car": 28,
-    "bus": 2,
-    "truck": 1
-   },
-   {
-    "car": 28,
-    "bus": 2,
-    "truck": 1
-   },
-   {
-    "car": 28,
-    "bus": 2,
-    "truck": 1
-   },
-   {
-    "car": 28,
-    "bus": 2,
+    "bus": 3,
     "truck": 1
    },
    {
     "car": 29,
-    "bus": 2,
+    "bus": 4,
     "truck": 1
    },
    {
-    "car": 29,
-    "bus": 2,
+    "car": 34,
+    "bus": 4,
     "truck": 1
    },
    {
-    "car": 29,
-    "bus": 2,
+    "car": 36,
+    "bus": 4,
     "truck": 1
    },
    {
-    "car": 29,
-    "bus": 2,
+    "car": 41,
+    "bus": 4,
     "truck": 1
    },
    {
-    "car": 29,
-    "bus": 2,
+    "car": 43,
+    "bus": 4,
     "truck": 1
    },
    {
-    "car": 29,
-    "bus": 2,
+    "car": 44,
+    "bus": 4,
     "truck": 1
    },
    {
-    "car": 29,
-    "bus": 2,
+    "car": 45,
+    "bus": 4,
     "truck": 1
    },
    {
-    "car": 29,
-    "bus": 2,
+    "car": 50,
+    "bus": 4,
     "truck": 1
    },
    {
-    "car": 29,
-    "bus": 2,
+    "car": 50,
+    "bus": 4,
     "truck": 1
    },
    {
-    "car": 29,
-    "bus": 2,
+    "car": 50,
+    "bus": 4,
     "truck": 1
    },
    {
-    "car": 29,
-    "bus": 2,
+    "car": 50,
+    "bus": 4,
     "truck": 1
    },
    {
-    "car": 29,
-    "bus": 2,
+    "car": 50,
+    "bus": 4,
     "truck": 1
    },
    {
-    "car": 29,
-    "bus": 2,
+    "car": 50,
+    "bus": 4,
     "truck": 1
    },
    {
-    "car": 29,
-    "bus": 2,
+    "car": 50,
+    "bus": 4,
     "truck": 1
    },
    {
-    "car": 29,
-    "bus": 2,
+    "car": 52,
+    "bus": 4,
     "truck": 1
    },
    {
-    "car": 29,
-    "bus": 2,
+    "car": 53,
+    "bus": 4,
     "truck": 1
    },
    {
-    "car": 29,
-    "bus": 2,
+    "car": 53,
+    "bus": 4,
     "truck": 1
    },
    {
-    "car": 29,
-    "bus": 3,
+    "car": 54,
+    "bus": 4,
     "truck": 1
    },
    {
-    "car": 30,
-    "bus": 3,
+    "car": 58,
+    "bus": 4,
     "truck": 1
    },
    {
-    "car": 30,
-    "bus": 3,
+    "car": 61,
+    "bus": 4,
     "truck": 1
    },
    {
-    "car": 31,
-    "bus": 3,
+    "car": 62,
+    "bus": 4,
     "truck": 1
    },
    {
-    "car": 31,
-    "bus": 3,
+    "car": 62,
+    "bus": 4,
     "truck": 1
    },
    {
-    "car": 31,
-    "bus": 3,
+    "car": 63,
+    "bus": 4,
     "truck": 1
    },
    {
-    "car": 31,
-    "bus": 3,
+    "car": 64,
+    "bus": 4,
     "truck": 1
    },
    {
-    "car": 31,
-    "bus": 3,
+    "car": 64,
+    "bus": 4,
     "truck": 1
    },
    {
-    "car": 31,
-    "bus": 3,
+    "car": 65,
+    "bus": 4,
     "truck": 1
    },
    {
-    "car": 31,
-    "bus": 3,
+    "car": 68,
+    "bus": 4,
     "truck": 1
    },
    {
-    "car": 31,
-    "bus": 3,
+    "car": 68,
+    "bus": 4,
     "truck": 1
    },
    {
-    "car": 31,
-    "bus": 3,
+    "car": 71,
+    "bus": 4,
     "truck": 1
    },
    {
-    "car": 31,
-    "bus": 3,
+    "car": 71,
+    "bus": 4,
     "truck": 1
    },
    {
-    "car": 31,
-    "bus": 3,
-    "truck": 1
+    "car": 75,
+    "bus": 4,
+    "truck": 2
    },
    {
-    "car": 31,
-    "bus": 3,
-    "truck": 1
+    "car": 76,
+    "bus": 4,
+    "truck": 2
    },
    {
-    "car": 31,
-    "bus": 3,
-    "truck": 1
+    "car": 77,
+    "bus": 4,
+    "truck": 2
    },
    {
-    "car": 31,
-    "bus": 3,
-    "truck": 1
+    "car": 78,
+    "bus": 4,
+    "truck": 3
    },
    {
-    "car": 31,
-    "bus": 3,
-    "truck": 1
+    "car": 79,
+    "bus": 4,
+    "truck": 3
    },
    {
-    "car": 32,
-    "bus": 3,
-    "truck": 1
+    "car": 80,
+    "bus": 4,
+    "truck": 3
    },
    {
-    "car": 32,
-    "bus": 3,
-    "truck": 1
+    "car": 80,
+    "bus": 4,
+    "truck": 3
    },
    {
-    "car": 32,
-    "bus": 3,
-    "truck": 1
+    "car": 82,
+    "bus": 4,
+    "truck": 3
    },
    {
-    "car": 32,
-    "bus": 3,
-    "truck": 1
+    "car": 87,
+    "bus": 4,
+    "truck": 3
+   },
+   {
+    "car": 91,
+    "bus": 4,
+    "truck": 3
+   },
+   {
+    "car": 94,
+    "bus": 4,
+    "truck": 3
+   },
+   {
+    "car": 98,
+    "bus": 4,
+    "truck": 3
+   },
+   {
+    "car": 100,
+    "bus": 4,
+    "truck": 3
+   },
+   {
+    "car": 103,
+    "bus": 4,
+    "truck": 3
+   },
+   {
+    "car": 103,
+    "bus": 4,
+    "truck": 3
+   },
+   {
+    "car": 105,
+    "bus": 4,
+    "truck": 3
+   },
+   {
+    "car": 107,
+    "bus": 4,
+    "truck": 3
+   },
+   {
+    "car": 107,
+    "bus": 4,
+    "truck": 3
+   },
+   {
+    "car": 107,
+    "bus": 4,
+    "truck": 3
+   },
+   {
+    "car": 108,
+    "bus": 4,
+    "truck": 3
+   },
+   {
+    "car": 109,
+    "bus": 4,
+    "truck": 3
+   },
+   {
+    "car": 110,
+    "bus": 5,
+    "truck": 3
+   },
+   {
+    "car": 110,
+    "bus": 5,
+    "truck": 3
+   },
+   {
+    "car": 111,
+    "bus": 5,
+    "truck": 3
+   },
+   {
+    "car": 113,
+    "bus": 5,
+    "truck": 3
+   },
+   {
+    "car": 115,
+    "bus": 5,
+    "truck": 3
+   },
+   {
+    "car": 117,
+    "bus": 5,
+    "truck": 3
+   },
+   {
+    "car": 117,
+    "bus": 5,
+    "truck": 3
+   },
+   {
+    "car": 118,
+    "bus": 5,
+    "truck": 4
+   },
+   {
+    "car": 120,
+    "bus": 5,
+    "truck": 4
+   },
+   {
+    "car": 123,
+    "bus": 7,
+    "truck": 4
+   },
+   {
+    "car": 125,
+    "bus": 8,
+    "truck": 4
+   },
+   {
+    "car": 127,
+    "bus": 8,
+    "truck": 4
+   },
+   {
+    "car": 127,
+    "bus": 8,
+    "truck": 4
+   },
+   {
+    "car": 129,
+    "bus": 8,
+    "truck": 4
+   },
+   {
+    "car": 130,
+    "bus": 8,
+    "truck": 5
+   },
+   {
+    "car": 130,
+    "bus": 8,
+    "truck": 5
+   },
+   {
+    "car": 130,
+    "bus": 8,
+    "truck": 5
+   },
+   {
+    "car": 130,
+    "bus": 8,
+    "truck": 5
+   },
+   {
+    "car": 130,
+    "bus": 8,
+    "truck": 5
+   },
+   {
+    "car": 130,
+    "bus": 8,
+    "truck": 5
+   },
+   {
+    "car": 130,
+    "bus": 8,
+    "truck": 5
    }
   ],
   "stills": [
    [
-    1600,
-    900
+    1200,
+    750
    ],
    [
-    1600,
-    900
+    1200,
+    750
    ],
    [
-    1600,
-    900
+    1200,
+    750
    ]
   ]
  },
  "result": {
   "final": {
-   "car": 32,
-   "bus": 3,
-   "truck": 1
+   "car": 130,
+   "bus": 8,
+   "truck": 5
   },
+  "check": "77 worth checking",
+  "picked": {
+   "id": "142",
+   "name": "Car 45",
+   "from": 1014,
+   "to": 1287
+  },
+  "seconds": 61,
   "model": "yolov8l.pt",
   "tracker": "DeepSORT max_age=30",
   "counting": "each confirmed track ID once"
+ },
+ "phone": {
+  "width": 585,
+  "height": 1266,
+  "frames": 102,
+  "moments": [
+   [
+    0,
+    38
+   ],
+   [
+    38,
+    66
+   ],
+   [
+    66,
+    102
+   ]
+  ],
+  "counts": [
+   {
+    "car": 0,
+    "bus": 0,
+    "truck": 0
+   },
+   {
+    "car": 6,
+    "bus": 1,
+    "truck": 1
+   },
+   {
+    "car": 8,
+    "bus": 1,
+    "truck": 1
+   },
+   {
+    "car": 8,
+    "bus": 1,
+    "truck": 1
+   },
+   {
+    "car": 8,
+    "bus": 1,
+    "truck": 1
+   },
+   {
+    "car": 8,
+    "bus": 1,
+    "truck": 1
+   },
+   {
+    "car": 8,
+    "bus": 1,
+    "truck": 1
+   },
+   {
+    "car": 8,
+    "bus": 1,
+    "truck": 1
+   },
+   {
+    "car": 9,
+    "bus": 1,
+    "truck": 1
+   },
+   {
+    "car": 9,
+    "bus": 2,
+    "truck": 1
+   },
+   {
+    "car": 9,
+    "bus": 2,
+    "truck": 1
+   },
+   {
+    "car": 10,
+    "bus": 2,
+    "truck": 1
+   },
+   {
+    "car": 11,
+    "bus": 2,
+    "truck": 1
+   },
+   {
+    "car": 11,
+    "bus": 2,
+    "truck": 1
+   },
+   {
+    "car": 12,
+    "bus": 2,
+    "truck": 1
+   },
+   {
+    "car": 13,
+    "bus": 2,
+    "truck": 1
+   },
+   {
+    "car": 13,
+    "bus": 2,
+    "truck": 1
+   },
+   {
+    "car": 15,
+    "bus": 2,
+    "truck": 1
+   },
+   {
+    "car": 15,
+    "bus": 2,
+    "truck": 1
+   },
+   {
+    "car": 15,
+    "bus": 2,
+    "truck": 1
+   },
+   {
+    "car": 15,
+    "bus": 2,
+    "truck": 1
+   },
+   {
+    "car": 15,
+    "bus": 2,
+    "truck": 1
+   },
+   {
+    "car": 16,
+    "bus": 2,
+    "truck": 1
+   },
+   {
+    "car": 17,
+    "bus": 2,
+    "truck": 1
+   },
+   {
+    "car": 18,
+    "bus": 2,
+    "truck": 1
+   },
+   {
+    "car": 18,
+    "bus": 2,
+    "truck": 1
+   },
+   {
+    "car": 19,
+    "bus": 2,
+    "truck": 1
+   },
+   {
+    "car": 19,
+    "bus": 2,
+    "truck": 1
+   },
+   {
+    "car": 24,
+    "bus": 2,
+    "truck": 1
+   },
+   {
+    "car": 27,
+    "bus": 3,
+    "truck": 1
+   },
+   {
+    "car": 29,
+    "bus": 4,
+    "truck": 1
+   },
+   {
+    "car": 34,
+    "bus": 4,
+    "truck": 1
+   },
+   {
+    "car": 36,
+    "bus": 4,
+    "truck": 1
+   },
+   {
+    "car": 41,
+    "bus": 4,
+    "truck": 1
+   },
+   {
+    "car": 43,
+    "bus": 4,
+    "truck": 1
+   },
+   {
+    "car": 44,
+    "bus": 4,
+    "truck": 1
+   },
+   {
+    "car": 45,
+    "bus": 4,
+    "truck": 1
+   },
+   {
+    "car": 50,
+    "bus": 4,
+    "truck": 1
+   },
+   {
+    "car": 50,
+    "bus": 4,
+    "truck": 1
+   },
+   {
+    "car": 50,
+    "bus": 4,
+    "truck": 1
+   },
+   {
+    "car": 50,
+    "bus": 4,
+    "truck": 1
+   },
+   {
+    "car": 50,
+    "bus": 4,
+    "truck": 1
+   },
+   {
+    "car": 50,
+    "bus": 4,
+    "truck": 1
+   },
+   {
+    "car": 50,
+    "bus": 4,
+    "truck": 1
+   },
+   {
+    "car": 52,
+    "bus": 4,
+    "truck": 1
+   },
+   {
+    "car": 53,
+    "bus": 4,
+    "truck": 1
+   },
+   {
+    "car": 53,
+    "bus": 4,
+    "truck": 1
+   },
+   {
+    "car": 54,
+    "bus": 4,
+    "truck": 1
+   },
+   {
+    "car": 58,
+    "bus": 4,
+    "truck": 1
+   },
+   {
+    "car": 61,
+    "bus": 4,
+    "truck": 1
+   },
+   {
+    "car": 62,
+    "bus": 4,
+    "truck": 1
+   },
+   {
+    "car": 62,
+    "bus": 4,
+    "truck": 1
+   },
+   {
+    "car": 63,
+    "bus": 4,
+    "truck": 1
+   },
+   {
+    "car": 64,
+    "bus": 4,
+    "truck": 1
+   },
+   {
+    "car": 64,
+    "bus": 4,
+    "truck": 1
+   },
+   {
+    "car": 65,
+    "bus": 4,
+    "truck": 1
+   },
+   {
+    "car": 68,
+    "bus": 4,
+    "truck": 1
+   },
+   {
+    "car": 68,
+    "bus": 4,
+    "truck": 1
+   },
+   {
+    "car": 71,
+    "bus": 4,
+    "truck": 1
+   },
+   {
+    "car": 71,
+    "bus": 4,
+    "truck": 1
+   },
+   {
+    "car": 75,
+    "bus": 4,
+    "truck": 2
+   },
+   {
+    "car": 76,
+    "bus": 4,
+    "truck": 2
+   },
+   {
+    "car": 77,
+    "bus": 4,
+    "truck": 2
+   },
+   {
+    "car": 78,
+    "bus": 4,
+    "truck": 3
+   },
+   {
+    "car": 79,
+    "bus": 4,
+    "truck": 3
+   },
+   {
+    "car": 80,
+    "bus": 4,
+    "truck": 3
+   },
+   {
+    "car": 80,
+    "bus": 4,
+    "truck": 3
+   },
+   {
+    "car": 82,
+    "bus": 4,
+    "truck": 3
+   },
+   {
+    "car": 87,
+    "bus": 4,
+    "truck": 3
+   },
+   {
+    "car": 91,
+    "bus": 4,
+    "truck": 3
+   },
+   {
+    "car": 94,
+    "bus": 4,
+    "truck": 3
+   },
+   {
+    "car": 98,
+    "bus": 4,
+    "truck": 3
+   },
+   {
+    "car": 100,
+    "bus": 4,
+    "truck": 3
+   },
+   {
+    "car": 103,
+    "bus": 4,
+    "truck": 3
+   },
+   {
+    "car": 103,
+    "bus": 4,
+    "truck": 3
+   },
+   {
+    "car": 105,
+    "bus": 4,
+    "truck": 3
+   },
+   {
+    "car": 107,
+    "bus": 4,
+    "truck": 3
+   },
+   {
+    "car": 107,
+    "bus": 4,
+    "truck": 3
+   },
+   {
+    "car": 107,
+    "bus": 4,
+    "truck": 3
+   },
+   {
+    "car": 108,
+    "bus": 4,
+    "truck": 3
+   },
+   {
+    "car": 109,
+    "bus": 4,
+    "truck": 3
+   },
+   {
+    "car": 110,
+    "bus": 5,
+    "truck": 3
+   },
+   {
+    "car": 110,
+    "bus": 5,
+    "truck": 3
+   },
+   {
+    "car": 111,
+    "bus": 5,
+    "truck": 3
+   },
+   {
+    "car": 113,
+    "bus": 5,
+    "truck": 3
+   },
+   {
+    "car": 115,
+    "bus": 5,
+    "truck": 3
+   },
+   {
+    "car": 117,
+    "bus": 5,
+    "truck": 3
+   },
+   {
+    "car": 117,
+    "bus": 5,
+    "truck": 3
+   },
+   {
+    "car": 118,
+    "bus": 5,
+    "truck": 4
+   },
+   {
+    "car": 120,
+    "bus": 5,
+    "truck": 4
+   },
+   {
+    "car": 123,
+    "bus": 7,
+    "truck": 4
+   },
+   {
+    "car": 125,
+    "bus": 8,
+    "truck": 4
+   },
+   {
+    "car": 127,
+    "bus": 8,
+    "truck": 4
+   },
+   {
+    "car": 127,
+    "bus": 8,
+    "truck": 4
+   },
+   {
+    "car": 129,
+    "bus": 8,
+    "truck": 4
+   },
+   {
+    "car": 130,
+    "bus": 8,
+    "truck": 5
+   },
+   {
+    "car": 130,
+    "bus": 8,
+    "truck": 5
+   },
+   {
+    "car": 130,
+    "bus": 8,
+    "truck": 5
+   },
+   {
+    "car": 130,
+    "bus": 8,
+    "truck": 5
+   },
+   {
+    "car": 130,
+    "bus": 8,
+    "truck": 5
+   },
+   {
+    "car": 130,
+    "bus": 8,
+    "truck": 5
+   },
+   {
+    "car": 130,
+    "bus": 8,
+    "truck": 5
+   }
+  ]
  }
 }

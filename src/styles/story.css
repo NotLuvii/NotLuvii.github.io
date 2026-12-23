@@ -339,14 +339,14 @@
   width: min(calc(100% / 1.12), 64rem, calc((100svh - 13rem) * 1.6));
   will-change: transform;
 }
-.motion .device-laptop .screen {
+.motion .device .screen {
   aspect-ratio: 16 / 10;
   padding: 0.75rem;
   border-radius: 1.5rem 1.5rem 0.5rem 0.5rem;
   background: #2c2c2e;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
 }
-.motion .device-laptop::after {
+.motion .device::after {
   content: "";
   display: block;
   height: 0.875rem;
@@ -354,38 +354,26 @@
   border-radius: 0 0 1.25rem 1.25rem;
   background: linear-gradient(#3a3a3c, #1c1c1e);
 }
-.motion .chapter:not(.no-sequence) .device-wide {
-  width: min(100%, 76rem, calc((100svh - 13rem) * 1.78));
-}
-.motion .device-wide .screen {
-  aspect-ratio: 16 / 9;
-  border-radius: 1.25rem;
-  overflow: hidden;
-  background: #0b0b0c;
-}
 .sequence {
   width: 100%;
   height: 100%;
   border-radius: 0.75rem;
   background: #0b0b0c;
 }
-.motion .device-wide .sequence {
-  border-radius: 0;
-}
 /* Phones get the phone-size recording, in a phone frame. */
 @media (max-width: 43.75rem) {
-  .motion .chapter:not(.no-sequence) .device-laptop {
+  .motion .chapter:not(.no-sequence) .device {
     width: min(72vw, calc((100svh - 15rem) * 0.462));
   }
-  .motion .device-laptop .screen {
+  .motion .device .screen {
     aspect-ratio: 390 / 844;
     padding: 0.4375rem;
     border-radius: 2.25rem;
   }
-  .motion .device-laptop .sequence {
+  .motion .device .sequence {
     border-radius: 1.875rem;
   }
-  .motion .device-laptop::after {
+  .motion .device::after {
     display: none;
   }
 }
@@ -437,9 +425,6 @@
     justify-self: end;
     width: min(calc(100% / 1.12), 60rem, calc((100svh - 9rem) * 1.6));
   }
-  .motion .chapter:not(.no-sequence) .device-wide {
-    width: min(100%, 68rem, calc((100svh - 9rem) * 1.78));
-  }
   .motion .chapter:not(.no-sequence) .side {
     width: 100%;
     align-self: center;
@@ -454,34 +439,6 @@
   .motion .chapter:not(.no-sequence) .moment p:last-child {
     font-size: 1rem;
   }
-}
-
-/* The vehicle counter's running totals, read from the run's own per-frame counts. */
-.counts {
-  display: none;
-}
-.motion .chapter:not(.no-sequence) .counts {
-  display: flex;
-  justify-content: center;
-  gap: 2rem;
-  margin: 0;
-}
-@media (min-width: 75rem) {
-  .motion .chapter:not(.no-sequence) .counts {
-    justify-content: flex-start;
-  }
-}
-.counts dt {
-  font-size: 0.875rem;
-  color: var(--text-2);
-}
-.counts dd {
-  font-family: var(--font-display);
-  font-size: clamp(1.75rem, 1.3rem + 1.6vw, 3rem);
-  font-weight: 700;
-  letter-spacing: -0.04em;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
 }
 
 /* The final totals, as text: always there, with or without motion. */

@@ -52,9 +52,10 @@ describe("the lap page as written at build time", () => {
 
   it("states the vehicle counter's totals from its run", () => {
     const totals = body.match(/<dl class="totals">([\s\S]*?)<\/dl>/)![1];
-    expect(totals).toContain("<dt>Cars</dt><dd>32</dd>");
-    expect(totals).toContain("<dt>Buses</dt><dd>3</dd>");
-    expect(totals).toContain("<dt>Trucks</dt><dd>1</dd>");
+    const { car, bus, truck } = JSON.parse(readFileSync("public/sequences/traffic/manifest.json", "utf8")).result.final;
+    expect(totals).toContain(`<dt>Cars</dt><dd>${car}</dd>`);
+    expect(totals).toContain(`<dt>Buses</dt><dd>${bus}</dd>`);
+    expect(totals).toContain(`<dt>Trucks</dt><dd>${truck}</dd>`);
   });
 
   /** A stop's section, and its panels' words. */

@@ -73,10 +73,10 @@ describe("the screens", () => {
   });
 
   it("sizes the canvases by tier", () => {
-    expect(canvasSize("f1-simulator", "low")).toEqual([512, 320]);
-    expect(canvasSize("lap-delta", "med")).toEqual([1024, 640]);
-    expect(canvasSize("vehicle-counter", "min")).toEqual([512, 288]);
-    expect(canvasSize("pit-lane", "high")).toEqual([1024, 640]);
+    expect(canvasSize("low")).toEqual([512, 320]);
+    expect(canvasSize("med")).toEqual([1024, 640]);
+    expect(canvasSize("min")).toEqual([512, 320]);
+    expect(canvasSize("high")).toEqual([1024, 640]);
   });
 });
 

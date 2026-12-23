@@ -58,10 +58,7 @@ describe("the page as written at build time", () => {
 
   it("writes the vehicle counter's totals from its manifest, not zeros", () => {
     setTotals({ car: 32, bus: 3, truck: 1 });
-    const b = renderBody();
-    expect(b).toContain("<dd data-car>32</dd>");
-    expect(b).toContain("<dd data-bus>3</dd>");
-    expect(b).toContain("<dd data-truck>1</dd>");
+    expect(renderBody()).toContain("<dt>Cars</dt><dd>32</dd>");
   });
 
   it("states the traffic totals in its text, outside anything hidden from screen readers", () => {

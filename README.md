@@ -175,8 +175,7 @@ The built files are in the repo, so none of this is needed to run the site.
 ### The recordings
 
 Every recording is the project itself in use, driven by a script, with nothing on screen drawn for it. Each comes
-from the project's `portfolio-2026` branch (Lap Delta has only one), running locally. The vehicle counter's is
-still from its `redesign-2026` branch.
+from the project's `portfolio-2026` branch (Lap Delta has only one), running locally.
 
 ```sh
 # F1 Driver Performance Indicator (its built site is in that repo's docs/ folder) and Lap Delta (`npm run build`)
@@ -187,9 +186,8 @@ node tools/record-apps.mjs delta ../Lap-Delta/dist
 # (Resume-Analyze, `python app.py`) and StockPredict (StockPredictor, `PORT=4303 python StockPredict/app.py`)
 node tools/record-apps.mjs pit path/to/resume.pdf
 
-# Vehicle counter (Traffic-Detection): `python app.py --input clip.webm` writes tracks.json; then, in that repo,
-python render.py clip.webm tracks.json annotated.mp4 --frames-dir <framesDir> --every 3 --width 1600 --max-frames 360
-python tools/encode_traffic.py <framesDir> <tracks.json> public/sequences/traffic --every 3 --count 120
+# Vehicle counter: `python app.py --input clip.webm` in Traffic-Detection counts the clip and writes the report
+node tools/record-apps.mjs traffic ../Traffic-Detection/report
 ```
 
 ## Credits
@@ -197,7 +195,7 @@ python tools/encode_traffic.py <framesDir> <tracks.json> public/sequences/traffi
 | Folder | What it is | Whose | Licence |
 |---|---|---|---|
 | `public/sequences/pit/` | Recordings of the scam detector, the resume analyzer and StockPredict at work; StockPredict's prices came from Yahoo Finance through yfinance | Luvneet Bamrah's own projects | Luvneet's own |
-| `public/sequences/traffic/` | The vehicle counter's annotated frames of a third-party clip (below) | Thomas1313, annotated by the vehicle counter | CC BY-SA 4.0 |
+| `public/sequences/traffic/` | A recording of the vehicle counter's report on a third-party clip (below) | Thomas1313's video, with Luvneet Bamrah's own project around it | CC BY-SA 4.0 |
 | `public/sequences/f1/` | A recording of the F1 race simulator: the odds, a race and the view on board | Luvneet Bamrah's own project | Luvneet's own |
 | `public/sequences/delta/` | A recording of Lap Delta comparing two qualifying laps; the telemetry is from [OpenF1](https://openf1.org), the corner numbers from MultiViewer | Luvneet Bamrah's own project, showing OpenF1's data | CC BY-NC-SA 4.0, as OpenF1's data is |
 | `public/models/`: `car.glb`, `car-light.glb` and `car-shadow.webp` | The race car: every texture, sponsor and maker's mark removed, repainted, cut into parts that come apart, and compressed by `art/car.py` | "2004 Ferrari F2004" by Dave Love SketchFab (below) | CC BY 4.0 |
@@ -223,7 +221,7 @@ real car, so none of them are used, and this site has no connection with Ferrari
 The vehicle counter chapter uses
 [“Intersection Pie-IX-Sherbrooke”](https://commons.wikimedia.org/wiki/File:Intersection_Pie-IX-Sherbrooke.webm)
 by Thomas1313, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), via Wikimedia
-Commons. The annotated frames in `public/sequences/traffic/` are shared under the same licence.
+Commons. The recording of it in `public/sequences/traffic/` is shared under the same licence.
 
 The lap's techniques (a scroll-driven camera, a look per chapter, a sound choice on entry) were studied from
 [ysuriadesign.co](https://ysuriadesign.co/); none of its assets, text, models or sounds are used here. The notes

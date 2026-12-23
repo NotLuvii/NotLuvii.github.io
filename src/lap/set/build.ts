@@ -189,12 +189,12 @@ function delta(): SetProps {
   };
 }
 
-/** Under the camera: the junction it watched on the big screen, and the car with its box, as the tool draws it. */
+/** Under the camera: the tool on the big screen, with the junction it watched, and the car with its box, as the tool draws it. */
 function traffic(): SetProps {
   const group = new Group();
   const hue = color("vehicle-counter");
-  const wall = ledPanel(4.6, 2.59, hue, "screen:vehicle-counter", { power: 0.85, pitch: 0.011 });
-  const down = hung(wall, 4.6, 2.59, [1.35, 1.72, -3], -0.16);
+  const wall = ledPanel(4.15, 2.594, hue, "screen:vehicle-counter", { power: 0.85, pitch: 0.011 });
+  const down = hung(wall, 4.15, 2.594, [1.35, 1.72, -3], -0.16);
   group.add(wall.group);
   // The camera's bracket; its model hangs here when it comes.
   const post = new Group();

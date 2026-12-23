@@ -114,6 +114,11 @@ describe("the vehicle counter's numbers are the run's", () => {
     for (let i = 1; i < counts.length; i++) for (const k of ["car", "bus", "truck"] as const) expect(counts[i][k]).toBeGreaterThanOrEqual(counts[i - 1][k]);
     expect(counts[0]).toEqual({ car: 0, bus: 0, truck: 0 });
   });
+  it("says how many are worth checking, as the log does", () => {
+    const { car, bus, truck } = m.result.final;
+    const say = chapters.find((c) => c.id === "vehicle-counter")!.moments[2].text;
+    expect(say).toContain(`${parseInt(m.result.check)} of these ${car + bus + truck} are worth checking`);
+  });
   it("was counted the way the app counts", () => {
     expect(m.result.model).toBe("yolov8l.pt");
     expect(m.result.tracker).toBe("DeepSORT max_age=30");

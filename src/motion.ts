@@ -1,7 +1,7 @@
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { startReveals } from "./reveal";
-import { countsAt, Sequence, viewAt, type Manifest } from "./sequence";
+import { Sequence, viewAt, type Manifest } from "./sequence";
 
 /**
  * Scroll-linked motion. The chapters move only as the visitor scrolls; scrolling stays native (no snapping,
@@ -85,11 +85,10 @@ function chapter(el: HTMLElement, manifest: Manifest | null) {
     el.classList.add("no-sequence");
     return;
   }
-  const phone = window.matchMedia("(max-width: 43.75rem)").matches && manifest.phone && el.dataset.device === "laptop";
+  const phone = window.matchMedia("(max-width: 43.75rem)").matches && manifest.phone;
   const formName = phone ? "phone" : "desktop";
   const form = phone ? manifest.phone! : manifest.desktop;
   const seq = new Sequence(canvas, name, formName, form);
-  const counts = el.querySelector<HTMLElement>("[data-counts]");
 
   // Load the frames as the stage approaches: within a quarter of a screen, which leaves the chapter's
   // heading to read while they arrive, and keeps the first screen light.
@@ -108,12 +107,6 @@ function chapter(el: HTMLElement, manifest: Manifest | null) {
       const inside = frame >= a && frame < b;
       moments[i]?.style.setProperty("opacity", inside ? "1" : "0");
     });
-    const c = countsAt(form, frame);
-    if (counts && c) {
-      counts.querySelector("[data-car]")!.textContent = String(c.car);
-      counts.querySelector("[data-bus]")!.textContent = String(c.bus);
-      counts.querySelector("[data-truck]")!.textContent = String(c.truck);
-    }
   };
 
   const apply = (progress: number) => {

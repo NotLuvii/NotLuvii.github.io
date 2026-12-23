@@ -65,26 +65,34 @@ test.describe("the story", () => {
     }
   });
 
-  test("the counter's totals are the run's, frame by frame", async ({ page }) => {
-    const m = JSON.parse(readFileSync("public/sequences/traffic/manifest.json", "utf8"));
+  test("the counter's words follow its recording, and its totals are the run's", async ({ page }) => {
+    const { final } = JSON.parse(readFileSync("public/sequences/traffic/manifest.json", "utf8")).result;
     await page.goto(BASIC);
-    await into(page, "vehicle-counter", 1);
-    const last = m.desktop.counts.at(-1);
-    await expect(page.locator("[data-car]")).toHaveText(String(last.car));
-    await expect(page.locator("[data-bus]")).toHaveText(String(last.bus));
-    await expect(page.locator("[data-truck]")).toHaveText(String(last.truck));
-    await into(page, "vehicle-counter", 0.2);
-    await expect.poll(async () => Number(await page.locator("[data-car]").textContent())).toBeLessThan(last.car);
+    for (const [at, moment] of [[0.2, 0], [0.5, 1], [1, 2]]) {
+      await into(page, "vehicle-counter", at);
+      await expect.poll(() => visibleMoment(page, "vehicle-counter"), { message: String(at) }).toBe(moment);
+    }
+    await expect(page.locator("#vehicle-counter .totals dd")).toHaveText([final.car, final.bus, final.truck].map(String));
+  });
+
+  test("on a phone, every tool's frame stands clear of the bar above and the words below", async ({ page }) => {
+    test.skip(!isPhone(page), "the phone's frame");
+    await page.goto(BASIC);
+    for (const id of chapters.map((c) => c.id)) {
+      await into(page, id, 0.5);
+      await expect.poll(() => visibleMoment(page, id)).toBe(1);
+      const [bar, frame, words] = await page.evaluate((id) => ["header", `#${id} .device`, `#${id} .moment:nth-child(2)`].map((q) => { const r = document.querySelector(q)!.getBoundingClientRect(); return [r.top, r.bottom]; }), id);
+      expect(frame[0], `${id}: under the bar`).toBeGreaterThanOrEqual(bar[1] - 1);
+      expect(frame[1], `${id}: over the words`).toBeLessThanOrEqual(words[0] + 1);
+    }
   });
 
   test("a chapter shows where the visitor is, even when the page opens part way through it", async ({ page }) => {
-    const m = JSON.parse(readFileSync("public/sequences/traffic/manifest.json", "utf8"));
     await page.goto(BASIC, { waitUntil: "networkidle" });
     await into(page, "vehicle-counter", 1);
     await page.reload({ waitUntil: "networkidle" });
     expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
     // No scrolling after the reload: the stage must already be in place.
-    await expect(page.locator("[data-car]")).toHaveText(String(m.desktop.counts.at(-1).car));
     await expect.poll(() => visibleMoment(page, "vehicle-counter")).toBe(2);
   });
 

@@ -51,8 +51,8 @@ export function coverRect(frame: [number, number], view: View | null, aspect: nu
   return [x, y, w, h];
 }
 
-/** A screen's canvas in pixels, the shape of its LED wall. Half size on low. */
-export function canvasSize(stop: ToolStop, tier: Tier): [number, number] {
+/** A screen's canvas in pixels, the shape of every LED wall. Half size on low. */
+export function canvasSize(tier: Tier): [number, number] {
   const k = isLight(tier) ? 1 : 2;
-  return stop === "vehicle-counter" ? [512 * k, 288 * k] : [512 * k, 320 * k];
+  return [512 * k, 320 * k];
 }

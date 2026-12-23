@@ -3,7 +3,8 @@
      node tools/record-apps.mjs f1    <the F1 project's docs folder>
      node tools/record-apps.mjs delta <Lap Delta's dist folder>
      node tools/record-apps.mjs pit   <a resume, as a PDF>
-   Add `phone` to f1 or delta, after the first, for the same again at a phone's size (the basic page's phone frame).
+     node tools/record-apps.mjs traffic <the vehicle counter's report folder>
+   Add `phone` to f1, delta or traffic, after the first, for the same again at a phone's size (the basic page's phone frame).
    `pit` is one recording of three apps, which must be running: the scam detector on 3035 (`npm start`), the
    resume analyzer on 5000 (`python app.py`) and StockPredict on 4303 (`PORT=4303 python StockPredict/app.py`).
    Writes public/sequences/<name>: the frames, a still per moment, and a manifest with what the app showed, so
@@ -12,16 +13,19 @@ import { chromium } from "@playwright/test";
 import { createServer } from "node:http";
 import { mkdirSync, readFile, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { extname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import sharp from "sharp";
 
 const [, , name, source, size = "desktop"] = process.argv;
 const PHONE = size === "phone";
-if (!["f1", "delta", "pit"].includes(name) || !source || (PHONE && name === "pit")) throw new Error("usage: record-apps.mjs <f1|delta|pit> <folder or file> [phone]");
+if (!["f1", "delta", "traffic", "pit"].includes(name) || !source || (PHONE && name === "pit")) throw new Error("usage: record-apps.mjs <f1|delta|traffic|pit> <folder or file> [phone]");
 const OUT = `public/sequences/${name}`;
 /** The page as the app lays it out, and a frame as it is kept. */
 const PAGE = PHONE ? { width: 390, height: 844 } : { width: 1280, height: 800 };
-const FRAME = PHONE ? [585, 1266] : [1440, 900];
-const QUALITY = { f1: 60, delta: 62, pit: 62 }[name];
+// Video fills most of the counter's page, so its frames are kept smaller.
+const FRAME = PHONE ? [585, 1266] : name === "traffic" ? [1280, 800] : [1440, 900];
+const SCALE = name === "traffic" && !PHONE ? 1 : 2;
+const QUALITY = { f1: 60, delta: 62, traffic: 44, pit: 62 }[name];
 
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".woff2": "font/woff2", ".svg": "image/svg+xml" };
 const serve = (root, port) =>
@@ -33,9 +37,9 @@ const serve = (root, port) =>
     });
   }).listen(port);
 
-const server = name === "pit" ? undefined : serve(source, 4190);
+const server = name === "pit" || name === "traffic" ? undefined : serve(source, 4190);
 const browser = await chromium.launch({ channel: "msedge", args: ["--use-angle=d3d11", "--ignore-gpu-blocklist"] });
-const page = await browser.newPage({ viewport: PAGE, deviceScaleFactor: 2, colorScheme: "dark" });
+const page = await browser.newPage({ viewport: PAGE, deviceScaleFactor: SCALE, colorScheme: "dark" });
 rmSync(PHONE ? `${OUT}/phone` : OUT, { recursive: true, force: true });
 mkdirSync(`${OUT}/${size}`, { recursive: true });
 
@@ -62,7 +66,7 @@ const moment = async (sel) => {
   if (sel) {
     const b = await page.locator(sel).first().boundingBox();
     const [x, y] = [Math.max(0, b.x - 14), Math.max(0, b.y - 14)];
-    img = img.extract({ left: Math.round(x * 2), top: Math.round(y * 2), width: Math.round(Math.min(PAGE.width - x, b.width + 28) * 2), height: Math.round(Math.min(PAGE.height - y, b.height + 28) * 2) });
+    img = img.extract({ left: Math.round(x * SCALE), top: Math.round(y * SCALE), width: Math.round(Math.min(PAGE.width - x, b.width + 28) * SCALE), height: Math.round(Math.min(PAGE.height - y, b.height + 28) * SCALE) });
   }
   const { width, height } = await sharp(await img.png().toBuffer()).resize({ width: 1200, withoutEnlargement: true }).webp({ quality: 80, effort: 6 }).toFile(`${OUT}/still-${moments.length}.webp`);
   stills.push([width, height]);
@@ -165,6 +169,53 @@ async function delta() {
   return result;
 }
 
+/** What the vehicle counter's own totals say at each frame. */
+const counts = [];
+const SOURCE = { title: "Intersection Pie-IX-Sherbrooke", author: "Thomas1313", licence: "CC BY-SA 4.0", url: "https://commons.wikimedia.org/wiki/File:Intersection_Pie-IX-Sherbrooke.webm" };
+
+async function traffic() {
+  await page.goto(pathToFileURL(join(source, "index.html")).href);
+  await page.waitForFunction(() => document.getElementById("video").readyState >= 2);
+  const length = await page.evaluate(() => R.length);
+  /** The report at a frame of the clip, moved there as its own slider moves it. */
+  const at = async (f) => {
+    await page.evaluate(async (f) => {
+      const there = Math.abs(video.currentTime * R.fps - f) < 0.5 ? null : new Promise((r) => video.addEventListener("seeked", r, { once: true }));
+      const s = document.getElementById("seek");
+      s.value = f;
+      s.dispatchEvent(new Event("input"));
+      await there;
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    }, f);
+    counts.push(await page.evaluate(() => Object.fromEntries([...document.querySelectorAll(".sign [data-cls]")].map((e) => [e.dataset.cls, +e.querySelector("dd").textContent]))));
+  };
+  const run = (k, from, to) => frames(k, (i) => at(Math.round(from + ((to - from) * i) / (k - 1))));
+  // The one to follow: the car that comes closest as it crosses, not one waiting at the lights.
+  const picked = await page.evaluate(() => {
+    const size = (v) => Math.max(...v.boxes.map((b) => (b ? b[2] * b[3] : 0)));
+    const v = R.vehicles.filter((v) => !v.check && v.cls === "car" && v.to - v.from < 10 * R.fps).sort((a, b) => size(b) - size(a))[0];
+    return { id: v.id, name: name(v), from: v.from, to: v.to };
+  });
+  const crossing = Math.round(picked.from + (picked.to - picked.from) * 0.4);
+  // 1: the junction as the clip starts, and everything found in it; then wound on to that car.
+  await run(28, 0, 175);
+  await run(10, 270, crossing);
+  await moment();
+  // 2: it's picked in the log, and followed until it's gone.
+  await page.evaluate((id) => byId.get(id).button.click(), picked.id);
+  await page.mouse.move(2, 2);
+  await run(28, crossing + 4, picked.to);
+  await moment();
+  // 3: the rest of the clip, the totals growing, and what the log would have you check.
+  await page.evaluate((id) => byId.get(id).button.click(), picked.id);
+  await run(30, picked.to + 8, length - 1);
+  await page.click("#only");
+  await page.mouse.move(2, 2);
+  await frames(6, () => at(length - 1));
+  await moment();
+  return { final: counts.at(-1), check: await text("#only"), picked, seconds: Math.round(length / (await page.evaluate(() => R.fps))), model: await page.evaluate(() => R.model), tracker: "DeepSORT max_age=30", counting: "each confirmed track ID once" };
+}
+
 const POSTING =
   "Software Developer\n\nWe're building quality and production tools for a manufacturing team.\n\nYou'll write Python and SQL every day: reports in Power BI, data checks in Python, and REST APIs our React front end uses. SQL comes first.\n\nNice to have: AWS, Docker and Kubernetes. We value communication and problem solving.";
 
@@ -216,12 +267,13 @@ async function pit() {
   return result;
 }
 
-const result = await { f1, delta, pit }[name]();
-const form = { width: FRAME[0], height: FRAME[1], frames: n, moments, ...(PHONE ? {} : { stills }) };
+const result = await { f1, delta, traffic, pit }[name]();
+const form = { width: FRAME[0], height: FRAME[1], frames: n, moments, ...(counts.length ? { counts } : {}), ...(PHONE ? {} : { stills }) };
 const was = PHONE ? JSON.parse(readFileSync(`${OUT}/manifest.json`, "utf8")) : undefined;
+const said = (r) => r.outcomes ?? r.answer ?? r.final;
 // The words on the page are held to the first recording's result: this one must say the same.
-if (was && JSON.stringify(was.result.outcomes ?? was.result.answer) !== JSON.stringify(result.outcomes ?? result.answer)) throw new Error("the app said something else this time");
-writeFileSync(`${OUT}/manifest.json`, JSON.stringify(was ? { ...was, phone: form } : { app: name, recordedAt: new Date().toISOString(), desktop: form, result }, null, 1) + "\n");
+if (was && JSON.stringify(said(was.result)) !== JSON.stringify(said(result))) throw new Error("the app said something else this time");
+writeFileSync(`${OUT}/manifest.json`, JSON.stringify(was ? { ...was, phone: form } : { app: name, recordedAt: new Date().toISOString(), ...(name === "traffic" ? { source: SOURCE } : {}), desktop: form, result }, null, 1) + "\n");
 await browser.close();
 server?.close();
 console.log(`${n} frames`, JSON.stringify(result, null, 1));

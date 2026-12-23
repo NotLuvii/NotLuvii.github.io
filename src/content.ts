@@ -37,7 +37,6 @@ export type Chapter = {
   year: string;
   headline: string;
   lede: string;
-  device: "laptop" | "wide";
   moments: [Moment, Moment, Moment];
   recorded: string;
   links: { label: string; href: string }[];
@@ -53,7 +52,6 @@ export const chapters: Chapter[] = [
     year: "2026",
     headline: "It runs the race a thousand times.",
     lede: "Puts any Formula 1 driver in any F1 car on any circuit and simulates the race thousands of times, with ratings learned from 1,155 Grands Prix (1950 to Singapore 2026).",
-    device: "laptop",
     moments: [
       {
         title: "The odds",
@@ -89,7 +87,6 @@ export const chapters: Chapter[] = [
     year: "2026",
     headline: "It finds where the time went.",
     lede: "Pick two drivers from a 2026 qualifying session. It lines up their best laps and shows where one gains time on the other, corner by corner, and why.",
-    device: "laptop",
     moments: [
       {
         title: "Two laps",
@@ -121,31 +118,30 @@ export const chapters: Chapter[] = [
     name: "Vehicle counter",
     year: "2025",
     headline: "It shows what it counted.",
-    lede: "YOLOv8 finds the cars, buses and trucks in traffic video, DeepSORT follows each one from frame to frame, and every vehicle it counts carries a box and a label.",
-    device: "wide",
+    lede: "YOLOv8 finds the cars, buses and trucks in traffic video, DeepSORT follows each one from frame to frame, and a log lists every vehicle it counted, with a picture.",
     moments: [
       {
         title: "Found",
-        text: "Each car, bus and truck the model finds gets a box.",
+        text: "Each car, bus and truck the model finds gets a box, a number and a line in the log.",
         still: "traffic-1",
-        alt: "An intersection in Montreal with vehicles outlined by thin boxes, each labelled with its type.",
+        alt: "The vehicle counter’s page: video of a Montreal intersection with a numbered box on each vehicle, the totals so far, and a log with a picture of each one.",
       },
       {
         title: "Followed",
-        text: "The tracker follows each vehicle from frame to frame under one ID, and it’s the IDs that are counted.",
+        text: "The tracker follows each vehicle from frame to frame under one ID, and it’s the IDs that are counted. Pick one in the log to see it.",
         still: "traffic-2",
-        alt: "The same intersection later, the boxes following the vehicles across the frame.",
+        alt: "One car picked in the log, its box bright as it crosses the intersection and the other boxes dimmed.",
       },
       {
         title: "Counted",
-        text: "The totals grow as new vehicles are confirmed.",
+        text: "The log says where the count may be wrong: 77 of these 143 are worth checking, most seen too briefly or perhaps counted twice.",
         still: "traffic-3",
-        alt: "The end of the clip, with the totals of cars, buses and trucks counted.",
+        alt: "The end of the clip: the totals of cars, buses and trucks, and the log showing only the ones worth checking, each with its reason.",
       },
     ],
-    recorded: "Rendered from the app’s redesign-2026 branch, October 2026.",
+    recorded: "Recorded from the project, December 2026.",
     credit:
-      "Video: “Intersection Pie-IX-Sherbrooke” by Thomas1313, CC BY-SA 4.0, via Wikimedia Commons. The annotated version is shared under the same licence.",
+      "Video: “Intersection Pie-IX-Sherbrooke” by Thomas1313, CC BY-SA 4.0, via Wikimedia Commons. This recording of it is shared under the same licence.",
     links: [{ label: "Code on GitHub", href: `${GH}/Traffic-Detection/tree/${BRANCH}` }],
     limitation:
       "It counts each confirmed track once, so a vehicle whose tracking ID switches can be counted twice, and one the model mislabels is counted under the wrong type.",

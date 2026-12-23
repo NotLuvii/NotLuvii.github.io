@@ -52,8 +52,8 @@ describe("the parts that come forward", () => {
     let last = partsAt(0);
     for (let s = 1; s <= 8000; s++) {
       const now = partsAt(s / 8000);
-      for (const p of Object.keys(OPEN))
-        expect(Math.hypot(...[0, 1, 2].map((k) => (now[p]?.at[k] ?? 0) - (last[p]?.at[k] ?? 0))), `${p} at ${s / 8000}`).toBeLessThan(0.05);
+      const far = Object.keys(OPEN).filter((p) => Math.hypot(...[0, 1, 2].map((k) => (now[p]?.at[k] ?? 0) - (last[p]?.at[k] ?? 0))) >= 0.05);
+      if (far.length) expect.fail(`${far} at ${s / 8000}`);
       last = now;
     }
   });

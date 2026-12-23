@@ -46,6 +46,24 @@ describe("the finish", () => {
     expect(run(l, 0, 1)).toMatchObject({ lit: 0, gone: 0, black: 0 });
   });
 
+  it("runs back from black however long the page stood there, and through a gap in the drawing", () => {
+    const l = createLaunch();
+    run(l, GO_AT + 0.01, 5);
+    // Black, nothing is drawn: the next frame comes with all that time behind it.
+    expect(l.step(LIGHTS_AT, 8).black).toBeGreaterThan(0.9);
+    expect(run(l, LIGHTS_AT + 0.01, 2)).toMatchObject({ lit: 1, gone: 0, black: 0 });
+    const m = createLaunch();
+    run(m, GO_AT - 0.01, 3);
+    m.step(GO_AT + 0.01, DT);
+    expect(m.step(GO_AT + 0.01, 30).black).toBeLessThan(0.5);
+  });
+
+  it("waits, unlit, for a car that hasn't arrived", () => {
+    const l = createLaunch();
+    for (let t = 0; t < 5; t += DT) expect(l.step(GO_AT + 0.1, DT, false)).toMatchObject({ lit: 0, gone: 0, black: 0 });
+    expect(run(l, GO_AT + 0.1, 0.1).lit).toBe(1);
+  });
+
   it("with time held still, is where the scroll says", () => {
     const l = createLaunch();
     expect(l.still(LIGHTS_AT + 3 * STEP + 0.01)).toMatchObject({ lit: 4, gone: 0, black: 0, busy: false });

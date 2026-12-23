@@ -7,8 +7,9 @@ scrolling. Each chapter is a close, lit set round the car: the start lights, the
 explain each answer they give (a scam detector that names every warning sign behind its score, a resume
 analyzer that shows which of a posting's skills are missing, and a vehicle counter that boxes and numbers
 what it counted). Then come the pit lane (more projects, an F1 race simulator first), the paddock, where the
-car comes apart beside my experience and my skills are pinned to its parts, and the finish. Real recordings of
-the tools play on the screens beside the car, and the scam detector's own rules run on the page.
+car comes apart beside my experience and each of my skills is pinned to the part that does its job, and the
+finish, where five lights and one more scroll send it off. Real recordings of the tools play on the screens
+beside the car, and the scam detector's own rules run on the page.
 
 There are two pages, and each links to the other:
 
@@ -22,17 +23,29 @@ There are two pages, and each links to the other:
   waits for it.
 - **Scroll drives the camera.** Scrolling stays native. How far down the page the visitor is becomes a
   damped position on the lap (`src/lap/progress.ts`), and the camera follows keyframes round the car
-  (`src/lap/path.ts`, `src/lap/keyframes.ts`). The speed readout is the visitor's own scroll speed.
+  (`src/lap/path.ts`, `src/lap/keyframes.ts`). The speed readout is the visitor's own
+  scroll speed, or the car's as it launches.
 - **One short thing at a time.** Each chapter is a few panels (`src/lap/chapters.ts`), and each shows only
   while its own shot does (`src/lap/panels.ts`). What is longer is one click away in a sheet, and all of it is
   always in the page's HTML.
+- **A part for each chapter.** The camera never cuts: it is one shot round one car. The front wing and nose
+  come off to be scanned for the scam detector, a front wheel leaves its hub for the resume analyzer, the whole
+  car is boxed and counted, and each project lifts out a part of its own (`src/lap/set/choreography.ts`). A line
+  of words says why, with a line drawn to the part (`src/lap/pins.ts`).
 - **Seven sets, one car.** `src/lap/set/sets.ts` gives each chapter its hue, haze, floor, lamps and what the
   car does; `src/lap/set/` builds them. There is no scenery and no horizon: behind every set is lit haze. The
   hues are the ones a race is read by: the start lights' red, caution's yellow, the pit wall's blue, go's
-  green, the fastest lap's purple and the garage's white, with a dawn at the finish.
-- **Chapters change inside light.** At each chapter line the camera runs into a tunnel of light that floods
-  the frame in one hue and turns to the next, and the set changes behind it (`src/lap/look/passage.ts`). It
+  green, the fastest lap's purple and the garage's white, all a little muted, with embers at the finish.
+- **Chapters change inside light.** At each chapter line a tunnel of light floods the frame in one hue and turns
+  to the next, and the set changes behind it (`src/lap/look/passage.ts`). The car stays in front of it, as a
+  silhouette, with the part it holds out for one chapter going home as the next one's leaves. The light
   follows the scroll, so it plays both ways, at any speed.
+- **Five lights, then go.** At the finish the camera locks. Each step of the scroll, about one notch of a
+  wheel, lights a column of lamps; the sixth puts them out and the car launches in real time, out of the frame
+  and into black (`src/lap/set/launch.ts`). Scrolling back undoes it.
+- **The golden ratio.** On a wide screen the words have 38.2% of the width and the car stands at the middle of
+  the other 61.8%; on a tall one it is the same upwards (`src/lap/framing.ts`). Type goes up by the ratio's
+  square root.
 - **The look.** The passes over the scene are tone mapping, bloom, grain, vignette, depth of field, chromatic
   aberration, a speed warp, streaks and lens dirt (`src/lap/look/`).
 - **Loading by chapter.** Models and surfaces load two parts at a time, the visitor's chapter first
@@ -77,7 +90,8 @@ chunk), and browsers only let it start from the visitor's own click, tap or key.
 Everything is synthesized in the browser with audiorective (`src/lap/sound/`): a slow pad and a soft
 pulse in each chapter's own chord, through a low-pass filter that each chapter sets (the vehicle
 counter's is the most muffled) and that opens as the scroll speeds up; the start lights, a whoosh
-at each sector line, the scam detector's verdict, each project's board and the finish; and very quiet clicks
+at each sector line, the scam detector's verdict, each project's board, the finish, and its lights and
+launch; and very quiet clicks
 for buttons and sheets, all through a generated room. A hidden tab goes quiet; turning sound off stops
 the pulse's clock and suspends the audio. A visitor who chose sound before hears it from their first
 gesture the browser counts (the end of a tap, a click, any key but a modifier or Escape). If the browser

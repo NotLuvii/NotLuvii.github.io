@@ -244,10 +244,10 @@ function traffic(): SetProps {
   };
 }
 
-/** The F1 simulator on the big screen beside the car, then a board per project, each beyond the part of the
-    car its shot looks past. */
 /** How high the pit lane's boards stand: over what the car lifts out. */
 const STAND = 2.05;
+/** The F1 simulator on the big screen beside the car, then a board per project, each beyond the part of the
+    car its shot looks past. */
 function pits(tier: Tier): SetProps {
   const group = new Group();
   const hue = color("pit-lane");

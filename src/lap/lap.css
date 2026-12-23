@@ -644,6 +644,13 @@ html[data-live] .panel[data-on] :is(a, button, .words > *) {
   }
 }
 
+/* On a wide screen too short for the lines, the skills are a list, with the open car behind them. */
+@media (min-width: 60rem) and (max-height: 37.99rem) {
+  html[data-live] .panel[data-side="whole"]::before {
+    content: "";
+  }
+}
+
 /* ── Sheets: what is longer than a panel, over the lap ── */
 .sheet {
   --text: #f4f1ea;
@@ -782,6 +789,7 @@ html[data-live] .panel[data-on] :is(a, button, .words > *) {
   }
   .words {
     gap: 0.75rem;
+    max-width: 30rem;
   }
 }
 @media (max-width: 47.99rem) {
@@ -923,6 +931,12 @@ html[data-dialog] .cursor {
   }
   html[data-live] .words {
     transform: none !important;
+  }
+  html[data-live] .panel .why {
+    position: static;
+    width: auto;
+    padding: 0;
+    background: none;
   }
   .stop,
   .stick {

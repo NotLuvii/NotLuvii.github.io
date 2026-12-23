@@ -66,8 +66,8 @@ type LapDebug = {
   /** The recordings on the screens (null until their chunk loads, after the start chapter's parts): each one's frame
       drawn, frames in, frames in all, draws so far, and for the bridge the totals it shows. */
   screens(): Record<ToolStop, ScreenState> | null;
-  /** The skills pinned to the open car: each group's name, where it stands on screen (CSS pixels), and
-      whether it is pinned (or listed in the panel, as on phones). */
+  /** The labels with a line to the car, in the panels on show: each one's part, and where its line ends on
+      screen (CSS pixels). None on phones, where they stand in the words. */
   pins(): { name: string; x: number; y: number }[];
   /** The timing tower's rows, top down, and how many are lit (null until they're painted). */
   tower(): { rows: { skill: string; shared: boolean }[]; lit: number } | null;
@@ -449,8 +449,6 @@ function boot() {
   // How much of the picture the finish has taken: the page behind the canvas is black.
   let drawnBlack = 0;
   let drawnTarget = NaN;
-  // Whether a part was held up by the pointer.
-  let drawnRaised = false;
   const MOVED = 1e-6;
   let pose = PATH(0);
   let poseT = 0;
@@ -499,7 +497,8 @@ function boot() {
     sound.update({ t: progress.value, velocity: progress.velocity, chapter: debug.chapter, launch: world.launch });
     // A screen whose frame changed (the lap moved, or a frame came in) draws the lap.
     if (screens?.update(progress.value)) stage.stale = true;
-    const moved = progress.value !== drawnT || Math.abs(sway.x - drawnX) > MOVED || Math.abs(sway.y - drawnY) > MOVED;
+    // Once the finish is black, the pointer sways nothing that can be seen.
+    const moved = progress.value !== drawnT || (drawnBlack < 1 && (Math.abs(sway.x - drawnX) > MOVED || Math.abs(sway.y - drawnY) > MOVED));
     const warped = warpStrength > 0;
     warpStrength = fx.includes("warp") ? warp.step(progress.value, progress.velocity, dt, jumped || first) : 0;
     if (jumped) {
@@ -509,7 +508,7 @@ function boot() {
     // The finish counts its lights and launches the car in its own time.
     if (world.launch.busy || progress.target !== drawnTarget) stage.stale = true;
     const raised = lift(dt);
-    if (raised || drawnRaised) stage.stale = true;
+    if (raised?.moving) stage.stale = true;
     if (progress.value !== poseT) {
       pose = PATH(progress.value);
       poseT = progress.value;
@@ -519,8 +518,7 @@ function boot() {
     if (!stage.lost && !document.hidden && want && gate(now, want)) {
       swapTier?.();
       swapTier = undefined;
-      world.set(progress.value, flags.still ? time + 10 : time, pose.pos, { still: flags.still, scroll: progress.target, raised });
-      drawnRaised = !!raised;
+      world.set(progress.value, flags.still ? time + 10 : time, pose.pos, { still: flags.still, scroll: progress.target, there: loaded() && html.dataset.scene === "ready", raised: raised?.parts });
       drawnTarget = progress.target;
       const { black } = world.launch;
       if (black !== drawnBlack) canvas.style.opacity = String(1 - (drawnBlack = black));

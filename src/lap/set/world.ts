@@ -21,8 +21,8 @@ export type World = {
   group: Group;
   /** Sets the stage for lap progress t, `time` seconds on the ambient clock, seen from `camera`. `still`: the
       clock stands, so what runs in time (the launch) follows the scroll. `scroll`: the lap progress the
-      scroll asks for, which the camera follows. `raised`: parts the pointer holds up, 0–1 each. */
-  set(t: number, time: number, camera: Vec3, o: { still: boolean; scroll: number; raised?: Record<string, number> }): void;
+      scroll asks for, which the camera follows. `there`: the scene is in, so the finish may play. `raised`: parts the pointer holds up, 0–1 each. */
+  set(t: number, time: number, camera: Vec3, o: { still: boolean; scroll: number; there?: boolean; raised?: Record<string, number> }): void;
   /** The finish: its lamps, and the car's launch. */
   readonly launch: Launch;
   /** The floor's mirror, just before the scene draws. */
@@ -91,7 +91,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
     get launch() {
       return launch;
     },
-    set(t, time, camera, { still, scroll, raised = {} }) {
+    set(t, time, camera, { still, scroll, there = true, raised = {} }) {
       const { index, local } = chapterAt(t);
       const id = ids[index];
       if (Number.isNaN(started)) started = time;
@@ -103,7 +103,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       const dt = Number.isNaN(clock) ? 0 : Math.max(0, time - clock);
       clock = time;
       const into = heard(screensAt(t, FINISH), screensAt(scroll, FINISH));
-      launch = still ? finish.still(into) : finish.step(into, dt);
+      launch = still ? finish.still(into) : finish.step(into, dt, there);
       // At the finish each column of lamps lights the set a little more, and lights out leaves it dim.
       const lit = index === FINISH ? 0.16 + 0.168 * launch.lit : 1;
       const flood = passageAt(t).flood;

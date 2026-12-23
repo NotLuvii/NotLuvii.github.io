@@ -253,7 +253,7 @@ test.describe("the lap page", () => {
     // The words are what counts here: the scene without its passes draws faster.
     await page.goto(`${LAP}&fx=none`);
     await running(page);
-    for (const [width, height] of [[2560, 1440], [1366, 657], [1024, 768], [820, 1180], [390, 844], [320, 568]]) {
+    for (const [width, height] of [[2560, 1440], [1366, 657], [1280, 590], [1024, 768], [820, 1180], [390, 844], [320, 568]]) {
       await page.setViewportSize({ width, height });
       for (const { stop, beat, t } of PANELS) {
         await goTo(page, t);

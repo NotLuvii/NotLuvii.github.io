@@ -1,4 +1,4 @@
-import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, Points, ShaderMaterial, Vector3 } from "three";
+import { BufferAttribute, BufferGeometry, Color, CustomBlending, OneFactor, Points, ShaderMaterial, SrcAlphaFactor, Vector3, ZeroFactor } from "three";
 import type { Vec3 } from "../keyframes";
 
 /* What floats in the light: dust close to the lens, sparks or drizzle further off. A box of points travels
@@ -29,7 +29,12 @@ export function buildDust(count: number): Dust {
     name: "set:dust",
     transparent: true,
     depthWrite: false,
-    blending: AdditiveBlending,
+    // Added to the picture, but not to its alpha: that is the car's (car.ts, CAR_ALPHA).
+    blending: CustomBlending,
+    blendSrc: SrcAlphaFactor,
+    blendDst: OneFactor,
+    blendSrcAlpha: ZeroFactor,
+    blendDstAlpha: OneFactor,
     uniforms: { uColor: { value: new Color() }, uAmount: { value: 0.5 }, uFall: { value: 0 }, uTime: { value: 0 }, uEye: { value: new Vector3() }, uHeight: { value: 900 } },
     vertexShader: /* glsl */ `
       attribute float kind;

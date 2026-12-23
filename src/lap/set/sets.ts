@@ -181,7 +181,7 @@ export function carAt(stop: StopId, local: number, time: number, launch?: Launch
 }
 
 /** How many start lights are lit: one after another as the lap loads, all five while the grid is read, and
-    then none: go. */
+    out as the lap begins. */
 export function lightsLit(local: number, sinceStart: number): number {
   if (local > 0.6) return 0;
   return Math.min(5, Math.max(0, Math.floor(sinceStart / 0.45)));

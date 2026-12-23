@@ -1,4 +1,4 @@
-import { AdditiveBlending, CatmullRomCurve3, Color, DoubleSide, Group, Mesh, ShaderMaterial, TubeGeometry, Vector3 } from "three";
+import { CatmullRomCurve3, Color, CustomBlending, DoubleSide, Group, Mesh, OneFactor, ShaderMaterial, SrcAlphaFactor, TubeGeometry, Vector3, ZeroFactor } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Vec3 } from "../keyframes";
 
@@ -18,7 +18,12 @@ export function buildTrails(points: Vec3[], spread = 1): Trails {
     name: "set:trails",
     transparent: true,
     depthWrite: false,
-    blending: AdditiveBlending,
+    // Added to the picture, but not to its alpha: that is the car's (car.ts, CAR_ALPHA).
+    blending: CustomBlending,
+    blendSrc: SrcAlphaFactor,
+    blendDst: OneFactor,
+    blendSrcAlpha: ZeroFactor,
+    blendDstAlpha: OneFactor,
     side: DoubleSide,
     uniforms: { uColor: { value: new Color() }, uHead: { value: 1 }, uTime: { value: 0 }, uPower: { value: 1 } },
     vertexShader: /* glsl */ `

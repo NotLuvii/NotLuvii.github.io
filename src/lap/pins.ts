@@ -46,16 +46,19 @@ const find = (): Board[] =>
     return { svg, panel, live: false, pins: labels.map((label, i) => ({ part: label.dataset.part!, label, line: lines[i], dot: dots[i], x: NaN, y: NaN })) };
   });
 
-/** How far each part is lifted by the pointer, `dt` seconds on; undefined once nothing is, or moves. */
-export function lift(dt: number): Record<string, number> | undefined {
+/** How far each part is held up by the pointer, `dt` seconds on, and whether any is still on its way;
+    undefined when none is. */
+export function lift(dt: number): { parts: Record<string, number>; moving: boolean } | undefined {
+  let moving = false;
   if (pointed) lifted[pointed] ??= 0;
   for (const part of Object.keys(lifted)) {
     const to = part === pointed ? 1 : 0;
+    if (lifted[part] !== to) moving = true;
     lifted[part] += (to - lifted[part]) * (1 - Math.exp(-9 * Math.min(dt, 0.1)));
     if (Math.abs(to - lifted[part]) < 0.004) lifted[part] = to;
     if (lifted[part] === 0) delete lifted[part];
   }
-  return Object.keys(lifted).length ? lifted : undefined;
+  return moving || Object.keys(lifted).length ? { parts: lifted, moving } : undefined;
 }
 
 /** Draws the lines for the camera as the lap has just drawn it, in the panels on show. */

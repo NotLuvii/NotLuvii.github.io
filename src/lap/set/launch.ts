@@ -64,8 +64,14 @@ export function createLaunch() {
   let since = Infinity;
   let clock = 0;
   return {
-    /** The finish `s` screens into its chapter, `dt` seconds on. */
-    step(s: number, dt: number): Launch {
+    /** The finish `s` screens into its chapter, `dt` seconds on. Until the car is `there`, nothing starts. */
+    step(s: number, dt: number, there = true): Launch {
+      if (!there) {
+        lit = clock = 0;
+        return waiting(0, false);
+      }
+      // Nothing is drawn while it is black, nor while the graphics are lost: that time isn't the launch's.
+      if (clock > 0) dt = Math.min(dt, clock === FADES[1] ? 1 / 30 : 0.25);
       const want = called(s);
       const go = s >= GO_AT;
       since += dt;

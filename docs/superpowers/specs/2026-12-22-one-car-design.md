@@ -39,7 +39,7 @@ part; the basic page keeps its four groups.
 
 ## The finish
 
-The camera locks. Each eighth of a screen of scroll, about one notch of a wheel, lights one column of lamps,
+The camera locks. Each tenth of a screen of scroll, about one notch of a wheel, lights one column of lamps,
 and the set brightens with it. The lamps never light faster than one every 0.2 s, so a hard flick still
 counts them out. One step more: lights out. The launch then runs in real time, not with the scroll: the tail
 squats, the wheels spin up, the car leaves the frame in about a second and the picture goes to black. The

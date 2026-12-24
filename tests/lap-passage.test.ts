@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { lap } from "../src/content";
 import { BEATS, chapterStart, globalT, screensAt, SPANS, TOTAL_SPAN, type StopId } from "../src/lap/chapters";
-import { APART, DEPTH, dropAt, FLOATS, HOVER, isDrop, kmh, LAND, passageAt, REACH, runAt } from "../src/lap/look/passage";
+import { APART, DEPTH, dropAt, FLOATS, isDrop, kmh, LAND, passageAt, REACH, runAt } from "../src/lap/look/passage";
 import { LOOKS, mixLook } from "../src/lap/set/sets";
 
 const ids = lap.stops.map((s) => s.id) as StopId[];
@@ -40,8 +40,9 @@ describe("the drive from one section to the next", () => {
         const p = passageAt(globalT(i, (b + 0.5) / BEATS[id]));
         expect([p.flood, p.push, p.gate], `${id} ${b}`).toEqual([0, 0, undefined]);
         const up = id === FLOATS;
-        expect(p.sets).toEqual([{ id, y: up ? -HOVER : 0, z: 0 }]);
-        expect([p.ground, p.hole, p.floor, p.air]).toEqual(up ? [1, 0, -HOVER, 1] : [1, 0, 0, 0]);
+        expect(p.sets).toEqual([{ id, y: 0, z: 0 }]);
+        expect([p.ground, p.hole, p.air, p.free]).toEqual(up ? [0, 0, 1, 1] : [1, 0, 0, 0]);
+        if (!up) expect(p.floor).toBe(0);
       }
     });
   });
@@ -169,20 +170,19 @@ describe("the drive from one section to the next", () => {
   describe("the paddock, where the car floats", () => {
     const at = (x: number) => passageAt(past(floats, x));
 
-    it("brakes in the air, and stops well clear of the floor without ever touching it", () => {
+    it("slows in the air until it floats, with no ground under it all the while", () => {
       expect(ids[floats]).toBe("paddock");
-      expect(HOVER).toBeGreaterThan(0.6);
       let was = at(0);
       for (let x = 0.005; x <= SPANS.paddock - 0.88; x += 0.005) {
         const p = at(x);
-        expect(p.floor, x.toFixed(3)).toBeLessThanOrEqual(-HOVER + 1e-9);
+        expect(p.ground, x.toFixed(3)).toBe(0);
         // It slows all the way down to it.
         expect(p.flood).toBeLessThanOrEqual(was.flood + 1e-9);
-        expect(p.floor).toBeGreaterThanOrEqual(was.floor - 1e-9);
+        expect(p.free).toBeGreaterThanOrEqual(was.free - 1e-9);
         expect(p.air).toBeCloseTo(1, 9);
         was = p;
       }
-      expect(was).toMatchObject({ flood: 0, floor: -HOVER, ground: 1 });
+      expect(was).toMatchObject({ flood: 0, free: 1 });
     });
 
     it("lands nowhere there: no bounce, no spray and no thud", () => {
@@ -190,18 +190,19 @@ describe("the drive from one section to the next", () => {
       expect(dropAt(past(floats, 0.1)).line).toBeUndefined();
     });
 
-    it("comes down softly on its wheels as it pulls away, sets and floor together", () => {
+    it("has the ground come up softly to its wheels as it pulls away", () => {
       const line = floats + 1;
       let was = passageAt(past(line, -1));
-      expect(was.floor).toBe(-HOVER);
+      expect(was.ground).toBe(0);
       for (let x = -1; x < -0.45; x += 0.002) {
         const p = passageAt(past(line, x));
         expect(p.floor).toBeGreaterThanOrEqual(was.floor - 1e-9);
-        expect(p.floor - was.floor).toBeLessThan(0.01);
-        for (const s of p.sets) expect(s.y).toBeCloseTo(p.floor, 9);
+        expect(p.floor - was.floor).toBeLessThan(0.03);
+        expect(p.ground).toBeGreaterThanOrEqual(was.ground - 1e-9);
+        for (const s of p.sets) expect(s.y).toBe(0);
         was = p;
       }
-      expect(was).toMatchObject({ floor: 0, air: 0 });
+      expect(was).toMatchObject({ ground: 1, floor: 0, air: 0, free: 0 });
       // Still at a crawl for a car like this, and not yet under the gantry.
       expect(kmh(was)).toBeLessThan(110);
       expect(was.solid).toBeLessThan(0.02);

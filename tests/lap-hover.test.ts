@@ -1,31 +1,85 @@
+import { Quaternion, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
-import { DRIFT, hang, LEAN, NOSE, tilt } from "../src/lap/set/hover";
+import type { Vec3 } from "../src/lap/keyframes";
+import { DRIFT, float, hang, HELD, loose, PAST, steer, Swing } from "../src/lap/set/hover";
 
-describe("the car hanging in the air", () => {
-  const all = Array.from({ length: 6000 }, (_, i) => hang(i / 30, 1));
+/** Where a point of the car goes. */
+const moved = (p: Vec3, face: Vec3, eye: Vec3) => {
+  const [pos, q] = [new Vector3(), new Quaternion()];
+  float({ free: 1, shift: [0, 0, 0], turn: [0, 0, 0], face }, eye, pos, q);
+  return new Vector3(...p).applyQuaternion(q).add(pos);
+};
 
-  it("drifts slowly, up and down and over, and stays about its place", () => {
-    const rises = all.map((h) => h.rise);
-    expect(Math.max(...rises)).toBeGreaterThan(DRIFT.rise * 0.6);
-    expect(Math.min(...rises)).toBeLessThan(-DRIFT.rise * 0.6);
-    for (const [i, h] of all.entries()) {
-      expect(Math.abs(h.rise)).toBeLessThanOrEqual(DRIFT.rise);
-      expect(Math.abs(h.tip[0])).toBeLessThanOrEqual(DRIFT.nose);
-      expect(Math.abs(h.tip[2])).toBeLessThanOrEqual(DRIFT.roll);
-      // Less than eight centimetres a second.
-      if (i) expect(Math.abs(h.rise - all[i - 1].rise) * 30).toBeLessThan(0.08);
+describe("the car floating", () => {
+  const all = Array.from({ length: 9000 }, (_, i) => hang(i / 30, 1, 0, [0, 0, 0]));
+
+  it("drifts slowly about its place, every way", () => {
+    for (const key of ["shift", "turn"] as const)
+      for (const a of [0, 1, 2]) {
+        const v = all.map((h) => h[key][a]);
+        expect(Math.max(...v)).toBeGreaterThan(DRIFT[key][a] * 0.6);
+        expect(Math.min(...v)).toBeLessThan(-DRIFT[key][a] * 0.6);
+        expect(Math.max(...v.map(Math.abs))).toBeLessThanOrEqual(DRIFT[key][a]);
+        v.slice(1).forEach((x, i) => expect(Math.abs(x - v[i]) * 30).toBeLessThan(0.12));
+      }
+  });
+
+  it("is held where it stands on the ground, and calmer when it is open", () => {
+    expect(hang(3, 0, 0, [1, 1, 1])).toEqual(HELD);
+    const [pos, q] = [new Vector3(1, 2, 3), new Quaternion()];
+    float(HELD, [3, 1, 3], pos, q);
+    expect([pos.toArray(), q.toArray()]).toEqual([[1, 2, 3], [0, 0, 0, 1]]);
+    expect(hang(1, 1, 1, [1, 0, 0]).face[0]).toBeLessThan(hang(1, 1, 0, [1, 0, 0]).face[0] / 2);
+  });
+
+  it("turns its near side to the pointer, wherever it is seen from", () => {
+    for (const eye of [[0, 1, 9], [9, 1, 0], [-6, 2, -5]] as Vec3[]) {
+      const flat = Math.hypot(eye[0], eye[2]);
+      const near: Vec3 = [(1.5 * eye[0]) / flat, 0.5, (1.5 * eye[2]) / flat];
+      const right = new Vector3(-eye[0], 0, -eye[2]).cross(new Vector3(0, 1, 0)).normalize();
+      const by = (face: Vec3) => moved(near, face, eye).sub(new Vector3(...near));
+      expect(by([1, 0, 0]).dot(right)).toBeGreaterThan(0.3);
+      expect(by([-1, 0, 0]).dot(right)).toBeLessThan(-0.3);
+      // The pointer's y goes down the screen.
+      expect(by([0, 1, 0]).y).toBeLessThan(-0.15);
+      expect(by([0, -1, 0]).y).toBeGreaterThan(0.15);
     }
   });
 
-  it("levels out from its fall, so that it hangs flat", () => {
-    expect(hang(3, 1).level).toBe(1);
-    expect(tilt(1, hang(3, 0))).toEqual([NOSE, LEAN]);
-    const [nose, lean] = tilt(1, { level: 1, rise: 0, tip: [0, 0, 0] });
-    expect([nose, lean]).toEqual([0, 0]);
+  it("swings late, a little past the pointer, and comes to rest on it", () => {
+    const s = new Swing();
+    const xs = Array.from({ length: 600 }, () => (s.step(1, -0.5, 1 / 60), s.x));
+    expect(xs[5]).toBeLessThan(0.1);
+    expect(Math.max(...xs)).toBeGreaterThan(1.1);
+    expect(Math.max(...xs)).toBeLessThan(1 + PAST + 0.01);
+    expect([s.x, s.y, s.busy(1, -0.5)]).toEqual([1, -0.5, false]);
+    expect(s.face).toEqual([1, -0.5, 0]);
   });
 
-  it("is still on the ground, and grows as it leaves it", () => {
-    expect(hang(3, 0)).toEqual({ level: 0, rise: 0, tip: [0, 0, 0] });
-    expect(hang(1, 0.5).rise).toBeCloseTo(hang(1, 1).rise / 2, 9);
+  it("goes the same way at any frame rate", () => {
+    const run = (fps: number) => {
+      const s = new Swing();
+      for (let i = 0; i < fps; i++) s.step(1, 0, 1 / fps);
+      return s.x;
+    };
+    expect(Math.abs(run(30) - run(144))).toBeLessThan(0.02);
+  });
+
+  it("each loose piece has a drift of its own", () => {
+    const a = loose(4, 1, 1);
+    const b = loose(4, 2, 1);
+    expect(a.shift).not.toEqual(b.shift);
+    expect(Math.hypot(...a.shift)).toBeLessThan(0.07);
+    expect(loose(4, 1, 0).shift.map(Math.abs)).toEqual([0, 0, 0]);
+  });
+});
+
+describe("the front wheels, where the car stands", () => {
+  it("steer to the pointer's side of the picture, from ahead and from behind", () => {
+    expect(steer(1, [0, 1, 6])).toBeCloseTo(0.3, 6);
+    expect(steer(-1, [0, 1, 6])).toBeCloseTo(-0.3, 6);
+    expect(steer(1, [0, 1, -6])).toBeCloseTo(-0.3, 6);
+    expect(steer(1, [6, 1, 0])).toBeCloseTo(0, 6);
+    expect(steer(0, [2, 1, 6])).toBeCloseTo(0, 6);
   });
 });

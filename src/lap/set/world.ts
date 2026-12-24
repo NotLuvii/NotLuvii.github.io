@@ -2,7 +2,7 @@ import { Color, Fog, Group, Mesh, MeshStandardMaterial, type Object3D, type Pers
 import { lap } from "../../content";
 import { chapterAt, screensAt, SPANS, type StopId } from "../chapters";
 import type { Vec3 } from "../keyframes";
-import { dropAt, FLOATS, passageAt, plotAt, runAt } from "../look/passage";
+import { dropAt, passageAt, plotAt, runAt } from "../look/passage";
 import { isLight, type Tier } from "../tier";
 import { AIR, dissolve } from "./air";
 import { buildGate, buildSet, type SetProps } from "./build";
@@ -12,7 +12,7 @@ import { buildDust } from "./dust";
 import { buildFloor, type Floor } from "./floor";
 import { buildHaze } from "./haze";
 import { createLaunch, heard, type Launch } from "./launch";
-import { hang } from "./hover";
+import { hang, steer } from "./hover";
 import { createLanding, type Landing } from "./landing";
 import { buildRig, createStudios } from "./rig";
 import { carAt, LOOKS, mixLook, type SetLook } from "./sets";
@@ -28,7 +28,7 @@ export type World = {
   /** Sets the stage for lap progress t, `time` seconds on the ambient clock, seen from `camera`. `still`: the
       clock stands, so what runs in time (the launch) follows the scroll. `scroll`: the lap progress the
       scroll asks for, which the camera follows. `there`: the scene is in, so the finish may play. `raised`: parts the pointer holds up, 0–1 each. */
-  set(t: number, time: number, camera: Vec3, o: { still: boolean; scroll: number; there?: boolean; cut?: boolean; raised?: Record<string, number> }): void;
+  set(t: number, time: number, camera: Vec3, o: { still: boolean; scroll: number; there?: boolean; cut?: boolean; raised?: Record<string, number>; face?: Vec3 }): void;
   /** The finish: its lamps, and the car's launch. */
   readonly launch: Launch;
   /** The car coming down after a drop. */
@@ -118,7 +118,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
     get landing() {
       return landing;
     },
-    set(t, time, camera, { still, scroll, there = true, cut = false, raised = {} }) {
+    set(t, time, camera, { still, scroll, there = true, cut = false, raised = {}, face = [0, 0, 0] }) {
       const { index, local } = chapterAt(t);
       const id = ids[index];
       if (Number.isNaN(started)) started = time;
@@ -186,7 +186,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
         }
         open = p.open;
         apart = Object.keys(moved);
-        car.set({ at: p.at, turn: p.turn, open: p.open, apart: moved, squat: p.squat + way.push, sink: landing.sink, air: way.air, hang: hang(time, way.to === FLOATS || way.from === FLOATS ? way.air * way.ground : 0), scan: p.scan, roll: (p.drive + run) / WHEEL, hue: line, heat: p.heat, lamp: p.lamp });
+        car.set({ at: p.at, turn: p.turn, open: p.open, apart: moved, squat: p.squat + way.push, sink: landing.sink, air: way.air, hang: hang(time, way.free, p.open, face, wide ? 1 : 0.5), eye: camera, time, steer: steer(face[0], camera) * (1 - way.flood) * Math.max(0, 1 - launch.gone), scan: p.scan, roll: (p.drive + run) / WHEEL, hue: line, heat: p.heat, lamp: p.lamp });
         // Its shadow lies under it, and thins as its floor comes away.
         const spot = floor.mesh.userData.car as number[];
         [spot[0], spot[1], spot[2], spot[3]] = [p.at[0], p.at[2], p.turn, (look.ink === "dark" ? 0.85 : 0.95) * (1 - 0.3 * p.open) * Math.max(0, 1 + way.floor / 5)];

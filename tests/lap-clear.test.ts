@@ -1,16 +1,17 @@
 import { NodeIO, getBounds } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { MeshoptDecoder } from "meshoptimizer";
-import { Euler, MathUtils, PerspectiveCamera, Vector3 } from "three";
+import { Euler, MathUtils, PerspectiveCamera, Quaternion, Vector3 } from "three";
 import { beforeAll, describe, expect, it } from "vitest";
 import { lap } from "../src/content";
 import { BEATS, globalT, SPANS, type StopId } from "../src/lap/chapters";
 import { frameFov, frameShift, PHI } from "../src/lap/framing";
+import type { Vec3 } from "../src/lap/keyframes";
 import { shown } from "../src/lap/panels";
 import { PATH } from "../src/lap/path";
 import { away } from "../src/lap/set/car";
 import { partsAt } from "../src/lap/set/choreography";
-import { DRIFT } from "../src/lap/set/hover";
+import { float, hang } from "../src/lap/set/hover";
 import { beside, carAt } from "../src/lap/set/sets";
 
 /* What the paddock gets right, held to in the sectors too (docs/superpowers/specs/2026-12-23-drop-and-paddock-
@@ -35,7 +36,7 @@ beforeAll(async () => {
 });
 
 /** Where the car ends on a screen of `aspect`, as shares of its width and height, as stage.ts draws it. */
-function ends(stop: StopId, local: number, aspect: number): { from: number; to: number; foot: number } {
+function ends(stop: StopId, local: number, aspect: number, floats?: { time: number; pointer: Vec3; calm: number }): { from: number; to: number; foot: number } {
   const t = globalT(order.indexOf(stop), local);
   const pose = PATH(t);
   const moved = partsAt(t);
@@ -46,6 +47,8 @@ function ends(stop: StopId, local: number, aspect: number): { from: number; to: 
   camera.rotateZ(MathUtils.degToRad(pose.roll));
   camera.updateMatrixWorld();
   const [aside, up] = frameShift(pose.shift, aspect, 0);
+  const [shift, turned] = [new Vector3(), new Quaternion()];
+  if (floats) float(hang(floats.time, 1, open, floats.pointer, floats.calm), pose.pos, shift, turned);
   const at = boxes.flatMap((b) => {
     const m = moved[b.name];
     const turn = m && new Euler(...m.turn, "YXZ");
@@ -53,9 +56,7 @@ function ends(stop: StopId, local: number, aspect: number): { from: number; to: 
       const p = c.clone();
       if (m) p.sub(b.middle).applyEuler(turn!).add(b.middle).add(new Vector3(...m.at));
       p.add(new Vector3(...away(b.name, open)));
-      // In the paddock it floats: as far down, and as far over, as it ever drifts.
-      if (stop === "paddock") p.applyEuler(new Euler(DRIFT.nose, 0, DRIFT.roll)).setY(p.y - DRIFT.rise);
-      return p.project(camera);
+      return p.applyQuaternion(turned).add(shift).project(camera);
     });
   });
   const xs = at.map((p) => (p.x + aside + 1) / 2);
@@ -134,9 +135,13 @@ describe("the car and the words in the paddock", () => {
         if (shown(s, length, { opens: b === 0 }) < 0.5) continue;
         const local = (b + s / length) / n;
         const right = PATH(globalT(index, (b + 0.5) / n)).shift < 0;
-        const { from, to } = ends(stop, local, aspect);
-        const clear = right ? 1 - WORDS - to : from - WORDS;
-        expect(clear, `panel ${b + 1}, ${s.toFixed(2)} screens in: the car is at ${from.toFixed(3)}–${to.toFixed(3)}`).toBeGreaterThanOrEqual(0);
+        // Wherever the pointer is, and wherever the car has drifted.
+        for (const px of [-1, 0, 1])
+          for (const py of [-1, 0, 1]) {
+            const { from, to } = ends(stop, local, aspect, { time: 40 * local + 7 * px + 3 * py, pointer: [px, py, 0], calm: 1 });
+            const clear = right ? 1 - WORDS - to : from - WORDS;
+            expect(clear, `panel ${b + 1}, ${s.toFixed(2)} screens in, pointer ${px} ${py}: the car is at ${from.toFixed(3)}–${to.toFixed(3)}`).toBeGreaterThanOrEqual(0);
+          }
       }
   });
 
@@ -146,6 +151,7 @@ describe("the car and the words in the paddock", () => {
   ])("on a phone of %s, the car stands over the longest words, how the work is done", (_, aspect) => {
     const n = BEATS[stop];
     // Those words reach up to 46% of the way down such a screen.
-    for (let x = n - 1.9; x <= n - 1.1; x += 0.05) expect(ends(stop, x / n, aspect).foot, `${x.toFixed(2)} panels in`).toBeLessThan(0.46);
+    for (let x = n - 1.9; x <= n - 1.1; x += 0.05)
+      for (let time = 0; time < 60; time += 3) expect(ends(stop, x / n, aspect, { time, pointer: [0, 0, 0], calm: 0.5 }).foot, `${x.toFixed(2)} panels in, at ${time} s`).toBeLessThan(0.46);
   });
 });

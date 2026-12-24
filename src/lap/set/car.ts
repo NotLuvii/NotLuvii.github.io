@@ -1,7 +1,7 @@
 import { BufferAttribute, Color, Euler, Group, Matrix4, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, type Object3D, Quaternion, Vector2, Vector3 } from "three";
 import type { Vec3 } from "../keyframes";
 import type { Place } from "./choreography";
-import { type Hang, tilt } from "./hover";
+import { float, type Hang, HELD, LEAN, loose, NOSE } from "./hover";
 
 /* The car, in an original livery painted here (the model comes with no textures): bone white over black,
    split by a line of the chapter's colour. Its parts come away from it along the lines it really comes
@@ -141,14 +141,13 @@ function materials(): Record<string, Std> {
 /** In the air: how far the wheels hang down, in metres. */
 const DROOP = 0.055;
 
-const GROUNDED: Hang = { level: 0, rise: 0, tip: [0, 0, 0] };
-
 export type Car = {
   group: Group;
   /** `apart`: the parts that stand away from their places (choreography.ts), besides how far it is all `open`.
       `squat`: how far its tail sits down, 0–1. `sink`: how far the body has sunk on its wheels, in metres.
-      `air`: how far it hangs in the air, 0–1. `hang`: how it drifts there (hover.ts). `scan`: where the sheet of light stands, and how bright. */
-  set(o: { at: Vec3; turn: number; open: number; apart: Record<string, Place>; squat: number; sink?: number; air?: number; hang?: Hang; roll: number; hue: Vec3; heat: number; lamp: number; scan: [x: number, power: number] }): void;
+      `air`: how far it hangs in the air, 0–1. `hang`: how it floats, seen from `eye` at `time` (hover.ts).
+      `steer`: how far its front wheels are turned, in radians. `scan`: where the sheet of light stands, and how bright. */
+  set(o: { at: Vec3; turn: number; open: number; apart: Record<string, Place>; squat: number; sink?: number; air?: number; hang?: Hang; eye?: Vec3; time?: number; steer?: number; roll: number; hue: Vec3; heat: number; lamp: number; scan: [x: number, power: number] }): void;
   /** Where a part's middle is now, in the world. */
   where(part: string, into?: Vector3): Vector3;
 };
@@ -207,25 +206,40 @@ export function buildCar(model: Object3D): Car {
   const middle = new Vector3();
   const step = new Vector3();
   const AXLE = new Vector3(1, 0, 0);
+  const UPRIGHT = new Vector3(0, 1, 0);
   return {
     group,
     set(o) {
-      const { sink = 0, air = 0, hang = GROUNDED } = o;
-      const [nose, lean] = tilt(air, hang);
-      group.position.set(o.at[0], o.at[1] - sink + hang.rise, o.at[2]);
-      group.rotation.set(-0.016 * o.squat + nose, o.turn, lean);
+      const { sink = 0, air = 0, hang = HELD, eye = [0, 0, 1], time = 0, steer = 0 } = o;
+      // It levels out of its fall as it begins to float.
+      const held = air * (1 - hang.free);
+      const adrift = hang.free * o.open;
+      group.position.set(o.at[0], o.at[1] - sink, o.at[2]);
+      group.rotation.set(-0.016 * o.squat + NOSE * held, o.turn, LEAN * held);
+      float(hang, eye, group.position, group.quaternion);
       // The wheels stay on the road as the body sinks, and hang from it in the air.
       const travel = sink - DROOP * air;
       SCAN.value.set(...o.scan);
       HUE.value.setRGB(...o.hue);
       HEAT.value = o.heat;
       LAMP.value = o.lamp;
+      let i = 0;
       for (const [name, p] of parts) {
+        i++;
         const [x, y, z] = away(name, o.open);
         p.node.position.set(p.home.x + x, p.home.y + y, p.home.z + z);
         p.node.quaternion.copy(p.facing);
         // The right-hand wheels are the left ones turned about, so they turn the other way.
         if (name.startsWith("wheel")) p.node.position.y += travel;
+        if (steer && name.startsWith("wheel-front")) p.node.quaternion.premultiply(turn.setFromAxisAngle(UPRIGHT, steer));
+        if (adrift > 0) {
+          const own = loose(time, i, adrift);
+          p.node.position.add(step.set(...own.shift));
+          turn.setFromEuler(euler.set(...own.turn, "YXZ"));
+          middle.copy(p.middle).applyQuaternion(p.node.quaternion).add(p.node.position);
+          p.node.position.sub(middle).applyQuaternion(turn).add(middle);
+          p.node.quaternion.premultiply(turn);
+        }
         if (name.startsWith("wheel")) p.node.quaternion.multiply(spin.setFromAxisAngle(AXLE, name.endsWith("right") ? -o.roll : o.roll));
         const moved = o.apart[name];
         if (!moved) continue;

@@ -1109,6 +1109,37 @@ test.describe("the skills on the open car", () => {
     expect((await page.evaluate(() => window.__lap!.pins())).map((p) => p.name)).toEqual([lap.car.why["f1-simulator"].part]);
   });
 
+  test("the floating car turns to the mouse, and none of the skills' parts goes under the words", async ({ page }) => {
+    test.skip(isPhone(page), "a touch has no pointer to turn to");
+    test.slow();
+    await page.goto(LAP.replace("&still", ""));
+    await running(page);
+    await settled(page);
+    await goTo(page, skills.t);
+    const v = page.viewportSize()!;
+    const pins = () => page.evaluate(() => window.__lap!.pins());
+    // How far apart its ends look: the camera leans to the mouse as well, which slides both of them alike.
+    const length = async () => {
+      const at = Object.fromEntries((await pins()).map((p) => [p.name, p.x]));
+      return at["front-wing"] - at["rear-wing"];
+    };
+    // It swings for some 3 seconds of the lap's time, at most a quarter of one a frame.
+    const rest = async () => {
+      const from = (await lapState(page)).frames;
+      await page.waitForTimeout(3500);
+      await expect.poll(async () => (await lapState(page)).frames - from, { timeout: 120_000 }).toBeGreaterThan(18);
+    };
+    const boxes = await page.locator(".skills [data-part]").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON() as DOMRect));
+    const xs: number[] = [];
+    for (const [x, y] of [[8, 8], [v.width - 8, v.height - 8]]) {
+      await page.mouse.move(x, y);
+      await rest();
+      xs.push(await length());
+      for (const p of await pins()) expect(boxes.some((b) => p.x > b.left && p.x < b.right && p.y > b.top && p.y < b.bottom), `${p.name}, mouse at ${x}, ${y}`).toBe(false);
+    }
+    expect(xs[1] - xs[0]).toBeGreaterThan(20);
+  });
+
   // Type is set a little taller on one system than on another: a panel with only just enough room overflows there.
   test("they have room to spare on short, wide screens", async ({ page }) => {
     test.skip(isPhone(page), "phones list the skills");

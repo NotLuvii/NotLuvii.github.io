@@ -22,6 +22,7 @@ import { mountLoader } from "./loading/loader";
 import { lapParts, readSizes } from "./loading/parts";
 import { createQueue, type PartState, type Queue } from "./loading/queue";
 import type { Launch } from "./set/launch";
+import { Swing } from "./set/hover";
 import { buildWorld } from "./set/world";
 import type { ScreenState, Screens } from "./set/screens";
 import type { ToolStop } from "./screens";
@@ -222,6 +223,8 @@ function boot() {
 
   // Pointer parallax, on fine pointers only: the camera leans up to 1.5° towards the pointer.
   const sway = new Spring2();
+  // And the car turns to it, with a weight of its own (set/hover.ts); not while time is held still.
+  const swing = new Swing();
   let px = 0;
   let py = 0;
   if (matchMedia("(pointer: fine)").matches) {
@@ -486,6 +489,7 @@ function boot() {
     arrived = false;
     progress.step(dt);
     sway.step(px, py, dt);
+    if (!flags.still) swing.step(px, py, dt);
     debug.t = progress.value;
     debug.target = progress.target;
     debug.velocity = progress.velocity;
@@ -509,7 +513,7 @@ function boot() {
       stage.stale = true;
     }
     // The finish counts its lights and launches the car in its own time, and a landing settles in its.
-    if (world.launch.busy || world.landing.busy || progress.target !== drawnTarget) stage.stale = true;
+    if (world.launch.busy || world.landing.busy || (!flags.still && drawnBlack < 1 && swing.busy(px, py)) || progress.target !== drawnTarget) stage.stale = true;
     const raised = lift(dt);
     if (raised?.moving) stage.stale = true;
     if (progress.value !== poseT) {
@@ -524,7 +528,7 @@ function boot() {
     if (!stage.lost && !document.hidden && want && gate(now, want)) {
       swapTier?.();
       swapTier = undefined;
-      world.set(progress.value, flags.still ? time + 10 : time, pose.pos, { still: flags.still, scroll: progress.target, there: loaded() && html.dataset.scene === "ready", cut, raised: raised?.parts });
+      world.set(progress.value, flags.still ? time + 10 : time, pose.pos, { still: flags.still, scroll: progress.target, there: loaded() && html.dataset.scene === "ready", cut, raised: raised?.parts, face: swing.face });
       cut = false;
       drawnTarget = progress.target;
       const { black } = world.launch;

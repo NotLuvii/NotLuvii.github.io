@@ -38,8 +38,9 @@ There are two pages, and each links to the other:
   green, the fastest lap's purple and the garage's white, all a little muted, with embers at the finish.
 - **The car drops, or drives, between chapters.** Into the three sectors and the paddock the floor opens and it
   falls, light streaming up past it, while the next colour rises from below; it lands on its tyres, sinks on its
-  suspension and throws up spray, in real time (`src/lap/set/landing.ts`). In the paddock it never lands: it stops
-  above the floor and drifts there (`src/lap/set/hover.ts`), and touches down as it pulls away. Into the pit lane and out to the finish
+  suspension and throws up spray, in real time (`src/lap/set/landing.ts`). In the paddock there is no ground: it
+  floats, turns to the mouse and drifts, its loose parts each on their own (`src/lap/set/hover.ts`), until the ground
+  comes up to its wheels as it pulls away. Where it stands, its front wheels steer to the mouse. Into the pit lane and out to the finish
   it drives, with streaks of light at track level, under a gantry that names the next stop. Both follow the
   scroll, so they play both ways, at any speed. The car stays at the middle of the world and the sets move past
   it (`src/lap/look/passage.ts`, `src/lap/set/world.ts`, `src/lap/set/stream.ts`).

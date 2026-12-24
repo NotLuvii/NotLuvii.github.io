@@ -83,9 +83,9 @@ const shots: Record<StopId, Shot[]> = {
     // (tests/lap-clear.test.ts).
     { at: beat(-0.14, n), pos: [2.8, 1.3, -6.4], look: [0, 0.6, -0.3], fov: 38, shift: 1 },
     { at: beat(0.25, n), pos: [5.5, 1.55, -5.7], look: [0, 0.62, -0.2], fov: 37, shift: 1 },
-    { at: beat(1, n), pos: [8.4, 2.0, -0.6], look: [0, 0.65, 0.1], fov: 37, shift: 1 },
-    { at: beat(roles.length - 1, n), pos: [6.8, 3.0, 7.6], look: [0, 0.8, 0.1], fov: 38, shift: 1 },
-    { at: beat(roles.length, n), pos: [2.1, 2.7, 9.0], look: [0, 0.6, 0.2], fov: 38, shift: 1 },
+    { at: beat(1, n), pos: [8.4, 2.0, -0.6], look: [0, 0.65, 0.1], fov: 38, shift: 1 },
+    { at: beat(roles.length - 1, n), pos: [6.8, 3.0, 7.6], look: [0, 0.8, 0.1], fov: 42, shift: 1 },
+    { at: beat(roles.length, n), pos: [2.1, 2.7, 9.0], look: [0, 0.6, 0.2], fov: 41, shift: 1 },
     { at: beat(roles.length + 1, n), pos: [-1.6, 2.1, 9.4], look: [0, 0.28, 0.2], fov: 38, shift: 1 },
     { at: beat(roles.length + 1.4, n), pos: [-2.9, 2.4, 9.2], look: [0, 0.28, 0.2], fov: 39, shift: 1 },
     // Then the whole car open in the middle, the skills on its parts.

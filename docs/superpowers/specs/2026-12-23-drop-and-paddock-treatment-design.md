@@ -48,10 +48,16 @@ is. Not on the low tier, which has no blur.
 
 ## The paddock floats (asked for 2026-12-24)
 
-Luvneet: "i want the car to "float" mid air in the paddock section". It brakes as it falls and stops 0.85 m off
-the floor, level, its shadow under it; no bounce, spray or thud. It drifts slowly in its own time (5 cm, about 1.5
-degrees) while it is read and taken apart, and touches down as it pulls away. The car keeps its place and the
-floor stops short of it, so the camera, the words and the skills' lines stay as they were.
+Luvneet: "i want the car to "float" mid air in the paddock section", then "i dont want a floor in the paddock. I
+want it to just float mid air, like someone floating in space. If possible, i also want the car to react to mouse
+movements".
+
+There is no ground there: no floor, shadow, bounce, spray or thud. The car slows as it falls and floats, drifting and
+turning a little in its own time, each loose part too once it is apart. It turns to the mouse like a thing with weight:
+late, a little past, and back. The next ground comes up to its wheels as it pulls away. It turns less while it is
+open, as the skills' lines go to its parts, and no part goes behind the words wherever the mouse is (tested on five
+screen shapes). In the other chapters it stands on the ground, so there its front wheels steer to the mouse.
+A touch screen has no mouse: there it only drifts, by half as much.
 
 ## Sound
 

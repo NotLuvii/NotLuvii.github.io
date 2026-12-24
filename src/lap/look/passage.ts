@@ -3,7 +3,7 @@ import { lap } from "../../content";
 
 /* How one section becomes the next. Into the sectors and the paddock the car drops: the floor opens under it,
    it falls through the dark while the next colour comes up from below, and it lands on its tyres; in the paddock
-   it stops short, and hangs in the air until it leaves. Into the pit
+   there is no ground: it slows, and floats until it leaves. Into the pit
    lane and out to the finish it drives, as a car does there: under a gantry on the chapter line, where the
    colour changes. The car stays at the middle of the world and the sets go by it. All of it follows the
    scroll, so it plays as slowly or as fast as the visitor goes, either way, and no set is ever swapped in sight. */
@@ -14,17 +14,20 @@ const DROPS = new Set<StopId>(["f1-simulator", "lap-delta", "vehicle-counter", "
 /** Whether the car drops into a stop; it drives into the others. */
 export const isDrop = (to: StopId) => DROPS.has(to);
 
-/** Where the car doesn't land: it floats, `HOVER` metres off the floor. The car keeps its place, as it always
-    does, and the floor and the set stop that far below. */
+/** Where the car doesn't land, as there is no ground: it floats. */
 export const FLOATS: StopId = "paddock";
-export const HOVER = 0.85;
+/** How far down the next ground is when it first shows, as the car leaves there, in metres. */
+const RISE = 2.4;
 /** Where it has stopped, in screens past its line. */
 const HANGS = 0.5;
-/** Where it starts to come down again, once all is read there, and is on its wheels: about the line it drives
+/** Where the ground starts to come up to it, once all is read there, and has its wheels: about the line it drives
     over next, so it touches down as it pulls away, running. */
 const DOWN: [number, number] = [-0.87, -0.48];
 /** How far up it is, 0–1, `x` screens past that line. */
 const aloft = (x: number) => 1 - smooth(clamp01((x - DOWN[0]) / (DOWN[1] - DOWN[0])));
+
+/** What is under the car when it is `up` (0–1) off the ground: none at first, then the next, rising to its wheels. */
+const beneath = (up: number) => ({ ground: 1 - up, floor: up ? -RISE * up : 0, free: up, air: up });
 
 /** How far a passage reaches either side of a chapter line, in screens of scroll. */
 export const REACH = 0.7;
@@ -62,6 +65,8 @@ export type Passage = {
   ground: number;
   hole: number;
   floor: number;
+  /** How far the car is let go of, 0–1: it floats (set/hover.ts). */
+  free: number;
   /** How far the car hangs in the air, 0–1: its wheels droop and it tips. */
   air: number;
   /** How far above its place the camera is, in metres: the car falls first, and the camera after it. */
@@ -119,12 +124,11 @@ function nearest(t: number): { line: number; x: number } {
 export function passageAt(t: number): Passage {
   const { index } = chapterAt(t);
   const { line, x } = nearest(t);
-  const still = { flood: 0, push: 0, turn: 0, shade: 1, ground: 1, hole: 0, floor: 0, air: 0, lag: 0, solid: 0 };
+  const still = { flood: 0, push: 0, turn: 0, shade: 1, ground: 1, hole: 0, floor: 0, free: 0, air: 0, lag: 0, solid: 0 };
   if (line < 0 || Math.abs(x) >= REACH) {
     const id = ids[index];
     const up = id === FLOATS ? aloft(screensAt(t, index + 1)) : 0;
-    const y = up ? -HOVER * up : 0;
-    return { ...still, from: id, to: id, sets: [{ id, y, z: 0 }], floor: y, air: up };
+    return { ...still, from: id, to: id, sets: [{ id, y: 0, z: 0 }], ...beneath(up) };
   }
   const [from, to] = [ids[line - 1], ids[line]];
   const turn = smooth(clamp01((x + 0.24) / 0.48));
@@ -133,7 +137,6 @@ export function passageAt(t: number): Passage {
     const v = clamp01((x - GO) / ((floats ? HANGS : LAND) - GO));
     const y = DEPTH * (floats ? braked : fallen)(v);
     const below = DEPTH - y;
-    const rest = floats ? HOVER : 0;
     // The hole opens before the car lets go of the ground; the next floor comes up out of the haze.
     const opens = smooth(clamp01((x + REACH) / (GO - 0.02 + REACH)));
     return {
@@ -146,11 +149,12 @@ export function passageAt(t: number): Passage {
       to,
       sets: [
         { id: from, y, z: 0 },
-        { id: to, y: y - DEPTH - rest, z: 0 },
+        { id: to, y: y - DEPTH, z: 0 },
       ],
-      ground: x < 0 ? 1 - opens ** 3 : 1 - smooth(clamp01((below - 0.4) / 9)),
+      ground: x < 0 ? 1 - opens ** 3 : floats ? 0 : 1 - smooth(clamp01((below - 0.4) / 9)),
       hole: x < 0 ? 16 * opens : 0,
-      floor: x < 0 ? 0 : -below - rest,
+      floor: x < 0 ? 0 : -below,
+      free: floats ? smooth(clamp01((x - 0.05) / (HANGS - 0.05))) : 0,
       lag: LAG * smooth(clamp01(v / 0.2)) * (1 - smooth(clamp01((v - 0.2) / 0.6))),
       air: smooth(clamp01(v / 0.2)) * (floats ? 1 : smooth(clamp01((1 - v) / 0.06))),
     };
@@ -159,7 +163,6 @@ export function passageAt(t: number): Passage {
   const gone = APART * driven(u);
   const gate = APART / 2 - gone;
   const up = from === FLOATS ? aloft(x) : 0;
-  const y = up ? -HOVER * up : 0;
   return {
     ...still,
     flood: 16 * u * u * (1 - u) * (1 - u),
@@ -169,11 +172,10 @@ export function passageAt(t: number): Passage {
     from,
     to,
     sets: [
-      { id: from, y, z: -gone },
-      { id: to, y, z: APART - gone },
+      { id: from, y: 0, z: -gone },
+      { id: to, y: 0, z: APART - gone },
     ],
-    floor: y,
-    air: up,
+    ...beneath(up),
     gate,
     solid: 1 - smooth(clamp01((Math.abs(gate) - CLEAR) / (LOST - CLEAR))),
   };

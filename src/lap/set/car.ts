@@ -1,5 +1,6 @@
 import { BufferAttribute, Color, Euler, Group, Matrix4, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, type Object3D, Quaternion, Vector2, Vector3 } from "three";
 import type { Vec3 } from "../keyframes";
+import { buildFlow, type FlowLook } from "./flow";
 import { float, type Hang, HELD, LEAN, loose, NOSE } from "./hover";
 
 /* The car, in an original livery painted here (the model comes with no textures): bone white over black,
@@ -49,7 +50,8 @@ const SHADE = /* glsl */ `
   #include <aomap_fragment>
   float seenSky = vColor.r;
   reflectedLight.indirectSpecular *= mix(0.04, 1.0, seenSky);
-  reflectedLight.directSpecular *= mix(0.25, 1.0, seenSky);`;
+  // The strips draw the shape; a lamp's own glint stays under what flares.
+  reflectedLight.directSpecular = min(reflectedLight.directSpecular * mix(0.25, 1.0, seenSky), vec3(0.55));`;
 const SHADE_COAT = /* glsl */ `
   #ifdef USE_CLEARCOAT
     clearcoatSpecularIndirect *= mix(0.04, 1.0, seenSky);
@@ -89,7 +91,8 @@ function materials(): Record<string, Std> {
     m.name = `car:${name}`;
     return m;
   };
-  const paint = new MeshPhysicalMaterial({ color: new Color("#d8d3c7"), roughness: 0.42, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.045 });
+  // A pearl: half of what it shows is its own white, and half the lights it stands among, which is what draws its shape.
+  const paint = new MeshPhysicalMaterial({ color: new Color("#d8d3c7"), roughness: 0.34, metalness: 0.5, clearcoat: 1, clearcoatRoughness: 0.045 });
   paint.name = "car:paint";
   patch(paint, {
     place: true,
@@ -156,8 +159,9 @@ export type Car = {
   /** `apart`: the parts that stand away from their places (pins.ts lifts one), besides how far it is all `open`.
       `squat`: how far its tail sits down, 0–1. `sink`: how far the body has sunk on its wheels, in metres.
       `air`: how far it hangs in the air, 0–1. `hang`: how it floats, seen from `eye` at `time` (hover.ts).
-      `steer`: how far its front wheels are turned, in radians. `scan`: where the sheet of light stands, and how bright. */
-  set(o: { at: Vec3; turn: number; open: number; apart: Record<string, Place>; squat: number; sink?: number; air?: number; hang?: Hang; eye?: Vec3; time?: number; steer?: number; roll: number; hue: Vec3; heat: number; lamp: number; scan: [x: number, power: number] }): void;
+      `steer`: how far its front wheels are turned, in radians. `scan`: where the sheet of light stands, and how bright.
+      `flow`: how bright each line of light along its body is. */
+  set(o: { at: Vec3; turn: number; open: number; apart: Record<string, Place>; squat: number; sink?: number; air?: number; hang?: Hang; eye?: Vec3; time?: number; steer?: number; roll: number; hue: Vec3; heat: number; lamp: number; scan: [x: number, power: number]; flow: FlowLook }): void;
   /** Where a part's middle is now, in the world. */
   where(part: string, into?: Vector3): Vector3;
 };
@@ -210,6 +214,8 @@ export function buildCar(model: Object3D): Car {
     if (name === "suspension") p.middle.set(0.42, 0.33, 1.5);
   }
   group.add(model);
+  const flow = buildFlow();
+  group.add(flow.mesh);
   const turn = new Quaternion();
   const spin = new Quaternion();
   const euler = new Euler();
@@ -233,6 +239,8 @@ export function buildCar(model: Object3D): Car {
       HUE.value.setRGB(...o.hue);
       HEAT.value = o.heat;
       LAMP.value = o.lamp;
+      // The lines are the whole car's: they go out as it comes apart.
+      flow.set({ color: o.hue, look: o.flow, power: 1.15 * Math.max(0, 1 - 5 * o.open), time, run: o.roll * 0.33 });
       let i = 0;
       for (const [name, p] of parts) {
         i++;

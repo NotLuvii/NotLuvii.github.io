@@ -44,9 +44,13 @@ There are two pages, and each links to the other:
   the resume; the air leaving the rear wing many ways, for the price guess. A line of words says why, with a line drawn
   to the part (`src/lap/pins.ts`).
 - **Seven sets, one car, on black.** `src/lap/set/sets.ts` gives each chapter its hue, floor, lamps and what the
-  car does; `src/lap/set/` builds them. There is no scenery and no horizon: every background is black, and a chapter's
+  car does; `src/lap/set/` builds them. There is no scenery and no horizon: backgrounds are black, and a chapter's
   colour is only in its lights. The hues are the ones a race is read by: the start lights' red, caution's yellow, the pit
-  wall's blue, go's green, the fastest lap's purple and the garage's white, all a little muted, with embers at the finish.
+  wall's blue, go's green, the fastest lap's purple, all a little muted, with embers at the finish. The paddock is the
+  exception, and all white (`src/lap/set/room.ts`).
+- **Light along the bodywork.** The lines of light hold to the car's own lines, from the nose to the tail and off it, as
+  smoke does in a wind tunnel (`src/lap/set/flow.ts`). They are traced off the model by `npm run bodylines`. The car is lit
+  as in a studio: thin strips that run its length, so that their reflections draw its shape.
 - **The car drops, or drives, between chapters.** Into the first sector and the paddock the floor opens and it
   falls, light streaming up past it; it lands on its tyres, sinks on its
   suspension and throws up spray, in real time (`src/lap/set/landing.ts`). In the paddock there is no ground: it

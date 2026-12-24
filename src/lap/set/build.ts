@@ -10,7 +10,6 @@ import { projectAt } from "../projects";
 import { READING, PIT_READ } from "../screens";
 import { braking, type Drawing, signs, template, view, ways } from "./evidence";
 import { ledPanel, panelTexture } from "./led";
-import { buildTrails, type Trails } from "./trails";
 import { beside, during, HUES, lightsLit, lowered } from "./sets";
 import { ROW, ROWS } from "./tower";
 
@@ -20,8 +19,9 @@ import { ROW, ROWS } from "./tower";
     the car is still on its way there, or gone). `lit`: the finish's lamps, 0–5 (launch.ts). `wide`: whether the
     screen is wide enough for a set's own screen to stand beside the part, not behind it. */
 export type Moment = { local: number; into: number; left: number; time: number; started: number; lit: number; wide: boolean };
-/** `heat`: how hot the front brakes are there, 0–1. */
-export type SetProps = { group: Group; trails?: Trails; heat?(m: Moment): number; update(m: Moment): void };
+/** `heat`: how hot the front brakes are there, 0–1. `hush`: how far the light along the car gives way to what is drawn
+    on it, 0–1. */
+export type SetProps = { group: Group; heat?(m: Moment): number; hush?(m: Moment): number; update(m: Moment): void };
 
 const METAL = new MeshStandardMaterial({ name: "set:metal", color: 0x17171a, roughness: 0.42, metalness: 0.7 });
 /** Painted matt: what stands by a strong lamp, and would only catch it as a smear. */
@@ -132,9 +132,7 @@ function startLights(into: Group, Z: number, across: number, step = 0.78): (n: n
 function grid(): SetProps {
   const group = new Group();
   const light = startLights(group, 5.2, -0.6);
-  const trails = buildTrails([[1.5, 0.16, 9], [1.35, 0.12, 3.4], [1.32, 0.1, 0], [1.2, 0.12, -2.6], [0.6, 0.3, -6.5]]);
-  group.add(trails.group);
-  return { group, trails, update: ({ local, started }) => light(lightsLit(local, started)) };
+  return { group, update: ({ local, started }) => light(lightsLit(local, started)) };
 }
 
 /** A screen hung over the road by two rods. The car drives in under it, and it comes down once the car has
@@ -178,9 +176,7 @@ function race(): SetProps {
   const wall = ledPanel(4.3, 2.69, color("f1-simulator"), "screen:f1-simulator", { power: 1.1, pitch: 0.011 });
   const hang = placed(wall, 4.3, 2.69, PARTS["f1-simulator"], { far: 4.4, aside: 0.9, high: 1.62 }, { far: 4.6, aside: 0, high: 2.2 });
   group.add(wall.group);
-  const trails = buildTrails([[-7, 0.2, -4.6], [-2.6, 0.14, -1.7], [-1.35, 0.1, 0.8], [-1.6, 0.12, 2.6], [-3.4, 0.4, 5.5]]);
-  group.add(trails.group);
-  return { group, trails, update: ({ into, left, wide }) => hang(beside(into, left, PANEL), wide) };
+  return { group, update: ({ into, left, wide }) => hang(beside(into, left, PANEL), wide) };
 }
 
 /** The two laps on the front wheel, as their speeds into a corner, and on the screen beyond; then the timing tower: who
@@ -209,8 +205,6 @@ function delta(): SetProps {
   const by = spot({ pos: [-2.5, 1.35, 1.0], look: [-0.7, 1.0, 1.95] }, { far: 4.2, aside: 2.7, high: 0 });
   put(tower, by.at, by.turn);
   group.add(tower);
-  const trails = buildTrails([[7, 0.25, -5], [2.7, 0.14, -1.6], [1.35, 0.1, 0.6], [1.5, 0.12, 2.4], [3.2, 0.5, 5.4]]);
-  group.add(trails.group);
   const laps = braking(HUES["lap-delta"]);
   group.add(...laps.meshes);
   const head = ({ local }: Moment) => played(local, "lap-delta");
@@ -218,7 +212,6 @@ function delta(): SetProps {
   const close = (m: Moment) => during(m.into, 2 * PANEL, m.left);
   return {
     group,
-    trails,
     heat: (m) => laps.heat(head(m)) * during(m.into, PANEL, m.left),
     update(m) {
       hang(beside(m.into, m.left, PANEL) * (1 - close(m)), m.wide);
@@ -290,11 +283,8 @@ function traffic(): SetProps {
   bars.frustumCulled = false;
   mark.add(bars);
   group.add(mark);
-  const trails = buildTrails([[1.9, 0.14, -9], [1.75, 0.12, -3], [1.7, 0.1, 1], [1.8, 0.12, 4], [2, 0.3, 8]]);
-  group.add(trails.group);
   return {
     group,
-    trails,
     update({ into, left, wide }) {
       hang(beside(into, left, PANEL), wide);
       views.forEach((v, i) => v.set({ head: clamp01((into - PANEL + 0.05) / 0.4) * (1 - 0.95 * during(into, 2 * PANEL, left)), power: i === Number(wide) ? during(into, PANEL, left) : 0, close: 0 }));
@@ -322,14 +312,14 @@ function pits(): SetProps {
   const places = PIT.map(({ part }, k) => [spot(part, BESIDE[k].narrow), spot(part, BESIDE[k].wide)]);
   hung(panel, ...SCREEN, [0, 0, 0], 0);
   group.add(panel.group);
-  const trails = buildTrails([[-8, 0.2, 3], [-2.6, 0.12, 2.6], [-1.3, 0.1, 0.2], [-1.4, 0.1, -2.4], [0.6, 0.12, -3.7], [6, 0.3, -5.2]]);
-  group.add(trails.group);
   const drawings: Drawing[] = [signs, template, ways].map((d) => d(HUES["pit-lane"]));
   for (const d of drawings) group.add(...d.meshes);
   const n = pit.length;
+  /** Where the air leaves the rear wing many ways, the light behind the car would be a second answer. */
+  const last = 2 * PANEL * (n - 1);
   return {
     group,
-    trails,
+    hush: (m) => 0.85 * during(m.into - last, PANEL, m.left),
     update({ local, into, left, wide }) {
       const k = projectAt(local, n);
       const { at, turn } = places[k][Number(wide)];

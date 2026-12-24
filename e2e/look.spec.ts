@@ -140,7 +140,7 @@ test.describe("the look", () => {
     expect((await frame(page, 0)).mean).toBeGreaterThan(plain.mean * 1.02);
   });
 
-  test("every chapter stands on black, lit in its own colour, and the paddock in white", async ({ page }) => {
+  test("every chapter stands on black, lit in its own colour, but for the paddock's white", async ({ page }) => {
     test.slow();
     await open(page, "&q=med");
     const keys = await page.evaluate(() => window.__lap!.keys);
@@ -154,8 +154,9 @@ test.describe("the look", () => {
         const inside = want[0] < want[1] ? f.hue >= want[0] && f.hue <= want[1] : f.hue >= want[0] || f.hue <= want[1];
         expect(inside, `${id}: ${JSON.stringify(seen)}`).toBe(true);
       }
-      // The colour is in the lights alone: behind them, most of the picture is black.
-      expect(f.black, `${id}: ${JSON.stringify(seen)}`).toBeGreaterThan(0.45);
+      // The colour is in the lights alone: behind them, most of the picture is black. The paddock is white.
+      if (id === "paddock") expect(f.mean, JSON.stringify(seen)).toBeGreaterThan(0.6);
+      else expect(f.black, `${id}: ${JSON.stringify(seen)}`).toBeGreaterThan(0.45);
       // But never empty.
       expect(f.mean, `${id}: ${JSON.stringify(seen)}`).toBeGreaterThan(0.015);
     }
@@ -292,7 +293,7 @@ test.describe("the look", () => {
     // The vignette is a lens's falloff, in light before tone mapping: a highlight already at the top of the
     // tone curve barely dims, as on film, and black stays black. Every other corner
     // darkens by at least a tenth, and there are at least two of them.
-    const ordinary = plain.corners.map((v, i) => [v, vignetted.corners[i]]).filter(([v]) => v < 0.5 && v > 0.02);
+    const ordinary = plain.corners.map((v, i) => [v, vignetted.corners[i]]).filter(([v]) => v < 0.5 && v > 0.01);
     expect(ordinary.length, JSON.stringify({ plain, vignetted })).toBeGreaterThanOrEqual(2);
     for (const [before, after] of ordinary) expect(after, JSON.stringify({ plain, vignetted })).toBeLessThan(before * 0.9);
     expect(Math.abs(vignetted.centre - plain.centre)).toBeLessThanOrEqual(plain.centre * 0.03);

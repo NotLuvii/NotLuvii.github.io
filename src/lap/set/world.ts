@@ -9,11 +9,13 @@ import { buildGate, buildSet, CCTV, type SetProps } from "./build";
 import { buildCar, type Car, type Place } from "./car";
 import { buildDust } from "./dust";
 import { buildFloor, type Floor } from "./floor";
+import type { FlowLook } from "./flow";
 import { createLaunch, heard, type Launch } from "./launch";
 import { hang, steer } from "./hover";
 import { createLanding, type Landing } from "./landing";
 import { buildRig, createStudios } from "./rig";
 import { carAt, LOOKS, mixLook, type SetLook } from "./sets";
+import { buildRoom, ROOM } from "./room";
 import { buildSpray } from "./spray";
 import { buildStream } from "./stream";
 import { buildThrough } from "./through";
@@ -135,6 +137,8 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
     s.group.visible = false;
     group.add(s.group);
   }
+  const room = buildRoom();
+  group.add(room.mesh);
   const throughs = ids.flatMap((id, i) => (isStay(id) ? [[i, buildThrough(i)] as const] : []));
   for (const [, w] of throughs) group.add(w.mesh);
   let wide = true;
@@ -197,10 +201,16 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       scene.environmentIntensity = look.shine * seen;
       [fog.near, fog.far] = look.fog;
       AIR.uAir.value.set(...look.fog);
+      // The paddock's white comes up from below as the car falls into it, and goes all at once as it drives out.
+      const rising = way.falls && LOOKS[way.to].white > 0;
+      room.set({ white: rising ? 1 : look.white, up: rising ? Math.min(1, Math.max(0, (drop.x + 0.4) / 0.6)) : 1, light: 0.3 + 0.7 * seen, camera });
+      fog.color.setRGB(...ROOM).multiplyScalar(look.white);
+      AIR.uAirColor.value.copy(fog.color);
       dust.set({ ...look.dust, time, camera, height: renderer.domElement.height, run });
       for (const gone of shown) if (!way.sets.some((s) => s.id === gone)) sets.get(gone)!.group.visible = false;
       shown = way.sets.map((s) => s.id);
       let heat = 0;
+      let hush = 0;
       for (const { id: which, y, z } of way.sets) {
         const set = sets.get(which)!;
         // One the fog hides whole isn't drawn (nor in the wet floor, which draws everything twice).
@@ -211,8 +221,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
         const at = Math.min(1, Math.max(0, into / SPANS[which]));
         const moment = { local: at, into, left, time, started: time - started, lit: launch.lit, wide };
         set.update(moment);
-        if (which === id) heat = set.heat?.(moment) ?? 0;
-        set.trails?.set({ color: LOOKS[which].hue, head: Math.min(1, 0.25 + at * 1.4), time, power: LOOKS[which].trails });
+        if (which === id) [heat, hush] = [set.heat?.(moment) ?? 0, set.hush?.(moment) ?? 0];
       }
       stream.set({ from: hues[0], to: hues[1], turn: way.turn, speed: way.flood, run, ...(!way.falls ? {} : { fall: way.sets[0].y, floor: [way.floor, way.floor < 0 || way.sets[1].y === 0 ? way.ground : 0] }) });
       spray.set({ since, color: hues[1].map((c) => 0.35 + 0.65 * c) as unknown as Vec3, height: renderer.domElement.height });
@@ -229,7 +238,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
         }
         open = p.open;
         apart = Object.keys(moved);
-        car.set({ at: p.at, turn: p.turn, open: p.open, apart: moved, squat: p.squat + way.push, sink: landing.sink, air: way.air, hang: hang(time, way.free, p.open, face, wide ? 1 : 0.5), eye: camera, time, steer: steer(face[0], camera) * (1 - way.flood) * Math.max(0, 1 - launch.gone), scan: p.scan, roll: (p.drive + run) / WHEEL, hue: line, heat, lamp: p.lamp });
+        car.set({ at: p.at, turn: p.turn, open: p.open, apart: moved, squat: p.squat + way.push, sink: landing.sink, air: way.air, hang: hang(time, way.free, p.open, face, wide ? 1 : 0.5), eye: camera, time, steer: steer(face[0], camera) * (1 - way.flood) * Math.max(0, 1 - launch.gone), scan: p.scan, roll: (p.drive + run) / WHEEL, hue: line, heat, lamp: p.lamp, flow: look.flow.map((v) => v * (1 - hush)) as unknown as FlowLook });
         // Its shadow lies under it, and thins as its floor comes away.
         const spot = floor.mesh.userData.car as number[];
         [spot[0], spot[1], spot[2], spot[3]] = [p.at[0], p.at[2], p.turn, 0.95 * (1 - 0.3 * p.open) * Math.max(0, 1 + way.floor / 5)];

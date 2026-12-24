@@ -29,10 +29,22 @@ Luvneet's notes of 2026-12-24, on the parked car (`2026-12-24-parked-car-design.
 - `set/through.ts`: a tunnel of light round the camera's own path. In at the cockpit and out of the nose; in at a side pod
   and out where the exhaust goes, over the rear wing.
 - The pit lane has two panels a project: its name, then the rest beside its part.
-- No haze. The floor is black and only reflects. The paddock, which was white, is black too, still with no floor.
+- No haze. The floor is black and only reflects.
 
 ## What is held by tests
 
 The car in the middle under a name, the part close up and clear of the words on five shapes of screen (`lap-clear`); each
 drawing seen only with its part (`lap-evidence`); most of every chapter's picture black, its hue in the lights
 (`e2e/look.spec.ts`); words at 4.5:1 over the moving scene (the same).
+
+## The next notes, the same day
+
+1. "The paddock is the only section where i want a white background": a white room (`set/room.ts`) that comes up from
+   below as the car falls into it, dark words over it. Every other set stays on black.
+2. The accent lines follow the flow of the car's body lines. They were loose bundles along the floor. Now four lines a side are
+   traced off the model (`tools/bodylines.mjs`: the nose's crease and the cockpit's rim, the flank and the pod's shoulder, the
+   waist, the ridge behind the airbox) and light runs along them and off the tail (`set/flow.ts`). They are the car's, so
+   they fall, turn and launch with it. They go out where the car comes apart.
+3. The car looked edited in. It was lit flat and white from the front, in a dark set. Now: long thin strips that run its
+   way and are mirrored in the paint, little light on flat sides, the set's colour from behind on both edges, and a paint
+   that is half pearl, so that it shows the lights it stands among.

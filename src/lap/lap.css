@@ -36,6 +36,21 @@ html[data-at="lap-delta"] { --hue: #88a6e6; }
 html[data-at="vehicle-counter"] { --hue: #74d6a2; }
 html[data-at="pit-lane"] { --hue: #b99ce4; }
 html[data-at="contact"] { --hue: #e39461; }
+/* The paddock is the one white set: dark words over it, in the header and the strip too. */
+html[data-at="paddock"] {
+  --hue: #ab2c1c;
+  --focus: #0c0c0d;
+}
+html[data-at="paddock"] :is(.hud, .map),
+html[data-live] .stop-paddock .panel {
+  --text: #0c0c0d;
+  --text-2: rgba(12, 12, 13, 0.86);
+  --text-3: rgba(12, 12, 13, 0.74);
+  --fill: rgba(12, 12, 13, 0.1);
+  --shade: 255, 255, 255;
+  --on-text: #f4f1ea;
+  color: var(--text);
+}
 html {
   scroll-padding: calc(var(--hud-h) + 1rem) 0 calc(var(--map-h) + 1rem);
 }
@@ -74,6 +89,9 @@ html[data-dialog] {
   z-index: 0;
   background: var(--bg);
   pointer-events: none;
+}
+html[data-at="paddock"] .veil {
+  background: #e4e3e0;
 }
 html[data-scene="ready"] .veil {
   opacity: 0;

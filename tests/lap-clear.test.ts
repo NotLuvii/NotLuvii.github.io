@@ -150,14 +150,23 @@ describe("the car and the words in the paddock", () => {
       }
   });
 
+  it.each(SCREENS)("on a %s screen, the car is large: it has the words' other side to itself", (_, aspect) => {
+    const n = BEATS[stop];
+    for (let b = 0; b < n - 1; b++) {
+      const { from, to, head, foot } = ends(stop, (b + 0.5) / n, aspect);
+      const [across, down] = [Math.min(1, to) - from, Math.min(1, foot) - Math.max(0, head)];
+      expect(across * down, `panel ${b + 1}: ${across.toFixed(2)} by ${down.toFixed(2)}`).toBeGreaterThan(0.135);
+    }
+  });
+
   it.each([
     ["390 by 844", 390 / 844],
     ["412 by 839", 412 / 839],
-  ])("on a phone of %s, the car stands over the longest words, how the work is done", (_, aspect) => {
+  ])("on a phone of %s, the car stands over the words", (_, aspect) => {
     const n = BEATS[stop];
-    // Those words reach up to 46% of the way down such a screen.
-    for (let x = n - 1.9; x <= n - 1.1; x += 0.05)
-      for (let time = 0; time < 60; time += 3) expect(ends(stop, x / n, aspect, { time, pointer: [0, 0, 0], calm: 0.5 }).foot, `${x.toFixed(2)} panels in, at ${time} s`).toBeLessThan(0.46);
+    // The longest of them, how the work is done, reach up to half way down such a screen.
+    for (let x = 0.5; x <= n - 1.1; x += 0.05)
+      for (let time = 0; time < 60; time += 3) expect(ends(stop, x / n, aspect, { time, pointer: [0, 0, 0], calm: 0.5 }).foot, `${x.toFixed(2)} panels in, at ${time} s`).toBeLessThan(0.5);
   });
 });
 

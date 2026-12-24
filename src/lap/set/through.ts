@@ -57,10 +57,12 @@ export function buildThrough(i: number): Through {
         float n = hash(vec2(lane, 3.0));
         float dash = fract(vUv.x * (8.0 + 10.0 * n) + n * 7.0);
         float line = smoothstep(0.5, 0.1, abs(fract(across) - 0.5) / (0.16 + 0.3 * n)) * smoothstep(0.0, 0.1, dash) * (1.0 - smoothstep(0.35 + 0.4 * n, 0.5 + 0.45 * n, dash)) * step(0.35, n);
+        // The racing line goes this way too: the one bold line, along the floor of it.
+        float bold = smoothstep(0.03, 0.022, abs(vUv.y - 0.75)) * (0.8 + 1.6 * pow(fract(vUv.x * 5.0), 4.0));
         float ring = smoothstep(0.06, 0.0, abs(fract(vUv.x * 14.0) - 0.5)) * 0.35;
         vec3 c = mix(uFrom, uTo, smoothstep(0.24, 0.42, vUv.x));
         float ends = smoothstep(0.0, 0.1, vUv.x) * (1.0 - smoothstep(0.9, 1.0, vUv.x));
-        gl_FragColor = vec4(c * (line * (1.0 + 1.6 * n) + ring) * 1.5, uPower * ends * smoothstep(0.12, 0.4, vFar) * (1.0 - smoothstep(1.8, 3.0, vFar)));
+        gl_FragColor = vec4(c * (line * (1.0 + 1.6 * n) + ring + bold) * 1.5, uPower * ends * smoothstep(0.12, 0.4, vFar) * (1.0 - smoothstep(1.8, 3.0, vFar)));
         #include <colorspace_fragment>
       }`,
   });

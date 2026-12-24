@@ -123,14 +123,14 @@ function tool(c: Chapter, i: number) {
         html: `
       <p class="which" data-name>${esc(c.name)}</p>
       <h4 class="title">${esc(c.headline)}</h4>
-      <p class="lede">${esc(c.lede)}</p>
+      <p class="lede">${esc(c.short)}</p>
       <p class="actions">${opens(`${id}-details`, lap.details)}</p>`,
       },
       {
         html: `${c.sequence === "traffic" ? totals() : ""}
       ${c.sequence === "traffic" ? "" : `<p class="which" data-name>${esc(c.name)}</p>
       `}<h4 class="subtitle">${esc(lap.limits)}</h4>
-      <p class="lede">${esc(c.limitation)}</p>
+      <p class="lede">${esc(c.shortLimit)}</p>
       <p class="links">${links(c)}</p>`,
       },
     ],
@@ -153,7 +153,7 @@ function pitLane() {
       why: (lap.car.whyPit as Record<string, Why>)[p.id],
       html: `
       <p class="which" data-name>${esc(p.title)}</p>
-      <p class="lede">${esc(p.summary)}</p>
+      <p class="lede">${esc(p.short)}</p>
       <p class="actions">${p.tryIt ? opens("try", checkerCopy.title, "pill primary") : ""}${opens(`${p.id}-details`, lap.details)}</p>
       <p class="links">${links(p)}</p>`,
     },
@@ -173,8 +173,8 @@ function pitLane() {
   return stop("pit-lane", pit.flatMap(beats), checkerSheet() + pit.map(details).join(""));
 }
 
-/** The paddock: a job at a time while the car comes apart, the degree, how they work, and the skills on
-    the open car. */
+/** The paddock: a job at a time while the car comes apart, how they work, with the degree, and the skills on the
+    open car. */
 function paddock() {
   const job = (r: Role, i: number): Beat => ({
     id: i === 0 ? "experience" : undefined,
@@ -215,22 +215,19 @@ function paddock() {
   );
   const more = sheet("interests", lap.moreAbout, `
       <p>${esc(about.interests)}</p>
+      <h3 class="subtitle">${esc(labels.howIWork)}</h3>
+      <ul class="approach">${about.approach.map((a) => `<li>${esc(a.point)} <span class="from">${esc(labels.from)} ${esc(a.from)}.</span></li>`).join("")}</ul>
       <p>${esc(labels.alsoUsed)} ${about.alsoUsed.map(esc).join(", ")}.</p>`);
   return stop(
     "paddock",
     [
       ...roles.map(job),
       {
-        html: `
-      <h3 class="title">${esc(education.degree)}</h3>
-      <p class="meta">${esc(join(education.school, education.date))}</p>
-      <p class="lede">${esc(labels.coursework)} ${esc(education.coursework)}</p>`,
-      },
-      {
         id: "about",
         html: `
       <h2 id="paddock-title" class="title">${esc(labels.howIWork)}</h2>
-      <ul class="approach">${about.approach.map((a) => `<li>${esc(a.point)} <span class="from">${esc(labels.from)} ${esc(a.from)}.</span></li>`).join("")}</ul>
+      <ul class="approach">${about.approach.map((a) => `<li>${esc(a.short)}</li>`).join("")}</ul>
+      <p class="meta">${esc(join(education.degree, education.school, education.date))}</p>
       <p class="actions">${opens("interests", lap.moreAbout)}</p>`,
       },
       {

@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { type Body, readBody, trace } from "../tools/bodylines.mjs";
 import { BODYLINES, type BodyLine } from "../src/lap/set/bodylines";
-import { buildFlow, FLOW_LINES, wayOf } from "../src/lap/set/flow";
+import { buildFlow, FLOW_LINES, LINES, wayOf } from "../src/lap/set/flow";
 import type { Vec3 } from "../src/lap/keyframes";
 
 const names = Object.keys(BODYLINES) as BodyLine[];
@@ -34,7 +34,7 @@ describe("the light along the car's bodywork", () => {
   });
   it("flows: every line goes back along the car, with no kink in it", () => {
     for (const name of FLOW_LINES)
-      for (const strand of [0, 1, 2]) {
+      for (const strand of name === "crown" ? [0] : [0, 1, 2]) {
         const way = wayOf(name, strand);
         for (let i = 2; i < way.length; i++) {
           expect(way[i][2], `${name} ${strand} ${i}`).toBeLessThan(way[i - 1][2]);
@@ -45,7 +45,7 @@ describe("the light along the car's bodywork", () => {
   });
   it("goes out where a set has none of it", () => {
     const flow = buildFlow();
-    const o = { color: [1, 0, 0] as Vec3, time: 0, run: 0, tail: 4 };
+    const o = { color: [1, 0, 0] as Vec3, time: 0, run: 0, tail: 4, lit: new Float32Array(LINES).fill(1), wind: [0, 0, 1] as Vec3 };
     flow.set({ ...o, look: [1, 1, 1, 1], power: 1 });
     expect(flow.mesh.visible).toBe(true);
     flow.set({ ...o, look: [0, 0, 0, 0], power: 1 });

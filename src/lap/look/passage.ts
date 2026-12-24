@@ -6,7 +6,7 @@ import { lap } from "../../content";
    paddock there is no ground: it slows, and floats until it leaves. Through the three sectors the car stays where
    it landed: the camera goes into it, and comes out of it in the next one's colour. Into the pit
    lane and out to the finish it drives, as a car does there: under a gantry on the chapter line, where the
-   colour changes. The car stays at the middle of the world and the sets go by it. All of it follows the
+   colour changes. Half way round the lap, as it comes to the pit lane, it leaps: over the camera, and down on the road. The car stays at the middle of the world and the sets go by it. All of it follows the
    scroll, so it plays as slowly or as fast as the visitor goes, either way, and no set is ever swapped in sight. */
 
 const ids = lap.stops.map((s) => s.id) as StopId[];
@@ -44,6 +44,10 @@ export const DEPTH = 60;
 /** Where it lets go, and lands, in screens past the chapter line. */
 const GO = -0.5;
 export const LAND = 0.3;
+/** The leap, over the line into this stop: how high, in metres, and where, in screens past that line: its middle, and how
+    far either side of it. */
+export const LEAP = { to: "pit-lane" as StopId, high: 0.95, at: 0.1, half: 0.2 };
+
 /** How far the car gets ahead of the camera as it lets go, in metres. */
 const LAG = 1.7;
 /** What a fall of that depth reaches, km/h: √(2gh). */
@@ -73,6 +77,9 @@ export type Passage = {
   free: number;
   /** How far the car hangs in the air, 0–1: its wheels droop and it tips. */
   air: number;
+  /** How far off the road the car is in its leap, in metres; and how fast it goes up (to 1) or comes down (to -1). */
+  lift: number;
+  climb: number;
   /** How far above its place the camera is, in metres: the car falls first, and the camera after it. */
   lag: number;
   /** How far into the car the camera has gone, 0–1, between two sectors: there are no words then either. */
@@ -132,7 +139,7 @@ function nearest(t: number): { line: number; x: number } {
 export function passageAt(t: number): Passage {
   const { index } = chapterAt(t);
   const { line, x } = nearest(t);
-  const still = { flood: 0, push: 0, turn: 0, shade: 1, ground: 1, hole: 0, floor: 0, free: 0, air: 0, lag: 0, inside: 0, solid: 0, falls: false };
+  const still = { flood: 0, push: 0, turn: 0, shade: 1, ground: 1, hole: 0, floor: 0, free: 0, air: 0, lift: 0, climb: 0, lag: 0, inside: 0, solid: 0, falls: false };
   if (line < 0 || Math.abs(x) >= REACH) {
     const id = ids[index];
     const up = id === FLOATS ? aloft(screensAt(t, index + 1)) : 0;
@@ -183,8 +190,11 @@ export function passageAt(t: number): Passage {
   const gone = APART * driven(u);
   const gate = APART / 2 - gone;
   const up = from === FLOATS ? aloft(x) : 0;
+  const h = to === LEAP.to ? (x - LEAP.at) / LEAP.half : 1;
+  const leaps = Math.abs(h) < 1;
   return {
     ...still,
+    ...(leaps ? { lift: LEAP.high * (1 - h * h), climb: -h } : {}),
     flood: 16 * u * u * (1 - u) * (1 - u),
     push: (32 / 3.08) * u * (1 - u) * (1 - 2 * u),
     turn,
@@ -196,6 +206,7 @@ export function passageAt(t: number): Passage {
       { id: to, y: 0, z: APART - gone },
     ],
     ...beneath(up),
+    ...(leaps ? { air: smooth(clamp01((1 - Math.abs(h)) / 0.25)) } : {}),
     gate,
     solid: 1 - smooth(clamp01((Math.abs(gate) - CLEAR) / (LOST - CLEAR))),
   };
@@ -222,9 +233,10 @@ export function runAt(t: number): number {
     the line, when there is no floor. */
 export const plotAt = (t: number) => 17.3 * before(chapterAt(t).index + 1, isDrop);
 
-/** The passage t is in, for what happens in it once, as the car lands: which chapter line's drop, and how far
-    past the line. */
+/** The passage t is in, for what happens in it once, as the car lands: which chapter line's drop or leap, and how far
+    past the line, the car touching down at LAND. */
 export function dropAt(t: number): { line: number | undefined; x: number } {
   const { line, x } = nearest(t);
+  if (ids[line] === LEAP.to) return { line, x: x + LAND - LEAP.at - LEAP.half };
   return { line: line > 0 && isDrop(ids[line]) && ids[line] !== FLOATS ? line : undefined, x };
 }

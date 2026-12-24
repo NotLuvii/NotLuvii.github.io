@@ -49,8 +49,16 @@ There are two pages, and each links to the other:
   wall's blue, go's green, the fastest lap's purple, all a little muted, with embers at the finish. The paddock is the
   exception, and all white (`src/lap/set/room.ts`).
 - **Light along the bodywork.** The lines of light hold to the car's own lines, from the nose to the tail and off it, as
-  smoke does in a wind tunnel, in bursts that run while nobody scrolls (`src/lap/set/flow.ts`). They are traced off the model by `npm run bodylines`. The car is lit
+  smoke does in a wind tunnel, in bursts that run while nobody scrolls (`src/lap/set/flow.ts`). They are traced off the model by `npm run bodylines`. What is
+  loose of them goes where the air does: back as the car drives, up as it falls, down after it as it lands
+  (`src/lap/set/wake.ts`). How many there are is random, and dealt afresh in every section (`src/lap/set/deal.ts`). The car is lit
   as in a studio: thin strips that run its length, so that their reflections draw its shape.
+- **One racing line.** One bold line runs through the whole lap, and the car is always on it: along the road, up
+  above the car as it falls, through the air round it in the paddock, and out under the lights at the finish
+  (`src/lap/set/racing-line.ts`).
+- **A leap, half way round.** On the way to the pit lane the camera runs on ahead, down on the road, and the car leaps over it
+  and lands in a shower of sparks (`LEAP` in `src/lap/look/passage.ts`, `src/lap/set/sparks.ts`).
+- **Few words.** Beside the car each project has about fifteen words; all of what it does, and its limits, are a button away.
 - **The car drops, or drives, between chapters.** Into the first sector and the paddock the floor opens and it
   falls, light streaming up past it; it lands on its tyres, sinks on its
   suspension and throws up spray, in real time (`src/lap/set/landing.ts`). In the paddock there is no ground: it
@@ -117,7 +125,7 @@ chunk), and browsers only let it start from the visitor's own click, tap or key.
 
 Sounds come from two places. What `src/lap/sound/files/` holds is played from there: a song, streamed and kept
 muffled the whole lap (never opened past 1,400 Hz); if there is one, a second song (`music-paddock`) that takes
-over in the paddock and only there, muffled further (never past 380 Hz); a V10 whose loops follow the scroll speed; and recordings for
+over in the paddock and only there, a little more muffled (never past 800 Hz); a V10 whose loops follow the scroll speed; and recordings for
 the launch, the landing and the garage. `npm run sounds` makes those files from the originals in
 `Documents/Portfolio sounds`, and leaves out any without a line in that folder's `licences.txt`. For whatever isn't
 there, the site makes its own sound.

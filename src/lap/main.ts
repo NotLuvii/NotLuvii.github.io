@@ -541,7 +541,7 @@ function boot() {
     if (!stage.lost && !document.hidden && want && gate(now, want)) {
       swapTier?.();
       swapTier = undefined;
-      world.set(progress.value, flags.still ? time + 10 : time, pose.pos, { still: flags.still, scroll: progress.target, there: loaded() && html.dataset.scene === "ready", cut, raised: raised?.parts, face: swing.face });
+      world.set(progress.value, flags.still ? time + 10 : time, pose.pos, { still: flags.still, scroll: progress.target, there: loaded() && html.dataset.scene === "ready", cut, raised: raised?.parts, face: swing.face, shift: pose.shift });
       cut = false;
       drawnTarget = progress.target;
       const { black } = world.launch;

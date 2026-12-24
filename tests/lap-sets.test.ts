@@ -35,7 +35,7 @@ describe("the car", () => {
     expect(carAt("paddock", 0.5 / BEATS.paddock, 0).open).toBe(0);
     expect(carAt("paddock", (BEATS.paddock - 0.5) / BEATS.paddock, 0).open).toBe(1);
     expect(carAt("paddock", 1, 0).open).toBe(0);
-    expect(BEATS.paddock).toBe(roles.length + 3);
+    expect(BEATS.paddock).toBe(roles.length + 2);
   });
 
   it("comes together before it pulls away: whole by the time it is rolling at 25 km/h", () => {

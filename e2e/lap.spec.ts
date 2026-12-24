@@ -1276,7 +1276,7 @@ test("the pit lane shows a project at a time, each with its own words", async ({
     // Its name over the whole car, then what it does beside its part.
     const project = pit[beat >> 1];
     await expect(page.locator(".panel[data-on] [data-name]")).toHaveText(project.title);
-    if (beat % 2) await expect(page.locator(".panel[data-on] .lede")).toHaveText(project.summary);
+    if (beat % 2) await expect(page.locator(".panel[data-on] .lede")).toHaveText(project.short);
   }
 });
 

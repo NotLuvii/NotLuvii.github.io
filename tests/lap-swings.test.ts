@@ -41,9 +41,9 @@ describe("the car stays where it landed, through the sectors", () => {
 
 describe("the camera's swings", () => {
   it("has one at each step of a sector: round the car to its part, then along it", () => {
-    // And in the pit lane from each project's name to its part, and on to the next.
+    // And in the pit lane from each project's name to its part, and on to the next; and to the first, after the leap.
     expect(LINES.filter((l) => l.stop !== LANE)).toHaveLength(6);
-    expect(LINES.filter((l) => l.stop === LANE)).toHaveLength(2 * pit.length - 1);
+    expect(LINES.filter((l) => l.stop === LANE)).toHaveLength(2 * pit.length);
     pit.forEach((_, k) => {
       const [a, b] = [-1e-6, 1e-6].map((d) => PATH(line("pit-lane", 2 * k + 1) + d));
       expect(Math.abs(turnBetween(a.pos, b.pos)), pit[k].title).toBeGreaterThan(35);

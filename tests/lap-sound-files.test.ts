@@ -18,9 +18,10 @@ describe("Luvneet's own song", () => {
     expect(SONG_TOP).toBeLessThanOrEqual(1500);
   });
 
-  it("the paddock's is muffled further still: little but its low end, however fast the scroll", () => {
+  it("the paddock's is behind a wall too, but near enough for its tune to come through", () => {
     for (let k = 0; k <= 1000; k++)
-      for (const v of [0, WARP.fullSpeed, 20 * WARP.fullSpeed]) expect(paddockCutoff(songCutoffAt(k / 1000, v))).toBeLessThanOrEqual(SONG_TOP / 3);
+      for (const v of [0, WARP.fullSpeed, 20 * WARP.fullSpeed]) expect(paddockCutoff(songCutoffAt(k / 1000, v))).toBeLessThanOrEqual(900);
+    expect(paddockCutoff(SONG_TOP)).toBeGreaterThanOrEqual(700);
   });
 
   it("each chapter muffles it its own way", () => {

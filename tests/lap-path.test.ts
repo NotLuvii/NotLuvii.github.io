@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { lap, pit } from "../src/content";
 import { BEATS, chapterAt, chapterStart, globalT, isName, TOTAL_SPAN, type StopId } from "../src/lap/chapters";
 import type { Vec3 } from "../src/lap/keyframes";
-import { isStay } from "../src/lap/look/passage";
+import { isStay, LEAP, passageAt } from "../src/lap/look/passage";
 import { KEYFRAMES, LINES, PATH, PIT } from "../src/lap/path";
 import { LIGHTS_AT } from "../src/lap/set/launch";
 import { carAt } from "../src/lap/set/sets";
@@ -14,6 +14,12 @@ const stops = lap.stops.map((s) => s.id) as StopId[];
 const ts = Array.from({ length: 4001 }, (_, i) => i / 4000);
 /** Between two sectors the camera goes into the car, and comes out of it: `screens` from such a line. */
 const diving = (t: number, screens = 0.72) => stops.some((s, i) => i > 0 && isStay(s) && Math.abs(t - chapterStart(i)) * (TOTAL_SPAN - 1) < screens);
+
+/** And half way round it turns to look ahead of the car, which leaps over it (lap-leap.test.ts). */
+const leaping = (t: number) => {
+  const x = (t - chapterStart(stops.indexOf(LEAP.to))) * (TOTAL_SPAN - 1);
+  return x > -0.72 && x < 0.35;
+};
 
 describe("the camera path", () => {
   it("has its keyframes sorted, with distinct times from 0 to 1, at least three a stop", () => {
@@ -45,6 +51,7 @@ describe("the camera path", () => {
       const [x, y, z] = sub(PATH(t).pos, car.at);
       // The first sector's part is the cockpit: there the camera has the driver's own eyes.
       if (stops[index] === "f1-simulator" && local >= 1 / 3 && local < 2 / 3) continue;
+      if (passageAt(t).lift > 0) continue;
       const inside = car.open < 0.05 && Math.abs(x) < 0.95 && Math.abs(z) < 2.3 && y < (z > 1 ? 0.7 : 1);
       expect(inside, `${stops[index]} at ${local.toFixed(3)}`).toBe(false);
     }
@@ -54,8 +61,8 @@ describe("the camera path", () => {
     for (let i = 1; i < ts.length; i++) {
       if (LINES.some((l) => l.at > ts[i - 1] && l.at <= ts[i])) continue;
       const [a, b] = [PATH(ts[i - 1]), PATH(ts[i])];
-      expect(len(sub(b.pos, a.pos)), `moves at t = ${ts[i]}`).toBeLessThan(0.16);
-      expect(degrees(sub(a.look, a.pos), sub(b.look, b.pos)), `turns at t = ${ts[i]}`).toBeLessThan(diving(ts[i], 0.9) ? 4.5 : 2.1);
+      expect(len(sub(b.pos, a.pos)), `moves at t = ${ts[i]}`).toBeLessThan(leaping(ts[i]) ? 0.4 : 0.16);
+      expect(degrees(sub(a.look, a.pos), sub(b.look, b.pos)), `turns at t = ${ts[i]}`).toBeLessThan(diving(ts[i], 0.9) ? 4.5 : leaping(ts[i]) ? 2.8 : 2.1);
     }
   });
 
@@ -63,7 +70,7 @@ describe("the camera path", () => {
     for (let i = 1; i < stops.length; i++) {
       const p = PATH(chapterStart(i));
       expect(Math.abs(p.shift), stops[i]).toBeLessThan(0.05);
-      if (!isStay(stops[i])) expect(degrees(sub(p.look, p.pos), sub([0, 0.5, 0], p.pos)), stops[i]).toBeLessThan(8);
+      if (!isStay(stops[i]) && stops[i] !== LEAP.to) expect(degrees(sub(p.look, p.pos), sub([0, 0.5, 0], p.pos)), stops[i]).toBeLessThan(8);
     }
   });
 

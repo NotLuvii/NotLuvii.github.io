@@ -68,9 +68,9 @@ export const SONG_TOP = 1400;
 /** The song's filter: the chapter's, opened by speed half as far as the site's own music, and never past muffled. */
 export const songCutoffAt = (t: number, velocity: number) => Math.min(SONG_TOP, moodAt(t).cutoff * Math.sqrt(speedLift(velocity)));
 
-/** The filter of the paddock's song, given the lap's: it is further off, behind more walls, so there is little of it but
-    its bass and the body of the voice. */
-export const paddockCutoff = (hz: number) => Math.min(380, hz);
+/** The filter of the paddock's song, given the lap's: behind a wall still, but near enough for its tune and the voice to
+    come through. */
+export const paddockCutoff = (hz: number) => Math.min(800, hz);
 
 /** A MIDI note's frequency, Hz (A4 = 69 = 440 Hz). */
 export const midiHz = (n: number) => 440 * 2 ** ((n - 69) / 12);

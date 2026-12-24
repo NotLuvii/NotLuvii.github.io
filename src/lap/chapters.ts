@@ -12,7 +12,8 @@ export const BEATS: Record<StopId, number> = {
   "lap-delta": 3,
   "vehicle-counter": 3,
   "pit-lane": 2 * pit.length,
-  paddock: roles.length + 3,
+  // The roles, how the work is done, and the skills.
+  paddock: roles.length + 2,
   contact: 1,
 };
 
@@ -29,7 +30,7 @@ export const SPANS: Record<StopId, number> = {
   "vehicle-counter": 3 * PANEL,
   "pit-lane": 2 * pit.length * PANEL,
   // Long enough for the skills to be read before the car comes together again.
-  paddock: 1.75 * (roles.length + 3),
+  paddock: 1.75 * (roles.length + 2),
   contact: 2.5,
 };
 

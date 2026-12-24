@@ -18,16 +18,18 @@ export type Landing = {
   since: number;
   /** How far the body has sunk on its wheels, in metres (less than 0: risen). */
   sink: number;
+  /** The chapter line it came down past, while it settles. */
+  line?: number;
   /** It is still settling, without any more scrolling. */
   busy: boolean;
 };
 
 const NONE: Landing = { since: NaN, sink: 0, busy: false };
-function at(since: number, busy: boolean): Landing {
+function at(since: number, busy: boolean, line: number | undefined): Landing {
   if (since >= LASTS) return NONE;
   // It fades out to nothing by the end, so the last frame doesn't jump.
   const rest = 1 - (since / LASTS) ** 4;
-  return { since, sink: DEEP * Math.exp(-CALM * since) * Math.sin(SWING * since) * rest, busy };
+  return { since, sink: DEEP * Math.exp(-CALM * since) * Math.sin(SWING * since) * rest, busy, line };
 }
 
 export function createLanding() {
@@ -44,13 +46,13 @@ export function createLanding() {
       else since += Math.min(dt, 0.1);
       was = { line, x };
       if (!(since < LASTS)) since = NaN;
-      return Number.isNaN(since) ? NONE : at(since, true);
+      return Number.isNaN(since) ? NONE : at(since, true, line);
     },
     /** The same with time held still (?still): only where the scroll is. */
     still(line: number | undefined, x: number): Landing {
       was = { line, x };
       since = NaN;
-      return line === undefined || x < LAND ? NONE : at((x - LAND) * PER_SCREEN, false);
+      return line === undefined || x < LAND ? NONE : at((x - LAND) * PER_SCREEN, false, line);
     },
   };
 }

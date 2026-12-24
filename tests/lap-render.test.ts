@@ -91,7 +91,7 @@ describe("the lap page as written at build time", () => {
     pit.forEach((p, i) => {
       const [name, details] = panels("pit-lane").slice(2 * i, 2 * i + 2);
       for (const w of [p.title, p.kind, p.year, p.note].filter((w): w is string => !!w)) expect(name, `${p.title}: ${w}`).toContain(esc(w));
-      for (const w of [p.title, p.summary]) expect(details, `${p.title}: ${w}`).toContain(esc(w));
+      for (const w of [p.title, p.short]) expect(details, `${p.title}: ${w}`).toContain(esc(w));
       for (const l of p.links ?? []) expect(details).toContain(`href="${esc(l.href)}"`);
     });
     expect(panels("pit-lane")).toHaveLength(2 * pit.length);
@@ -159,8 +159,34 @@ describe("the lap page as written at build time", () => {
   it("gives each tool's known limitation a panel of its own, as its track limits", () => {
     for (const c of chapters) {
       expect(panels(c.id)[2]).toContain(`<h4 class="subtitle">${esc(lap.limits)}</h4>`);
-      expect(panels(c.id)[2]).toContain(esc(c.limitation));
+      expect(panels(c.id)[2]).toContain(esc(c.shortLimit));
     }
+  });
+
+  it("says each thing in about fifteen words beside the car, and all of it in the sheet", () => {
+    const count = (s: string) => s.split(/\s+/).length;
+    chapters.forEach((c) => {
+      expect(panels(c.id)[1]).toContain(`<p class="lede">${esc(c.short)}</p>`);
+      const sheet = body.match(new RegExp(`<dialog class="sheet wide" id="${c.id}-details"[\\s\\S]*?</dialog>`))![0];
+      for (const w of [c.lede, c.limitation]) expect(sheet).toContain(esc(w));
+      for (const w of [c.short, c.shortLimit]) expect(count(w), w).toBeLessThanOrEqual(17);
+    });
+    pit.forEach((p, i) => {
+      expect(panels("pit-lane")[2 * i + 1]).toContain(`<p class="lede">${esc(p.short)}</p>`);
+      expect(body.match(new RegExp(`<dialog class="sheet wide" id="${p.id}-details"[\\s\\S]*?</dialog>`))![0]).toContain(esc(p.summary));
+      expect(count(p.short), p.short).toBeLessThanOrEqual(17);
+    });
+    for (const w of [...Object.values(lap.car.why), ...Object.values(lap.car.whyPit)]) expect(count(w.text), w.text).toBeLessThanOrEqual(12);
+    for (const id of ["f1-simulator", "lap-delta", "vehicle-counter", "pit-lane"]) panels(id).forEach((p, i) => expect(words(p), `${id}, panel ${i + 1}`).toBeLessThanOrEqual(48));
+  });
+
+  it("the paddock says how the work is done in a few words, with the degree, and all of it a button away", () => {
+    const how = panels("paddock")[roles.length];
+    for (const a of about.approach) expect(how).toContain(`<li>${esc(a.short)}</li>`);
+    expect(how).toContain(esc(education.degree));
+    expect(words(how)).toBeLessThanOrEqual(45);
+    const more = body.match(/<dialog class="sheet" id="interests"[\s\S]*?<\/dialog>/)![0];
+    for (const a of about.approach) for (const w of [a.point, a.from]) expect(more).toContain(esc(w));
   });
 
   it("says of every project which one it is, its name and what kind of thing, before anything else", () => {

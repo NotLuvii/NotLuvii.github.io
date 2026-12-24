@@ -39,6 +39,9 @@ export type Chapter = {
   year: string;
   headline: string;
   lede: string;
+  /** What it does, and its limit, each in about fifteen words, for the lap: the whole of both is in its sheet. */
+  short: string;
+  shortLimit: string;
   moments: [Moment, Moment, Moment];
   recorded: string;
   links: { label: string; href: string }[];
@@ -55,6 +58,8 @@ export const chapters: Chapter[] = [
     year: "2026",
     headline: "It runs the race a thousand times.",
     lede: "Puts any Formula 1 driver in any F1 car on any circuit and simulates the race thousands of times, with ratings learned from 1,155 Grands Prix (1950 to Singapore 2026).",
+    short: "Any driver, any car, any circuit. Rated from 1,155 Grands Prix.",
+    shortLimit: "To the ratings, a win by a lap looks the same as a win by a second.",
     moments: [
       {
         title: "The odds",
@@ -91,6 +96,8 @@ export const chapters: Chapter[] = [
     year: "2026",
     headline: "It finds where the time went.",
     lede: "Pick two drivers from a 2026 qualifying session. It lines up their best laps and shows where one gains time on the other, corner by corner, and why.",
+    short: "Lines up two qualifying laps and shows who gains, corner by corner, and why.",
+    shortLimit: "About four samples a second, so the smallest gains are marked too close to call.",
     moments: [
       {
         title: "Two laps",
@@ -124,6 +131,8 @@ export const chapters: Chapter[] = [
     year: "2025",
     headline: "It shows what it counted.",
     lede: "YOLOv8 finds the cars, buses and trucks in traffic video, DeepSORT follows each one from frame to frame, and a log lists every vehicle it counted, with a picture.",
+    short: "Finds each car, bus and truck, follows it, and logs it with a picture.",
+    shortLimit: "A vehicle whose tracking ID switches can be counted twice.",
     moments: [
       {
         title: "Found",
@@ -177,6 +186,8 @@ export type Project = { title: string; year?: string; kind: string; summary: str
 /** A project in the pit lane: its recording is one of the three moments of the "pit" sequence, in this order. */
 export type PitProject = Project & {
   id: string;
+  /** What it does, in about fifteen words, for the lap. */
+  short: string;
   /** What its part of the recording shows, and that in words for its still. */
   shows: string;
   alt: string;
@@ -192,6 +203,7 @@ export const pit: PitProject[] = [
     year: "2026",
     kind: "Personal project",
     summary: "Paste a suspicious email, text message, listing or link. Every warning sign it finds adds points, up to 100, and it lists each one behind the score.",
+    short: "Paste a suspicious message. It adds up the warning signs and lists every one.",
     shows: "The sample phishing email: five warning signs, 100 out of 100, high risk.",
     alt: "The scam detector with a sample phishing email, its suspicious phrases underlined, stamped High risk beside a score of 100 and the five warning signs with their points.",
     limitation:
@@ -205,6 +217,7 @@ export const pit: PitProject[] = [
     year: "2024",
     kind: "Personal project",
     summary: "Compares a resume with a job posting. It marks each skill the posting names as found or missing, and quotes the line of the resume that shows it.",
+    short: "Marks each skill a job posting names as found or missing, and quotes the proof.",
     shows: "My own resume against a sample posting written for the demo: 67% of the skills it asks for, weighted by how often it names each one.",
     alt: "Resume Analyzer showing 67 percent: Python, SQL, Power BI, REST, React and AWS highlighted as found, each with a quote from the resume, and Docker and Kubernetes marked as missing.",
     limitation: "It looks for names on a fixed list, so it misses a skill written another way, like Postgres for PostgreSQL, and any skill that isn’t on it.",
@@ -216,6 +229,7 @@ export const pit: PitProject[] = [
     year: "2024",
     kind: "Personal project",
     summary: "Guesses a stock’s next close, then shows how good its last 60 guesses were. It also tracks a portfolio, with its volatility and Sharpe ratio.",
+    short: "Guesses a stock’s next close, then shows how good its last 60 guesses were.",
     shows: "Apple, looked up on December 23, 2026: the guess was no better than “same as today”, and the page says so.",
     alt: "StockPredict showing a year of Apple’s closing price with a guess for the next close, a note that it does no better than “same as today”, and a small portfolio beside it.",
     limitation: "It uses nothing but past prices: no news, no earnings. On most stocks it does no better than assuming tomorrow’s price will be today’s. It isn’t advice.",
@@ -328,10 +342,10 @@ export const about = {
   interests:
     "Most of my work sits where software meets data: validating it, finding the defects that let it go wrong, and writing things down so a fix stays fixed. Outside work I build my own tools: an F1 race simulator, a tool that compares qualifying laps, a vehicle counter for traffic video, a stock tracker with charts and a price prediction, and a music stem separator.",
   approach: [
-    { point: "Check figures against their source, and trace a discrepancy to its root cause.", from: "work on reports" },
-    { point: "Show the reasons behind a score, so it can be checked rather than trusted.", from: "the scam detector" },
-    { point: "Make missing information visible instead of leaving a blank.", from: "the inquiry app" },
-    { point: "Add tests when I come back to code.", from: "Resume Analyzer" },
+    { point: "Check figures against their source, and trace a discrepancy to its root cause.", short: "Check figures against their source.", from: "work on reports" },
+    { point: "Show the reasons behind a score, so it can be checked rather than trusted.", short: "Show the reasons behind a score.", from: "the scam detector" },
+    { point: "Make missing information visible instead of leaving a blank.", short: "Make missing information visible.", from: "the inquiry app" },
+    { point: "Add tests when I come back to code.", short: "Add tests when I come back to code.", from: "Resume Analyzer" },
   ],
   skills: [
     { group: "Frontend", items: ["React", "TypeScript", "JavaScript", "HTML", "CSS"] },
@@ -469,14 +483,14 @@ export const lap = {
     /** Why this part of the car stands in front of a tool: one line, with a line to it. */
     why: {
       "f1-simulator": { part: "cockpit", name: "Cockpit", text: "any driver from 1950 on can take the seat." },
-      "lap-delta": { part: "wheel-front-right", name: "Front wheel", text: "two laps into turn 1. Hamilton, in red, brakes later than Russell, in green." },
-      "vehicle-counter": { part: "onboard-camera", name: "Onboard camera", text: "watches the road, as the tool does. What it sees is on the screen." },
+      "lap-delta": { part: "wheel-front-right", name: "Front wheel", text: "into turn 1, Hamilton, in red, brakes later than Russell, in green." },
+      "vehicle-counter": { part: "onboard-camera", name: "Onboard camera", text: "watches the road, as the tool does." },
     },
     /** The same for each project in the pit lane. */
     whyPit: {
-      "scam-detection": { part: "front-wing", name: "Front wing", text: "meets everything first. Each light is a warning sign found in the sample." },
-      "resume-analyzer": { part: "nose", name: "Nose", text: "has to fit its template, as a resume has to fit the posting." },
-      "stock-predict": { part: "rear-wing", name: "Rear wing", text: "the air reaches it one way and can leave it many. A guess picks one." },
+      "scam-detection": { part: "front-wing", name: "Front wing", text: "meets everything first. Each light is a warning sign." },
+      "resume-analyzer": { part: "nose", name: "Nose", text: "has to fit its template, as a resume its posting." },
+      "stock-predict": { part: "rear-wing", name: "Rear wing", text: "the air can leave it many ways. A guess picks one." },
     },
     /** Every skill (about.skills), on the part that does its job; in the order they stand down the two sides of
         the open car, so that no two lines cross. */

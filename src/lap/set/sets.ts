@@ -1,9 +1,10 @@
 import { roles } from "../../content";
-import { PANEL, SPANS, type StopId } from "../chapters";
+import { BEATS, PANEL, SPANS, type StopId } from "../chapters";
 import type { Vec3 } from "../keyframes";
 import type { FloorLook } from "./floor";
 import type { FlowLook } from "./flow";
 import type { Launch } from "./launch";
+import type { Bends } from "./racing-line";
 import type { Lamp, RigLook, Studio } from "./rig";
 
 /* The seven sets: how each is lit, what its floor is, and what the car does on it. Behind them is black, but for the
@@ -25,6 +26,9 @@ export type SetLook = {
   flow: FlowLook;
   /** How far behind the car they are seen, in metres. */
   tail: number;
+  /** The racing line: how far round it comes, behind the car and ahead of it, and how bright it is (racing-line.ts). */
+  bends: Bends;
+  line: number;
   /** Whether it stands in the white room, 0 or 1. */
   white: number;
 };
@@ -54,7 +58,7 @@ const WHITE: Vec3 = [1, 0.95, 0.88];
     way, so that their reflections draw its lines from nose to tail; little light on its flat sides, which go
     dark; and the set's own colour from behind on both edges, so that it stands in the same light as the lines
     round it. The floor is black glass: what is seen in it is only what stands on it. */
-function dark(hue: Vec3, o: { key?: Vec3; edge: Vec3; wet: number; flow: FlowLook; tail?: number; dust?: Partial<SetLook["dust"]> }): SetLook {
+function dark(hue: Vec3, o: { key?: Vec3; edge: Vec3; wet: number; flow: FlowLook; tail?: number; bends: Bends; dust?: Partial<SetLook["dust"]> }): SetLook {
   const [kx, , kz] = (o.key ??= [2.4, 6.2, 3]);
   const side = Math.sign(o.edge[0]) || 1;
   return {
@@ -79,17 +83,19 @@ function dark(hue: Vec3, o: { key?: Vec3; edge: Vec3; wet: number; flow: FlowLoo
     dust: { color: times(hue, 1.6), amount: 0.9, fall: 0.05, ...o.dust },
     flow: o.flow,
     tail: o.tail ?? 4.6,
+    bends: o.bends,
+    line: 1,
     white: 0,
   };
 }
 
 export const LOOKS: Record<StopId, SetLook> = {
   // Its tail points at the words here, and at the finish: the lines stop short of them.
-  grid: dark(HUES.grid, { edge: [-2.5, 4.2, -6.5], wet: 0.75, flow: [0.9, 1, 1, 0.8], tail: 1.9 }),
-  "f1-simulator": dark(HUES["f1-simulator"], { key: [-3, 6.2, 3], edge: [5, 4, -5.5], wet: 0.6, flow: [1, 0.7, 0.8, 1] }),
-  "lap-delta": dark(HUES["lap-delta"], { key: [3.4, 6, 2.4], edge: [-5.5, 4, -4.5], wet: 0.5, flow: [0.8, 1, 1, 0.6] }),
-  "vehicle-counter": dark(HUES["vehicle-counter"], { key: [2.4, 6.4, 3], edge: [-4.5, 4, -5.5], wet: 0.95, flow: [0.8, 0.9, 0.9, 1], dust: { fall: 3.4, amount: 0.75 } }),
-  "pit-lane": dark(HUES["pit-lane"], { key: [2, 6, 2.6], edge: [-4, 4, -5.5], wet: 0.45, flow: [1, 1, 1, 0.8] }),
+  grid: dark(HUES.grid, { edge: [-2.5, 4.2, -6.5], wet: 0.75, flow: [0.9, 1, 1, 0.8], tail: 1.9, bends: [-9, 7] }),
+  "f1-simulator": dark(HUES["f1-simulator"], { key: [-3, 6.2, 3], edge: [5, 4, -5.5], wet: 0.6, flow: [1, 0.7, 0.8, 1], bends: [-8, -9] }),
+  "lap-delta": dark(HUES["lap-delta"], { key: [3.4, 6, 2.4], edge: [-5.5, 4, -4.5], wet: 0.5, flow: [0.8, 1, 1, 0.6], bends: [10, -7] }),
+  "vehicle-counter": dark(HUES["vehicle-counter"], { key: [2.4, 6.4, 3], edge: [-4.5, 4, -5.5], wet: 0.95, flow: [0.8, 0.9, 0.9, 1], bends: [-9, 8], dust: { fall: 3.4, amount: 0.75 } }),
+  "pit-lane": dark(HUES["pit-lane"], { key: [2, 6, 2.6], edge: [-4, 4, -5.5], wet: 0.45, flow: [1, 1, 1, 0.8], bends: [9, 7] }),
   // The one white set. Nothing round the car at all: it floats, in light from everywhere, with two dark panels for its
   // paintwork to show its shape by.
   paddock: {
@@ -102,11 +108,13 @@ export const LOOKS: Record<StopId, SetLook> = {
     dust: { color: [1, 1, 1], amount: 0, fall: 0 },
     flow: [0, 0, 0, 0],
     tail: 2,
+    bends: [6, -5],
+    line: 1,
     white: 1,
   },
   // The start lights ahead of the car are its light: the fill grows with every column of them (world.ts).
   contact: {
-    ...dark(HUES.contact, { edge: [4.5, 3.4, 5.5], wet: 0.7, flow: [0.8, 1, 1, 0.9], tail: 1.9 }),
+    ...dark(HUES.contact, { edge: [4.5, 3.4, 5.5], wet: 0.7, flow: [0.8, 1, 1, 0.9], tail: 1.9, bends: [-9, 0] }),
     rig: {
       key: lamp([-3, 6, -3.4], WHITE, 14, [0, 0.4, -0.4]),
       rim: lamp([4.5, 3.4, 5.5], HUES.contact, 60, [0, 0.4, 0]),
@@ -146,7 +154,7 @@ export type CarPose = { at: Vec3; turn: number; open: number; drive: number; lam
 
 /** Where in the paddock the car starts to come apart, and is fully open: over the roles, so that it stands
     open when the way of working and the skills are read. */
-const OPENS: [number, number] = [0.5 / (roles.length + 3), (roles.length + 1.3) / (roles.length + 3)];
+const OPENS: [number, number] = [0.5 / BEATS.paddock, (roles.length + 0.9) / BEATS.paddock];
 /** And comes together again before it pulls away (the drive: look/passage.ts). */
 const SHUTS: [number, number] = [1 - 0.87 / SPANS.paddock, 1 - 0.6 / SPANS.paddock];
 

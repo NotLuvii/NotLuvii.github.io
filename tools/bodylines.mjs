@@ -63,6 +63,16 @@ const PLAN = {
   waist: [{ by: "side", at: [[0.95, 0.2], [0.6, 0.2], [0.3, 0.13], [0.1, 0.28], [-0.3, 0.3], [-0.7, 0.2], [-1.05, 0.2]] }],
   /** The ridge behind the airbox. */
   spine: [{ by: "top", at: [[-0.28, 0.035], [-0.8, 0.03], [-1.35, 0.025], [-1.85, 0.02]] }],
+  // A second of each beside it, so that there are more than are ever lit at once (src/lap/set/deal.ts).
+  /** Along the middle of the nose, to the cockpit. */
+  crown: [{ by: "top", at: [[2.1, 0.035], [1.6, 0.04], [1.2, 0.05], [0.95, 0.06]] }],
+  /** Along the nose's side, lower, and over the outside of the pod. */
+  cheek: [
+    { by: "side", at: [[2.05, 0.32], [1.5, 0.33], [0.9, 0.35], [0.5, 0.37]] },
+    { by: "top", at: [[0.2, 0.56], [-0.05, 0.6], [-0.35, 0.56], [-0.7, 0.44], [-0.95, 0.36]] },
+  ],
+  /** Down the engine cover's flank. */
+  shoulder: [{ by: "top", at: [[-0.35, 0.12], [-0.8, 0.08], [-1.3, 0.05], [-1.6, 0.045]] }],
 };
 /** How far off the surface the light runs, in metres. */
 const OFF = 0.012;

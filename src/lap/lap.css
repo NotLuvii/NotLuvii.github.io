@@ -706,6 +706,19 @@ html[data-live] .words > :nth-child(n + 4) {
   letter-spacing: 0;
   color: var(--text-2);
 }
+/* What a job came to, in a number: the largest thing on its screen. */
+.figure {
+  font-weight: 600;
+  line-height: 1.25;
+}
+.figure strong {
+  display: block;
+  font-size: clamp(4rem, min(1.6rem + 7.4vw, 21vh), 9rem);
+  font-weight: 800;
+  font-stretch: 118%;
+  line-height: 0.86;
+  letter-spacing: -0.05em;
+}
 .meta {
   font-weight: 500;
   color: var(--text-2);

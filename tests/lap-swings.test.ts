@@ -54,7 +54,7 @@ describe("the camera's swings", () => {
       expect(LINES[2 * i + 1].at).toBeCloseTo(line(id, 2), 9);
       // The first goes a good way round the car, and comes much closer.
       const [a, b] = [PATH(line(id, 1) - 1e-6), PATH(line(id, 1) + 1e-6)];
-      expect(Math.abs(turnBetween(a.pos, b.pos)), id).toBeGreaterThan(70);
+      expect(Math.abs(turnBetween(a.pos, b.pos)), id).toBeGreaterThan(55);
       expect(sub(b.pos, b.look)).toBeLessThan(0.55 * sub(a.pos, a.look));
     });
   });

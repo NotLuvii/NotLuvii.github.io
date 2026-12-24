@@ -181,7 +181,8 @@ function paddock() {
     html: `${i === 0 ? `
       <h2 id="experience-title" class="visually-hidden">${esc(labels.experience)}</h2>` : ""}
       <h3 class="title">${esc(r.title)}, ${esc(r.organization)}</h3>
-      <p class="meta">${esc(join(r.period, r.place))}</p>
+      <p class="meta">${esc(join(r.period, r.place))}</p>${r.figure ? `
+      <p class="figure"><strong>${esc(r.figure.value)}</strong> ${esc(r.figure.of)}</p>` : ""}
       <p class="lede">${esc(r.points[r.headline])}</p>${i === 0 ? `
       <p class="actions">${opens("history", lap.history)}</p>` : ""}`,
   });

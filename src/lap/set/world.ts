@@ -193,7 +193,8 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
         ground: way.ground,
         hole: way.hole,
         y: way.floor,
-        rim: hues[1],
+        // The hole's edge glows in the colour it falls into; in the one it leaves, and less, where that is white: a glare.
+        rim: LOOKS[way.to].white ? (hues[0].map((c) => 0.45 * c) as unknown as Vec3) : hues[1],
         ring: Number.isNaN(since) ? [0, 0] : [11 * (1 - Math.exp(-2.6 * since)), 2.4 * Math.exp(-3.4 * since) * Math.min(1, since / 0.04)],
       });
       rig.set(look.rig, seen, lit);
@@ -201,12 +202,14 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       scene.environmentIntensity = look.shine * seen;
       [fog.near, fog.far] = look.fog;
       AIR.uAir.value.set(...look.fog);
-      // The paddock's white comes up from below as the car falls into it, and goes all at once as it drives out.
+      // The paddock's white comes up from below as the car falls into it, all of it by the line, where the dark
+      // words come in; and it goes all at once as it drives out.
       const rising = way.falls && LOOKS[way.to].white > 0;
-      room.set({ white: rising ? 1 : look.white, up: rising ? Math.min(1, Math.max(0, (drop.x + 0.4) / 0.6)) : 1, light: 0.3 + 0.7 * seen, camera });
+      room.set({ white: rising ? 1 : look.white, up: rising ? Math.min(1, Math.max(0, (drop.x + 0.22) / 0.24)) : 1, light: 0.3 + 0.7 * seen, camera });
       fog.color.setRGB(...ROOM).multiplyScalar(look.white);
       AIR.uAirColor.value.copy(fog.color);
-      dust.set({ ...look.dust, time, camera, height: renderer.domElement.height, run });
+      // It blows the way the light on the car runs, in the sets that have both.
+      dust.set({ ...look.dust, wind: 0.7, time, camera, height: renderer.domElement.height, run });
       for (const gone of shown) if (!way.sets.some((s) => s.id === gone)) sets.get(gone)!.group.visible = false;
       shown = way.sets.map((s) => s.id);
       let heat = 0;

@@ -45,6 +45,14 @@ describe("the lap page as written at build time", () => {
     for (const w of words) expect(text, w).toContain(esc(w));
   });
 
+  it("a job's number, large, is one its own point states", () => {
+    for (const { figure, points, headline } of roles) if (figure) {
+      expect(points[headline]).toContain(figure.value);
+      expect(body).toContain(`<strong>${figure.value}</strong> ${esc(figure.of)}`);
+    }
+    expect(roles.filter((r) => /\d+%/.test(r.points[r.headline])).every((r) => r.figure)).toBe(true);
+  });
+
   it("states every figure in its text, with nothing waiting to count up", () => {
     for (const f of ["75%", "50%", "40%", "100 out of 100"]) expect(text).toContain(f);
     expect(body).not.toContain("data-to");

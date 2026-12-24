@@ -87,7 +87,7 @@ describe("the camera path", () => {
     for (let x = -0.3; x < 0.28; x += 0.02) expect(at(x + 0.02).pos[2], `${x}`).toBeLessThan(at(x).pos[2]);
     // It never backs out: until it is clear of the car it looks the way it goes.
     for (let x = -0.3; x < 0.28; x += 0.02) expect(at(x).look[2], `${x}`).toBeLessThan(at(x).pos[2]);
-    expect(degrees(sub(back.look, back.pos), sub([0, 0.3, 0], back.pos))).toBeLessThan(4);
+    expect(degrees(sub(back.look, back.pos), sub([0, 0.3, 0], back.pos)), "a little under it, where its name goes").toBeLessThan(10);
   });
 
   it("stands still while the finish counts its lights and the car leaves", () => {

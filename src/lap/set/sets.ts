@@ -76,7 +76,7 @@ function dark(hue: Vec3, o: { key?: Vec3; edge: Vec3; wet: number; flow: FlowLoo
     },
     shine: 1,
     fog: [7, 30],
-    dust: { color: times(hue, 1.6), amount: 0.5, fall: 0.05, ...o.dust },
+    dust: { color: times(hue, 1.6), amount: 0.9, fall: 0.05, ...o.dust },
     flow: o.flow,
     tail: o.tail ?? 4.6,
     white: 0,

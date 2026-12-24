@@ -42,7 +42,7 @@ beforeAll(async () => {
 });
 
 /** Where the car ends on a screen of `aspect`, as shares of its width and height, as stage.ts draws it. */
-function ends(stop: StopId, local: number, aspect: number, floats?: { time: number; pointer: Vec3; calm: number }): { from: number; to: number; foot: number } {
+function ends(stop: StopId, local: number, aspect: number, floats?: { time: number; pointer: Vec3; calm: number }): { from: number; to: number; foot: number; head: number } {
   const t = globalT(order.indexOf(stop), local);
   const pose = PATH(t);
   const { open } = carAt(stop, local, 0);
@@ -56,7 +56,7 @@ function ends(stop: StopId, local: number, aspect: number, floats?: { time: numb
   if (floats) float(hang(floats.time, 1, open, floats.pointer, floats.calm), pose.pos, shift, turned);
   const at = boxes.flatMap((b) => b.corners.map((c) => c.clone().add(new Vector3(...away(b.name, open))).applyQuaternion(turned).add(shift).project(camera)));
   const xs = at.map((p) => (p.x + aside + 1) / 2);
-  return { from: Math.min(...xs), to: Math.max(...xs), foot: Math.max(...at.map((p) => (1 - p.y - up) / 2)) };
+  return { from: Math.min(...xs), to: Math.max(...xs), foot: Math.max(...at.map((p) => (1 - p.y - up) / 2)), head: Math.min(...at.map((p) => (1 - p.y - up) / 2)) };
 }
 
 const SCREENS: [string, number][] = [
@@ -71,15 +71,27 @@ describe("a project", () => {
   const all = PROJECTS.flatMap((p) => SCREENS.map(([name, aspect]) => [`${p.stop} at ${p.from.toFixed(1)}`, name, aspect, p] as const));
   it.each(all)("%s, on a %s screen: the whole car, large, in the middle, over its name", (_, __, aspect, { stop, from: start, opens }) => {
     for (let s = opens; s < PANEL; s += 0.05) {
-      const { from, to, foot } = ends(stop, (start + s) / SPANS[stop], aspect);
+      const { from, to, foot, head } = ends(stop, (start + s) / SPANS[stop], aspect);
       const where = `${s.toFixed(2)} screens in: ${from.toFixed(3)}–${to.toFixed(3)}, down to ${foot.toFixed(3)}`;
       expect(from, where).toBeGreaterThan(0);
       expect(to, where).toBeLessThan(1);
       expect(Math.abs((from + to) / 2 - 0.5), where).toBeLessThan(0.09);
-      expect(to - from, where).toBeGreaterThan(aspect > 2 ? 0.4 : 0.5);
+      // Nose to nose it is tall for its width.
+      expect(Math.max(to - from, foot - head + 0.05), where).toBeGreaterThan(aspect > 2 ? 0.4 : 0.5);
+      expect(to - from, where).toBeGreaterThan(0.32);
       // The names' two lines, at their longest, start a third of the way up (e2e/lap.spec.ts measures them).
       expect(foot, where).toBeLessThan(0.67);
     }
+  });
+
+  it("no two are named from the same place round the car", () => {
+    const from = PROJECTS.map(({ stop, from: start }) => PATH(globalT(order.indexOf(stop), (start + 1) / SPANS[stop])).pos.map((v, i) => v - [0, 0.4, 0][i]));
+    from.forEach((a, i) =>
+      from.slice(i + 1).forEach((b, k) => {
+        const apart = new Vector3(...a).angleTo(new Vector3(...b)) * MathUtils.RAD2DEG;
+        expect(apart, `projects ${i + 1} and ${i + k + 2}`).toBeGreaterThan(25);
+      })
+    );
   });
 
   it.each(all)("%s, on a %s screen: its part, close up, right by the middle and clear of the words", (_, __, aspect, { stop, from: start, part }) => {

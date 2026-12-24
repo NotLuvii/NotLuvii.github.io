@@ -142,6 +142,7 @@ function hung(panel: { group: Group }, w: number, h: number, at: Vec3, turn: num
   for (const x of [-0.36 * w, 0.36 * w]) panel.group.add(pole([x, h / 2, -0.08], [x, h / 2 + 7, -0.08], 0.022));
   return (down) => {
     panel.group.position.y = at[1] + LIFT * (1 - down);
+    panel.group.visible = down > 0;
   };
 }
 /** How far up it waits: out of the frame. */
@@ -164,6 +165,8 @@ function placed(panel: { group: Group }, w: number, h: number, shot: { pos: Vec3
     const { at, turn } = places[Number(isWide)];
     down(by);
     panel.group.position.set(at[0], at[1] + LIFT * (1 - by), at[2]);
+    // Out of the frame, it is out of the floor's too.
+    panel.group.visible = by > 0;
     panel.group.rotation.y = turn;
   };
 }
@@ -326,6 +329,7 @@ function pits(): SetProps {
       const here = into - 2 * PANEL * k;
       const down = beside(here, 2 * PANEL - here + 0.5, PANEL) * lowered(into, left);
       panel.group.position.set(at[0], at[1] + LIFT * (1 - down), at[2]);
+      panel.group.visible = down > 0;
       panel.group.rotation.y = turn;
       const read = clamp01((local * n - k - PIT_READ[0] + 0.03) / (PIT_READ[1] - PIT_READ[0]));
       drawings.forEach((d, i) => d.set({ head: read, power: i === k ? during(here, PANEL, k === n - 1 ? left : 2 * PANEL - here + 0.7) : 0, close: 0 }));

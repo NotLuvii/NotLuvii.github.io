@@ -271,7 +271,7 @@ export const atWork: Project[] = [
   },
 ];
 
-export type Role = { organization: string; about?: string; title: string; period: string; place: string; points: string[]; /** The point the lap shows (all of them are in its sheet). */ headline: number };
+export type Role = { organization: string; about?: string; title: string; period: string; place: string; points: string[]; /** The point the lap shows (all of them are in its sheet). */ headline: number; /** That point's number, large, and what it is of. The number is in the point too. */ figure?: { value: string; of: string } };
 
 export const roles: Role[] = [
   {
@@ -299,6 +299,7 @@ export const roles: Role[] = [
       "Turned safety and stakeholder requirements into functional specifications and components.",
     ],
     headline: 1,
+    figure: { value: "75%", of: "more accurate route data" },
   },
   {
     organization: "Immensa Tech",
@@ -311,6 +312,7 @@ export const roles: Role[] = [
       "Reduced delivery delays by 50% by optimizing front-end workflows and presenting data more clearly.",
     ],
     headline: 2,
+    figure: { value: "50%", of: "shorter delivery delays" },
   },
 ];
 

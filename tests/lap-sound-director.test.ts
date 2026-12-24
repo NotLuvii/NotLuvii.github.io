@@ -12,6 +12,13 @@ const make = () => {
 const still = { lit: 0, gone: 0, black: 0 };
 
 describe("the director", () => {
+  it("starts without a sound of its own: no beeps at the grid", () => {
+    const { sound, director } = make();
+    director.begin(0);
+    director.update({ t: 0, velocity: 0, launch: still, since: NaN });
+    expect(sound.play).not.toHaveBeenCalled();
+  });
+
   it("has the paddock's song in the paddock, and nowhere else", () => {
     for (const id of STOP_IDS)
       for (const local of [0.02, 0.5, 0.98]) {

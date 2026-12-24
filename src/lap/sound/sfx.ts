@@ -19,13 +19,13 @@ function noise(ctx: BaseAudioContext): AudioBuffer {
 /** The shortest time between two of the same moment, seconds: a sector line no oftener than the warp
     fires; a screen's shutter often enough for each of a steady pass through the pit lane (about 0.4 s apart),
     not so often that scrolling to and fro at a screen rattles it; the rest at most once a second. */
-const GAP: Record<Cue, number> = { lights: 1, sector: WARP.cooldown, verdict: 1, garage: 0.2, finish: 1, light: 0.15, launch: 1, drop: 0.5, downshift: 1 };
+const GAP: Record<Cue, number> = { sector: WARP.cooldown, verdict: 1, garage: 0.2, finish: 1, light: 0.15, launch: 1, drop: 0.5 };
 
 /** One sound being built: its sources (it is let go when the last ends), its envelope, and what turns it down from
     outside as it plays. */
 type Voice = { cue: Cue; at: number; env: GainNode; fader: GainNode; sources: AudioScheduledSourceNode[] };
 
-/** The lap's moments: the start lights, each sector line, the scam verdict, the projects' screens, the finish.
+/** The lap's moments: each sector line, the scam verdict, the projects' screens, the finish.
     Each plays through the master, with a little of it sent to the room. */
 export class Sfx extends AudioProcessor {
   private readonly _out: GainNode;
@@ -64,19 +64,18 @@ export class Sfx extends AudioProcessor {
   }
 
   /** Sounds `cue` at `strength` (0–1), unless the same moment sounded less than its gap ago. `index` is which
-      project's screen has come round. Returns whether it played: a downshift is only ever a recording. */
+      project's screen has come round. Returns whether it played. */
   play(cue: Cue, strength = 1, index = 0): boolean {
     const now = this.context.currentTime;
     const name = sampleFor(cue, index);
     const sample = name && this._samples[name];
-    if (!sample && cue === "downshift") return false;
     const last = this._last[cue];
     if (last !== undefined && now - last < GAP[cue]) return false;
     this._last[cue] = now;
     const v = this._voice(cue, now, cue === "finish" ? 0.5 : 0.2);
     const k = Math.max(0, Math.min(1, strength));
     if (sample) this._sample(v, sample, k);
-    else if (cue !== "downshift") this[cue](v, k);
+    else this[cue](v, k);
     this._launch(v);
     return true;
   }
@@ -185,29 +184,6 @@ export class Sfx extends AudioProcessor {
     env.gain.linearRampToValueAtTime(0.4, t + 0.01);
     env.gain.exponentialRampToValueAtTime(0.0001, t + 0.7);
     this._noiseSource(v, t, t + 0.72, grit);
-  }
-
-  /** Five short blips half a second apart, then a low swell: lights out. */
-  private lights(v: Voice): void {
-    const t = v.at;
-    const g = v.env.gain;
-    g.setValueAtTime(0, t);
-    for (let i = 0; i < 5; i++) {
-      const at = t + i * 0.5;
-      g.setValueAtTime(0, at);
-      g.linearRampToValueAtTime(0.35, at + 0.005);
-      g.setValueAtTime(0.35, at + 0.075);
-      g.linearRampToValueAtTime(0, at + 0.08);
-      this._osc(v, "sine", 880, at, at + 0.09);
-    }
-    const swell = t + 2.5;
-    const low = new GainNode(this.context, { gain: 0 });
-    low.connect(v.env);
-    g.setValueAtTime(1, swell);
-    low.gain.setValueAtTime(0, swell);
-    low.gain.linearRampToValueAtTime(0.6, swell + 0.6);
-    low.gain.linearRampToValueAtTime(0, swell + 1.2);
-    this._osc(v, "sine", 55, swell, swell + 1.25, low);
   }
 
   /** One column of the finish's lamps. */

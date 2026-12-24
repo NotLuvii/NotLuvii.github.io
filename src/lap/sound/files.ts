@@ -6,7 +6,7 @@ import type { Cue } from "./cues";
    fetched before sound is turned on. */
 
 /** Every file the site can use, by the name it is saved under. */
-export const SOUNDS = ["music", "music-paddock", "v10-idle", "v10-low", "v10-high", "v10-launch", "v10-downshift", "car-drop", "wheel-gun", "air-jack", "garage", "pass-by"] as const;
+export const SOUNDS = ["music", "music-paddock", "v10-idle", "v10-low", "v10-high", "v10-launch", "car-drop", "wheel-gun", "air-jack", "garage", "pass-by"] as const;
 export type SoundName = (typeof SOUNDS)[number];
 
 /** The name of a file in ./files, if it is one of them. */
@@ -24,5 +24,5 @@ export const FILES: Partial<Record<SoundName, string>> = Object.fromEntries(
 /** The recording for one of the lap's moments; `index` is which project's screen has come round. */
 export function sampleFor(cue: Cue, index: number): SoundName | undefined {
   if (cue === "garage") return index === 0 ? "air-jack" : "wheel-gun";
-  return ({ launch: "v10-launch", drop: "car-drop", downshift: "v10-downshift", finish: "pass-by" } as Partial<Record<Cue, SoundName>>)[cue];
+  return ({ launch: "v10-launch", drop: "car-drop", finish: "pass-by" } as Partial<Record<Cue, SoundName>>)[cue];
 }

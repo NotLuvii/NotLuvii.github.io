@@ -19,16 +19,16 @@ function drive(a: number, b: number, steps = 4000) {
 
 describe("the lap's moments, between two points of it", () => {
   it("a steady lap forward sounds each moment once", () => {
-    expect(drive(0, 1)).toEqual({ sector: 6, verdict: 1, garage: PROJECTS, finish: 1, downshift: 2 });
+    expect(drive(0, 1)).toEqual({ sector: 6, verdict: 1, garage: PROJECTS, finish: 1 });
   });
 
-  it("going backwards sounds the sector lines, and the lights back at the grid", () => {
-    expect(drive(1, 0)).toEqual({ sector: 6, lights: 1 });
+  it("going backwards sounds the sector lines, and nothing at the grid", () => {
+    expect(drive(1, 0)).toEqual({ sector: 6 });
   });
 
   it("a cut sounds one whoosh and the arrival", () => {
     expect(cuesBetween(globalT(0, 0.2), globalT(6, 0.1), PROJECTS)).toEqual(["sector", "finish"]);
-    expect(cuesBetween(globalT(6, 0.5), globalT(0, 0), PROJECTS)).toEqual(["sector", "lights"]);
+    expect(cuesBetween(globalT(6, 0.5), globalT(0, 0), PROJECTS)).toEqual(["sector"]);
     expect(cuesBetween(globalT(0, 0.5), globalT(4, 0.5), PROJECTS)).toEqual(["sector"]);
   });
 

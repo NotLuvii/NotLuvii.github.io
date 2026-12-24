@@ -32,8 +32,6 @@ export function createDirector(sound: Sound, projects: number): Director {
       sent = null;
       landed = 0;
       was = GONE;
-      // Sound turned on at the grid: the start lights.
-      if (chapterAt(t).index === 0) sound.play("lights");
     },
     update({ t, velocity, launch, since }) {
       const m = moodAt(t);

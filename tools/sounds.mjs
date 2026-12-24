@@ -24,7 +24,6 @@ export const SPECS = {
   "v10-low": LOOP,
   "v10-high": LOOP,
   "v10-launch": SHOT,
-  "v10-downshift": SHOT,
   "car-drop": SHOT,
   "wheel-gun": { ...SHOT, peak: 0.5 },
   "air-jack": { ...SHOT, peak: 0.5 },

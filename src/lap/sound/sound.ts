@@ -3,7 +3,7 @@ import { isLight, type Tier } from "../tier";
 import type { Cue } from "./cues";
 import { Master, Room } from "./master";
 import { FILES, type SoundName } from "./files";
-import { MOODS, type Mood } from "./mix";
+import { MOODS, type Mood, paddockCutoff } from "./mix";
 import { Music } from "./music";
 import { Ambience, Song, V10 } from "./recorded";
 import { Sfx, Ui } from "./sfx";
@@ -136,7 +136,7 @@ export function createSound(ctx: AudioContext, tier: Tier, tapes: Tapes | null):
     mood: (m) => music?.mood(m),
     cutoff(hz) {
       score.setCutoff(hz);
-      paddock?.setCutoff(hz);
+      paddock?.setCutoff(paddockCutoff(hz));
     },
     paddock(there) {
       if (!song || !paddock || there === inPaddock) return;

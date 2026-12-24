@@ -102,14 +102,14 @@ chunk), and browsers only let it start from the visitor's own click, tap or key.
 
 Sounds come from two places. What `src/lap/sound/files/` holds is played from there: a song, streamed and kept
 muffled the whole lap (never opened past 1,400 Hz); if there is one, a second song (`music-paddock`) that takes
-over in the paddock and only there; a V10 whose loops follow the scroll speed; and recordings for
-the launch, the landings, the downshifts and the garage. `npm run sounds` makes those files from the originals in
+over in the paddock and only there, muffled further (never past 380 Hz); a V10 whose loops follow the scroll speed; and recordings for
+the launch, the landing and the garage. `npm run sounds` makes those files from the originals in
 `Documents/Portfolio sounds`, and leaves out any without a line in that folder's `licences.txt`. For whatever isn't
 there, the site makes its own sound.
 
 That is synthesized in the browser with audiorective (`src/lap/sound/`): a slow pad and a soft
 pulse in each chapter's own chord, through a low-pass filter that each chapter sets (the vehicle
-counter's is the most muffled) and that opens as the scroll speeds up; the start lights, a whoosh
+counter's is the most muffled) and that opens as the scroll speeds up; a whoosh
 at each sector line, the car's thud as it lands from a drop, the scam detector's verdict, each project's screen, the finish, and its lights and
 launch; and very quiet clicks
 for buttons and sheets, all through a generated room. A hidden tab goes quiet; turning sound off stops

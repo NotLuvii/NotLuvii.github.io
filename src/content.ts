@@ -510,7 +510,7 @@ export const lap = {
   /** The timing tower's rows: who gains in each part of the lap, or that the data can't tell. */
   tower: { close: "Too close to call" },
   /** Sound is off until the visitor chooses it at the grid; the header's toggle changes it later. */
-  sound: { toggle: "Sound", on: "Start with sound", off: "Start muted", group: "Sound for the lap" },
+  sound: { toggle: "Sound", on: "Enter with sound", off: "Enter without sound", group: "Sound for the lap" },
   /** The progress bar's name while the visitor's first chapter loads. */
   loading: "Loading the lap",
   /** Offered once a visit when even the lowest quality can't keep up. */

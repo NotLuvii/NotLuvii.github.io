@@ -598,7 +598,7 @@ test.describe("the running lap", () => {
     if (q === "med")
       await expect
         .poll(() => page.evaluate(() => window.__lap!.look().passes), { timeout: 20_000 })
-        .toEqual(["tone", "bloom", "grain", "vignette", "dof", "ca", "warp", "streaks", "dirt"]);
+        .toEqual(["tone", "bloom", "grain", "vignette", "dof", "ca", "warp", "slip", "streaks", "dirt"]);
     // The screens too: Sector 1's is in the shot of what its tool does.
     await screensIn(page);
     await toLocal(page, "f1-simulator", 0.5);
@@ -951,25 +951,48 @@ test.describe("the cursor", () => {
     await settled(page);
     const cursor = page.locator(".cursor");
     await expect(cursor).toHaveCount(1);
-    // The system's own pointer stays (an enlarged one too, and while loading holds the page): the ring is
-    // an accent over it.
-    expect(await page.evaluate(() => getComputedStyle(document.documentElement).cursor)).not.toBe("none");
-    expect(await page.locator(".map a").first().evaluate((a) => getComputedStyle(a).cursor)).toBe("pointer");
+    const shape = (css: string) => page.locator(css).first().evaluate((e) => getComputedStyle(e).cursor);
+    // Until the lap's own cursor is there, the system's is.
+    expect(await shape("body")).not.toBe("none");
     const centre = () => cursor.evaluate((c) => { const r = c.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
     await page.mouse.move(900, 300);
     await page.mouse.move(1000, 400, { steps: 4 });
+    expect(await shape("body")).toBe("none");
+    expect(await shape(".map a")).toBe("none");
+    // The dot is where the pointer is, at once.
+    const dot = (await page.locator(".cursor-dot").boundingBox())!;
+    expect([dot.x + dot.width / 2, dot.y + dot.height / 2]).toEqual([1000, 400]);
     // Within 2 px of the pointer in 2 s, or where it was then.
     let c = await centre();
     for (const until = Date.now() + 2_000; Math.hypot(c.x - 1000, c.y - 400) >= 2 && Date.now() < until; c = await centre()) await page.waitForTimeout(50);
     expect(Math.hypot(c.x - 1000, c.y - 400), `the ring at ${JSON.stringify(c)}`).toBeLessThan(2);
     await page.locator(".map a").first().hover();
     await expect(cursor).toHaveAttribute("data-state", "link");
+    // A click strikes sparks, and nothing is left of them, or of its line of light, soon after. Watched from inside
+    // the page, where no frame is missed.
+    await page.evaluate(() => {
+      const w = window as unknown as { __lit: boolean; __seen: boolean };
+      const c = document.querySelector<HTMLCanvasElement>(".cursor-trail")!;
+      w.__seen = false;
+      const look = () => {
+        const k = c.width / innerWidth;
+        w.__lit = c.getContext("2d")!.getImageData(620 * k, 220 * k, 160 * k, 160 * k).data.some((v, i) => i % 4 === 3 && v > 0);
+        w.__seen ||= w.__lit;
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    await page.mouse.move(700, 300);
+    for (let i = 0; i < 5 && !(await page.evaluate(() => (window as unknown as { __seen: boolean }).__seen)); i++) await page.mouse.click(700, 300, { delay: 60 });
+    expect(await page.evaluate(() => (window as unknown as { __seen: boolean }).__seen)).toBe(true);
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __lit: boolean }).__lit), { timeout: 5_000 }).toBe(false);
     await page.locator('[data-opens="try"]').click();
     await expect(page.locator("dialog#try[open]")).toHaveCount(1);
     await expect(cursor).toBeHidden();
     // Once the checker's code is in (it loads as the sheet opens; until then its text box is disabled).
     await expect(page.locator("dialog#try textarea")).toBeEnabled({ timeout: 15_000 });
     expect(await page.locator("dialog#try textarea").evaluate((t) => getComputedStyle(t).cursor)).toBe("text");
+    expect(await shape("dialog#try h2")).not.toBe("none");
   });
 
   test("no cursor of its own on a phone", async ({ page }) => {

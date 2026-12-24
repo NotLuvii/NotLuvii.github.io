@@ -1,6 +1,7 @@
 import { roles } from "../../content";
 import { BEATS, PANEL, SPANS, type StopId } from "../chapters";
 import type { Vec3 } from "../keyframes";
+import type { Air } from "./dust";
 import type { FloorLook } from "./floor";
 import type { FlowLook } from "./flow";
 import type { Launch } from "./launch";
@@ -21,7 +22,8 @@ export type SetLook = {
   /** How strongly the studio shows in the paintwork. */
   shine: number;
   fog: [near: number, far: number];
-  dust: { color: Vec3; amount: number; fall: number };
+  /** What is in its air (dust.ts). */
+  dust: Air;
   /** How bright each line of light along the car burns. */
   flow: FlowLook;
   /** How far behind the car they are seen, in metres. */
@@ -80,7 +82,7 @@ function dark(hue: Vec3, o: { key?: Vec3; edge: Vec3; wet: number; flow: FlowLoo
     },
     shine: 1,
     fog: [7, 30],
-    dust: { color: times(hue, 1.6), amount: 0.9, fall: 0.05, ...o.dust },
+    dust: { color: times(hue, 2.6), amount: 0.9, fall: 0.05, wind: 0.7, sway: 0.25, flicker: 0, ...o.dust },
     flow: o.flow,
     tail: o.tail ?? 4.6,
     bends: o.bends,
@@ -91,11 +93,11 @@ function dark(hue: Vec3, o: { key?: Vec3; edge: Vec3; wet: number; flow: FlowLoo
 
 export const LOOKS: Record<StopId, SetLook> = {
   // Its tail points at the words here, and at the finish: the lines stop short of them.
-  grid: dark(HUES.grid, { edge: [-2.5, 4.2, -6.5], wet: 0.75, flow: [0.9, 1, 1, 0.8], tail: 1.9, bends: [-9, 7] }),
-  "f1-simulator": dark(HUES["f1-simulator"], { key: [-3, 6.2, 3], edge: [5, 4, -5.5], wet: 0.6, flow: [1, 0.7, 0.8, 1], bends: [-8, -9] }),
-  "lap-delta": dark(HUES["lap-delta"], { key: [3.4, 6, 2.4], edge: [-5.5, 4, -4.5], wet: 0.5, flow: [0.8, 1, 1, 0.6], bends: [10, -7] }),
-  "vehicle-counter": dark(HUES["vehicle-counter"], { key: [2.4, 6.4, 3], edge: [-4.5, 4, -5.5], wet: 0.95, flow: [0.8, 0.9, 0.9, 1], bends: [-9, 8], dust: { fall: 3.4, amount: 0.75 } }),
-  "pit-lane": dark(HUES["pit-lane"], { key: [2, 6, 2.6], edge: [-4, 4, -5.5], wet: 0.45, flow: [1, 1, 1, 0.8], bends: [9, 7] }),
+  grid: dark(HUES.grid, { edge: [-2.5, 4.2, -6.5], wet: 0.75, flow: [0.9, 1, 1, 0.8], tail: 1.9, bends: [-9, 7], dust: { amount: 1.5, fall: -0.24, wind: 0.35, sway: 0.6, flicker: 0.8 } }),
+  "f1-simulator": dark(HUES["f1-simulator"], { key: [-3, 6.2, 3], edge: [5, 4, -5.5], wet: 0.6, flow: [1, 0.7, 0.8, 1], bends: [-8, -9], dust: { fall: 0.12, wind: 2.2, sway: 0.25, flicker: 0.45 } }),
+  "lap-delta": dark(HUES["lap-delta"], { key: [3.4, 6, 2.4], edge: [-5.5, 4, -4.5], wet: 0.5, flow: [0.8, 1, 1, 0.6], bends: [10, -7], dust: { amount: 0.7, fall: 0, wind: 7, sway: 0.06 } }),
+  "vehicle-counter": dark(HUES["vehicle-counter"], { key: [2.4, 6.4, 3], edge: [-4.5, 4, -5.5], wet: 0.95, flow: [0.8, 0.9, 0.9, 1], bends: [-9, 8], dust: { fall: 4.6, wind: 0.9, sway: 0.02, amount: 1.15 } }),
+  "pit-lane": dark(HUES["pit-lane"], { key: [2, 6, 2.6], edge: [-4, 4, -5.5], wet: 0.45, flow: [1, 1, 1, 0.8], bends: [9, 7], dust: { amount: 1.5, fall: 0.03, wind: 0.15, sway: 1.1, flicker: 0.5 } }),
   // The one white set. Nothing round the car at all: it floats, in light from everywhere, with two dark panels for its
   // paintwork to show its shape by.
   paddock: {
@@ -105,7 +107,7 @@ export const LOOKS: Record<StopId, SetLook> = {
     studio: { wall: [0.62, 0.62, 0.6], strips: [strip([0, 9, 0], [6, 0.2, 10], [3.4, 3.3, 3.2]), strip([10, 2, 0], [0.2, 5, 3], [0.03, 0.03, 0.03]), strip([-10, 2, 3], [0.2, 5, 3], [0.03, 0.03, 0.03])] },
     shine: 0.7,
     fog: [16, 46],
-    dust: { color: [1, 1, 1], amount: 0, fall: 0 },
+    dust: { color: [1, 1, 1], amount: 0, fall: 0, wind: 0, sway: 0.3, flicker: 0 },
     flow: [0, 0, 0, 0],
     tail: 2,
     bends: [6, -5],
@@ -114,7 +116,7 @@ export const LOOKS: Record<StopId, SetLook> = {
   },
   // The start lights ahead of the car are its light: the fill grows with every column of them (world.ts).
   contact: {
-    ...dark(HUES.contact, { edge: [4.5, 3.4, 5.5], wet: 0.7, flow: [0.8, 1, 1, 0.9], tail: 1.9, bends: [-9, 0] }),
+    ...dark(HUES.contact, { edge: [4.5, 3.4, 5.5], wet: 0.7, flow: [0.8, 1, 1, 0.9], tail: 1.9, bends: [-9, 0], dust: { amount: 1.2, fall: -0.16, wind: 0.9, sway: 0.5, flicker: 0.9 } }),
     rig: {
       key: lamp([-3, 6, -3.4], WHITE, 14, [0, 0.4, -0.4]),
       rim: lamp([4.5, 3.4, 5.5], HUES.contact, 60, [0, 0.4, 0]),

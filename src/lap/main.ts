@@ -9,6 +9,7 @@ import { fxFor, type FxName } from "./look/fx";
 import { gradeFor } from "./look/grade";
 import type { Row } from "./set/tower";
 import { alone, kmh, type Passage, passageAt } from "./look/passage";
+import { createSlip } from "./look/slip";
 import { createWarp, isCut } from "./look/warp";
 import { createActs } from "./acts";
 import { updateHud } from "./hud";
@@ -237,12 +238,19 @@ function boot() {
   const swing = new Swing();
   let px = 0;
   let py = 0;
+  // And the picture is drawn along behind it (look/slip.ts).
+  const slip = createSlip();
+  let pointer: [number, number] | null = null;
   if (matchMedia("(pointer: fine)").matches) {
     addEventListener("pointermove", (e) => {
       px = (e.clientX / innerWidth) * 2 - 1;
       py = (e.clientY / innerHeight) * 2 - 1;
+      pointer = e.pointerType === "touch" ? null : [e.clientX / innerWidth, 1 - e.clientY / innerHeight];
     }, { passive: true });
-    html.addEventListener("pointerleave", () => (px = py = 0));
+    html.addEventListener("pointerleave", () => {
+      px = py = 0;
+      pointer = null;
+    });
   }
 
   // The scene stays behind its veil until the visitor's first chapter is in (or a while), a bar counting it.
@@ -256,7 +264,7 @@ function boot() {
   const finale = createFinale(document.querySelector<HTMLElement>(".stop-contact .panel")!);
   // Sound is off until the visitor chooses it; its code loads only once they do.
   const sound = mountSound(document, { tier, load: () => import("./sound/sound"), songs: { lap: SONG, paddock: PADDOCK_SONG }, ask: loader.gone });
-  mountIntro(document, { progress: () => queue?.progress().first ?? 0, ready: loader.ready, chosen: sound.debug.choice !== "unset" });
+  mountIntro(document, { progress: () => queue?.progress().first ?? 0, ready: loader.ready });
   // Read as each frame ends: a reflection made between frames is no part of either.
   let drawn = { calls: 0, triangles: 0 };
   const debug: LapDebug = {
@@ -500,6 +508,11 @@ function boot() {
     progress.step(dt);
     sway.step(px, py, dt);
     if (!flags.still) swing.step(px, py, dt);
+    if (fx.includes("slip")) {
+      // Not under the startup screen or a sheet, nor once the finish is black.
+      slip.step(flags.still || drawnBlack === 1 || html.dataset.intro === "" || html.hasAttribute("data-dialog") ? null : pointer, innerWidth / innerHeight, dt);
+      if (slip.alive) stage.stale = true;
+    }
     debug.t = progress.value;
     debug.target = progress.target;
     debug.velocity = progress.velocity;
@@ -559,6 +572,7 @@ function boot() {
         focus: pose.focus,
         seed: debug.frames,
         time,
+        slip,
       });
       const { calls, triangles } = stage.renderer.info.render;
       drawn = { calls, triangles };

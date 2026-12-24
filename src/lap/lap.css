@@ -402,8 +402,37 @@ html[data-scene="ready"] .revs[data-full] {
   font-weight: 500;
   line-height: 1.4;
 }
+/* The choice stands right under the name, as large as it matters. */
 html[data-intro=""] .entry {
-  bottom: calc(2rem + env(safe-area-inset-bottom));
+  --name: calc((100vw - 2 * var(--gutter)) / 9.05 * 0.9);
+  --lamps: clamp(0.875rem, 3.2vw, 4.236rem);
+  right: auto;
+  bottom: auto;
+  left: var(--gutter);
+  top: calc(50lvh + (var(--name) + var(--lamps) + clamp(1rem, 3.2vh, 2.058rem)) / 2 + clamp(1.25rem, 4.5vh, 2.618rem));
+  gap: 0.75rem;
+}
+html[data-intro=""] .entry .pill {
+  min-height: 3.5rem;
+  padding: 0 1.75rem;
+  font-size: 1.1875rem;
+  outline-offset: 3px;
+}
+html[data-intro=""] .entry [data-enter="off"] {
+  background: none;
+  border: 1.5px solid rgba(244, 241, 234, 0.45);
+}
+@media (hover: hover) {
+  html[data-intro=""] .entry [data-enter="off"]:hover {
+    border-color: #f4f1ea;
+  }
+}
+/* Someone scrolls: here is what it waits for. */
+html[data-intro=""] .entry[data-nudge] {
+  animation: entry-nudge 0.5s var(--ease);
+}
+@keyframes entry-nudge {
+  30% { transform: translateY(0.6rem); }
 }
 /* The lamps say it. */
 html[data-intro=""] .loader {
@@ -449,16 +478,15 @@ html[data-intro="going"] .intro-run {
     white-space: normal;
   }
   html[data-intro=""] .entry {
-    top: auto;
-    left: var(--gutter);
+    --name: calc((100vw - 2 * var(--gutter)) / 4.7 * 1.8);
     right: var(--gutter);
+    flex-direction: column;
   }
   html[data-intro=""] .entry .pill {
-    flex: 1;
     justify-content: center;
   }
   .intro-role {
-    bottom: calc(100lvh - 100svh + 6.5rem + env(safe-area-inset-bottom));
+    bottom: calc(100lvh - 100svh + 1.5rem + env(safe-area-inset-bottom));
   }
 }
 
@@ -1170,6 +1198,7 @@ html[data-live] .panel[data-middle]:not([data-tall]) {
     left: var(--gutter);
     top: calc(var(--hud-h) + 0.5rem);
     bottom: auto;
+    flex-wrap: wrap;
   }
   .entry .pill {
     padding: 0 0.875rem;
@@ -1192,34 +1221,64 @@ html[data-live] .panel[data-middle]:not([data-tall]) {
   }
 }
 
-/* ── The cursor (src/lap/cursor.ts): a ring that trails a fine pointer as an accent. The system's own
-   pointer stays ── */
-.cursor {
+/* ── The cursor (src/lap/cursor.ts): a dot where a fine pointer is, a ring that comes after it, and a line of light
+   behind it. The system's own pointer gives way once the lap is in, but for text fields and sheets ── */
+.cursor,
+.cursor-dot,
+.cursor-trail {
   position: fixed;
   left: 0;
   top: 0;
   z-index: 40;
-  width: 28px;
-  height: 28px;
-  margin: -14px 0 0 -14px;
-  border: 1.5px solid var(--hue);
-  border-radius: 50%;
   pointer-events: none;
+}
+.cursor-trail {
+  width: 100vw;
+  height: 100vh;
+  color: var(--hue);
+}
+.cursor,
+.cursor-dot {
+  border-radius: 50%;
   opacity: 0;
-  transition: opacity 0.2s var(--ease), scale 0.25s var(--ease);
   will-change: transform;
 }
-.cursor[data-shown] {
+.cursor {
+  width: 32px;
+  height: 32px;
+  margin: -16px 0 0 -16px;
+  border: 1.5px solid var(--hue);
+  transition: opacity 0.2s var(--ease), scale 0.25s var(--ease), background-color 0.25s var(--ease);
+}
+.cursor-dot {
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  background: #fff;
+  /* It is seen on white too. */
+  box-shadow: 0 0 0 1.5px rgba(10, 5, 6, 0.65);
+  transition: opacity 0.2s var(--ease);
+}
+:is(.cursor, .cursor-dot)[data-shown] {
   opacity: 1;
 }
 .cursor[data-state="link"] {
   scale: 1.6;
+  background-color: color-mix(in srgb, var(--hue) 22%, transparent);
 }
-.cursor[data-state="text"] {
+.cursor[data-down] {
+  scale: 0.75;
+}
+:is(.cursor, .cursor-dot)[data-state="text"] {
   opacity: 0;
 }
-html[data-dialog] .cursor {
+html[data-dialog] :is(.cursor, .cursor-dot, .cursor-trail) {
   display: none;
+}
+@media (pointer: fine) {
+  html[data-cursor]:not([data-dialog]) :is(body, body *):not(input, textarea, select) {
+    cursor: none !important;
+  }
 }
 
 /* ── Debug flags (src/lap/flags.ts) ── */

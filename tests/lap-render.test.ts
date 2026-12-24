@@ -254,7 +254,7 @@ describe("the lap page as written at build time", () => {
     expect(body).toContain(`data-entry role="group" aria-label="${esc(lap.sound.group)}" hidden`);
     expect(body).toContain(`data-enter="on">${esc(lap.sound.on)}<`);
     expect(body).toContain(`data-enter="off">${esc(lap.sound.off)}<`);
-    expect([lap.sound.on, lap.sound.off, lap.sound.group]).toEqual(["Start with sound", "Start muted", "Sound for the lap"]);
+    expect([lap.sound.on, lap.sound.off, lap.sound.group]).toEqual(["Enter with sound", "Enter without sound", "Sound for the lap"]);
   });
 
   it("carries its assets' sizes for the loader, escaped so no file name can close the script", () => {

@@ -4,12 +4,12 @@ import { ALL_FX, fxFor } from "../src/lap/look/fx";
 
 describe("the passes each tier runs", () => {
   it("runs every pass on med and high, in the spec's order", () => {
-    expect(fxFor("med")).toEqual(["tone", "bloom", "grain", "vignette", "dof", "ca", "warp", "streaks", "dirt"]);
+    expect(fxFor("med")).toEqual(["tone", "bloom", "grain", "vignette", "dof", "ca", "warp", "slip", "streaks", "dirt"]);
     expect(fxFor("high")).toEqual(fxFor("med"));
     expect(ALL_FX).toEqual(fxFor("med"));
   });
 
-  it("leaves depth of field, streaks and dirt off the low tier", () => {
+  it("leaves depth of field, the slipstream, streaks and dirt off the low tier", () => {
     expect(fxFor("low")).toEqual(["tone", "bloom", "grain", "vignette", "ca", "warp"]);
   });
 

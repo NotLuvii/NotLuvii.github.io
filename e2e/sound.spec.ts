@@ -91,7 +91,7 @@ test.describe("the sound choice", () => {
     await expect(page.locator("[data-entry]")).toBeVisible();
   });
 
-  test("Start muted hides the card and is remembered", async ({ page }) => {
+  test("Enter without sound hides the card and is remembered", async ({ page }) => {
     await countContexts(page);
     await page.goto(LAP);
     await running(page);
@@ -183,7 +183,7 @@ test.describe("the sound choice", () => {
 });
 
 test.describe("the sound itself", () => {
-  test("Start with sound plays, started in the visitor's click", async ({ page }) => {
+  test("Enter with sound plays, started in the visitor's click", async ({ page }) => {
     await watchGesture(page);
     await page.goto(LAP);
     await running(page);

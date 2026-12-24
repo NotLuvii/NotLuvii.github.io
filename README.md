@@ -76,13 +76,20 @@ There are two pages, and each links to the other:
   and into black (`src/lap/set/launch.ts`). With the picture gone, the words move to the middle of the screen
   (`src/lap/finale.ts`). Scrolling back undoes it all.
 - **A startup screen.** A visit that begins at the grid opens on a race wheel's rev lights, which come on as the
-  lap loads, over the name. It goes when the visitor starts, scrolls or tabs into the page, and by itself for one
-  who has chosen their sound before. A link into the lap goes straight there (`src/lap/intro.ts`).
+  lap loads, over the name, and waits for the visitor to enter with or without sound. The wheel and the scroll keys
+  point at the choice; tabbing into the page or using the scroll bar goes past it. A link into the lap goes
+  straight there (`src/lap/intro.ts`).
+- **The pointer.** With a mouse, a dot and a lagging ring stand in for the system's pointer once the lap is in,
+  with a line of light behind them and sparks at a click (`src/lap/cursor.ts`, `src/lap/trail.ts`). Moving it stirs a
+  slipstream that bends the picture, on the higher quality tiers (`src/lap/look/slip.ts`). Text boxes and dialogs
+  keep the system's pointer.
+- **Something in the air.** Each dark section has its own particles, near and far: embers, brake dust, wind, rain
+  and hanging dust (`src/lap/set/dust.ts`). The white paddock has none.
 - **The golden ratio.** On a wide screen the words have 38.2% of the width and the car stands at the middle of
   the other 61.8%; on a tall one it is the same upwards (`src/lap/framing.ts`). Type goes up by the ratio's
   square root.
 - **The look.** The passes over the scene are tone mapping, bloom, grain, vignette, depth of field, chromatic
-  aberration, a speed warp, streaks and lens dirt (`src/lap/look/`).
+  aberration, a speed warp, the pointer's slipstream, streaks and lens dirt (`src/lap/look/`).
 - **Loading by chapter.** Models and surfaces load two parts at a time, the visitor's chapter first
   and then ahead in lap order (`src/lap/loading/`). A bar counts the first chapter's real bytes, and the
   scene appears when they're in, or 3 s after the first frame at the latest.
@@ -107,9 +114,9 @@ Add these to the lap's address, for example `/?chapter=pit-lane&perf`.
 | `?q=min`, `low`, `med` or `high` | Sets the quality tier, and leaves it there |
 | `?clean` | Hides the words, the header and the strip, for a clear picture of the scene |
 | `?perf` | Shows frames a second (the screen's refreshes, not the lap's drawn frames), and logs the start-up times |
-| `?fx=tone,bloom` or `?fx=none` | Draws with only these passes (`tone`, `bloom`, `grain`, `vignette`, `dof`, `ca`, `warp`, `streaks`, `dirt`), or none |
+| `?fx=tone,bloom` or `?fx=none` | Draws with only these passes (`tone`, `bloom`, `grain`, `vignette`, `dof`, `ca`, `warp`, `slip`, `streaks`, `dirt`), or none |
 | `?grade=none` | Leaves each chapter's finish (contrast, colour, bloom) neutral |
-| `?still` | Stops time: no grain, dust or breathing between frames |
+| `?still` | Stops time: no grain, particles or breathing between frames, and no wake behind the pointer |
 | `?time=<seconds>` | Starts the clock at a later moment (with `?still`, it stays there) |
 | `?watchdog` or `?watchdog=<ms>` | Watches for slow frames even with a tier set; with a number, takes every moving frame as that slow |
 | `?force3d` | Skips the WebGL checks. Reduced motion still goes to the basic portfolio |
@@ -117,10 +124,10 @@ Add these to the lap's address, for example `/?chapter=pit-lane&perf`.
 
 ## The lap's sound
 
-The 3D lap is silent until the visitor chooses otherwise. The startup screen, or a card for those who came by a link, asks once ("Start with
-sound" or "Start muted"), and a "Sound" toggle in the header changes it at any time. The choice is kept
-on that device (`localStorage`, key `lap-sound`); a visitor who scrolls on without choosing is asked
-again next visit. No audio code downloads before sound is turned on (`src/lap/sound/sound.ts` is its own
+The 3D lap is silent until the visitor chooses otherwise. The startup screen asks on every visit ("Enter with
+sound" or "Enter without sound"), and a "Sound" toggle in the header changes it at any time. The choice is kept
+on that device (`localStorage`, key `lap-sound`) for visits that skip the startup screen: one by a link into the
+lap follows it, and asks only where there is none. No audio code downloads before sound is turned on (`src/lap/sound/sound.ts` is its own
 chunk), and browsers only let it start from the visitor's own click, tap or key.
 
 Sounds come from two places. What `src/lap/sound/files/` holds is played from there: a song, streamed and kept

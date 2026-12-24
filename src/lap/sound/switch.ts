@@ -62,8 +62,9 @@ function activates(e: Event): boolean {
     off until the visitor turns it on; their choice is kept on the device. The AudioContext is made and
     resumed inside the visitor's gesture (Safari and Chrome start it nowhere else); the audio code itself
     loads only then, or ahead of time for a visitor who chose sound before. Nothing in the sound can stop
-    the lap: any fault turns sound off and says so. A first visit's card waits for `ask` (the loader, whose
-    place it takes). */
+    the lap: any fault turns sound off and says so. The startup screen asks every time; past it, or on a link into
+    the lap, what was chosen before stands, and only a first visit is asked. The card waits for `ask` (the
+    loader, whose place it takes). */
 export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promise<SoundModule>; songs?: { lap?: string; paddock?: string }; ask: Promise<void> }): SoundSwitch {
   const debug: SoundDebug = { choice: "unset", state: "none", contexts: 0, pads: 0, cutoff: 0, chord: [], track: null, cues: {}, level: 0, peak: 0, peakMax: 0, voices: 0 };
   const toggle = doc.querySelector<HTMLButtonElement>("[data-sound]");
@@ -201,6 +202,18 @@ export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promis
   let asking = false;
   // The lap has been past the grid: the card has had its chance this visit.
   let left = false;
+  // The startup screen is up: whatever was chosen before, it asks again.
+  const stored = readChoice(store);
+  let open = doc.documentElement.dataset.intro !== undefined;
+  /** Past the startup screen without an answer: what was chosen before stands. */
+  const keep = () => {
+    if (!open) return;
+    open = false;
+    if (!stored) return;
+    hideCard();
+    want = stored === "on";
+    pressed(want);
+  };
   const hideCard = () => {
     if (!card || !asking) return;
     asking = false;
@@ -215,6 +228,7 @@ export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promis
     }, 300);
   };
   const choose = (c: Choice) => {
+    open = false;
     debug.choice = c;
     writeChoice(store, c);
     pressed(c === "on");
@@ -224,14 +238,14 @@ export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promis
     void apply();
   };
 
-  const stored = readChoice(store);
   if (stored) {
     debug.choice = stored;
-    pressed(stored === "on");
-  } else if (card) {
+    if (!open) pressed(stored === "on");
+  }
+  if (card && (open || !stored)) {
     void opts.ask.then(() => {
       // Chosen on the header's toggle meanwhile, or already past the grid: nothing to ask.
-      if (debug.choice !== "unset" || left) return;
+      if (left || (!open && debug.choice !== "unset")) return;
       asking = true;
       card.hidden = false;
     });
@@ -239,7 +253,7 @@ export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promis
   if (stored === "on") {
     // A visitor who chose sound before: it starts at their first click, tap or key (the browser allows
     // no sooner), with the audio code fetched meanwhile.
-    want = true;
+    want = !open;
     requestAnimationFrame(() => void fetchModule().catch(() => {}));
   }
   // Until sound plays, every gesture that could start it tries to (the first may not count: a touch's
@@ -275,6 +289,13 @@ export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promis
     const c = (e.target as Element).closest<HTMLElement>("[data-enter]")?.dataset.enter;
     if (c === "on" || c === "off") choose(c);
   });
+  // The startup screen gone by another way than its buttons (the scroll bar, the focus moving into the page).
+  if (open && stored)
+    new MutationObserver((_, o) => {
+      if (doc.documentElement.dataset.intro === "") return;
+      o.disconnect();
+      keep();
+    }).observe(doc.documentElement, { attributeFilter: ["data-intro"] });
   toggle?.addEventListener("click", () => choose(toggle.getAttribute("aria-pressed") === "true" ? "off" : "on"));
   // A hidden tab goes quiet, its pulse's clock stopped; it plays again when it comes back, if sound is
   // still on.
@@ -327,6 +348,7 @@ export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promis
       // Past the grid without choosing: the card goes, unremembered, and the next visit asks again.
       if (chapter >= 1) {
         left = true;
+        keep();
         hideCard();
       }
       seen = { t, velocity, launch, since };

@@ -94,6 +94,16 @@ async function open(page: Page, query: string, { live = false } = {}) {
 }
 
 test.describe("the look", () => {
+  for (const q of ["low", "high"])
+    test(`every shader compiles (q=${q})`, async ({ page }) => {
+      const errors: string[] = [];
+      page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+      await page.goto(`/?force3d&q=${q}`);
+      await running(page);
+      await expect.poll(() => page.evaluate(() => Object.values(window.__lap!.parts()).every((s) => s === "loaded")), { timeout: 30_000 }).toBe(true);
+      expect(errors).toEqual([]);
+    });
+
   test("the lap draws through the pass chain", async ({ page }) => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
@@ -355,7 +365,7 @@ test.describe("the look", () => {
     await open(page, "&q=med");
     await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toContain("dof");
     // (The streaks and the dirt may have arrived after it, too.)
-    expect((await look(page)).passes.filter((n) => n !== "streaks" && n !== "dirt")).toEqual(["tone", "bloom", "grain", "vignette", "dof", "ca", "warp"]);
+    expect((await look(page)).passes.filter((n) => n !== "streaks" && n !== "dirt")).toEqual(["tone", "bloom", "grain", "vignette", "dof", "ca", "warp", "slip"]);
     expect((await canvasStats(page)).spread).toBeGreaterThan(20);
     await open(page, "&q=low");
     await page.waitForTimeout(1000);
@@ -462,7 +472,7 @@ test.describe("the look", () => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(String(e)));
     await open(page, "&q=med");
-    await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toEqual(["tone", "bloom", "grain", "vignette", "dof", "ca", "warp", "streaks", "dirt"]);
+    await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toEqual(["tone", "bloom", "grain", "vignette", "dof", "ca", "warp", "slip", "streaks", "dirt"]);
     expect((await canvasStats(page)).spread).toBeGreaterThan(20);
     await open(page, "&q=low");
     await page.waitForTimeout(1000);

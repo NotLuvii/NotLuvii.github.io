@@ -17,6 +17,7 @@ import { caScale, createComposite, LENS } from "./composite";
 import { ALL_FX, type FxName } from "./fx";
 import type { Grade } from "./grade";
 import { fullScreenTriangle } from "./shaders";
+import { createSlipPass, type Slip } from "./slip";
 
 /** What a frame of the look needs beyond the camera: the chapter's grade, the warp's strength (0–1), how
     fast the camera swings across the picture (−1 to 1, swings.ts), the
@@ -29,6 +30,8 @@ export type LookFrame = {
   focus: number;
   seed: number;
   time: number;
+  /** The pointer's way through the picture (slip.ts). */
+  slip?: Slip;
 };
 export type PassContext = { renderer: WebGLRenderer; camera: PerspectiveCamera; color: Texture; depth: DepthTexture; frame: LookFrame };
 /** A pass that arrives later. "dof" returns the blurred colour, which replaces `color` for the rest of
@@ -56,7 +59,7 @@ export type Post = {
 };
 
 /** The passes built so far. */
-const BUILT: readonly FxName[] = ["tone", "bloom", "grain", "vignette", "ca", "warp"];
+const BUILT: readonly FxName[] = ["tone", "bloom", "grain", "vignette", "ca", "warp", "slip"];
 /** The ones that arrive after the first frame, in a chunk of their own: the composite has a place for the
     streaks and the dirt from the start, unlit until they arrive. */
 /** How long a pass that comes later waits for its shaders, in ms. */
@@ -97,6 +100,7 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
   const coming = new Set<string>();
   let disposed = false;
   const bloom = passes.includes("bloom") ? createBloom(BLOOM.levels[tier]) : undefined;
+  const slip = passes.includes("slip") ? createSlipPass() : undefined;
   const size = new Vector2(1, 1);
 
   const draw = (material: ShaderMaterial, target: WebGLRenderTarget | null, add = false) => {
@@ -125,6 +129,13 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
       // From the sharp image, before the depth of field: an out-of-focus lamp still streaks as a crisp line.
       if (streaks) u.tStreaks.value = streaks.render({ renderer, camera, color: sceneTarget.texture, depth: sceneTarget.depthTexture as DepthTexture, frame: f });
       u.tScene.value = color;
+      if (slip) {
+        const alive = f.slip?.alive ?? false;
+        if (alive) slip.render(f.slip!, draw);
+        else slip.rest();
+        u.tSlip.value = slip.texture;
+        u.uSlip.value = alive ? 1 : 0;
+      }
       if (bloom) u.tBloom.value = bloom.texture;
       u.uExposure.value = f.grade.exposure;
       u.uContrast.value = f.grade.contrast;
@@ -155,7 +166,7 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
         renderer.setRenderTarget(sceneTarget);
         pending.push(renderer.compileAsync(scene, camera));
         // Bloom's passes draw into its half-float levels: any target that isn't the screen compiles alike.
-        for (const m of bloom?.materials ?? []) {
+        for (const m of [...(bloom?.materials ?? []), ...(slip ? [slip.material] : [])]) {
           quad.material = m;
           pending.push(renderer.compileAsync(quadScene, quadCamera));
         }
@@ -204,6 +215,7 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
       sceneTarget.dispose();
       composite.dispose();
       bloom?.dispose();
+      slip?.dispose();
       dirt?.dispose();
       quad.geometry.dispose();
       for (const p of lazy) p.dispose();

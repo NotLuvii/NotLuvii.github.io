@@ -2,6 +2,7 @@ import { ShaderMaterial, type Texture, Vector2, Vector3 } from "three";
 import { BLOOM } from "./bloom";
 import type { FxName } from "./fx";
 import { COMMON } from "./shaders";
+import { SLIP } from "./slip";
 
 /** Film grain, in display space: its amplitude in the shadows and in the highlights. Fine enough that two
     frames at the same pose differ by more than 3 levels in under 40% of pixels. It changes only on frames
@@ -78,6 +79,8 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
       uDirt: { value: 0 },
       uWarp: { value: 0 },
       uRush: { value: 0 },
+      tSlip: { value: null as Texture | null },
+      uSlip: { value: 0 },
       uFlash: { value: new Vector3(1, 1, 1) },
       uVignette: { value: new Vector2(VIGNETTE.strength, VIGNETTE.inner) },
     },
@@ -102,6 +105,8 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
       uniform float uDirt;
       uniform float uWarp;
       uniform float uRush;
+      uniform sampler2D tSlip;
+      uniform float uSlip;
       uniform vec3 uFlash;
       uniform vec2 uVignette;
       varying vec2 vUv;
@@ -118,6 +123,15 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
           split += uWarp * ${CA.warpGain.toFixed(1)};
         #endif
         vec2 off = d * uCA * split;
+        vec2 from = vUv;
+        #ifdef FX_SLIP
+          // Behind the pointer the picture is drawn along, and its colours come apart.
+          if (uSlip > 0.0) {
+            vec2 air = texture2D(tSlip, vUv).rg * uSlip;
+            from -= air * ${SLIP.bend.toFixed(4)};
+            off += air * ${SLIP.split.toFixed(4)};
+          }
+        #endif
         vec3 c = vec3(0.0);
         #ifdef FX_WARP
           float taps = uWarp + abs(uRush) > 0.001 ? 8.0 : 1.0;
@@ -128,7 +142,7 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
         float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy + uSeed * 5.588, vec2(0.06711056, 0.00583715))));
         for (int i = 0; i < 8; i++) {
           if (float(i) >= taps) break;
-          vec2 uv = vUv - d * (float(i) / 7.0) * uWarp * ${CA.zoom.toFixed(3)};
+          vec2 uv = from - d * (float(i) / 7.0) * uWarp * ${CA.zoom.toFixed(3)};
           // A swing smears the picture along its way.
           uv.x += ((float(i) + jitter) / 8.0 - 0.5) * uRush * ${CA.rush.toFixed(3)};
           c += vec3(texture2D(tScene, uv + off).r, texture2D(tScene, uv).g, texture2D(tScene, uv - off).b);
@@ -137,10 +151,10 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
         // What the lens adds: bloom and streaks, brighter where the dirt on the glass catches them.
         vec3 lens = vec3(0.0);
         #ifdef FX_BLOOM
-          lens += vec3(texture2D(tBloom, vUv + off).r, texture2D(tBloom, vUv).g, texture2D(tBloom, vUv - off).b) * uBloomStrength;
+          lens += vec3(texture2D(tBloom, from + off).r, texture2D(tBloom, from).g, texture2D(tBloom, from - off).b) * uBloomStrength;
         #endif
         #ifdef FX_STREAKS
-          lens += vec3(texture2D(tStreaks, vUv + off).r, texture2D(tStreaks, vUv).g, texture2D(tStreaks, vUv - off).b)
+          lens += vec3(texture2D(tStreaks, from + off).r, texture2D(tStreaks, from).g, texture2D(tStreaks, from - off).b)
             * uStreaks * vec3(${LENS.tint.map((v) => v.toFixed(2)).join(", ")});
         #endif
         #ifdef FX_DIRT

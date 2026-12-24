@@ -131,14 +131,14 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
   group.name = "world";
   const floor = buildFloor(tier);
   const rig = buildRig();
-  const dust = buildDust(isLight(tier) ? 160 : 420);
+  const dust = buildDust(isLight(tier));
   const stream = buildStream(isLight(tier) ? 120 : 260);
   const spray = buildSpray(isLight(tier) ? 160 : 420);
   const sparks = buildSparks(isLight(tier) ? 140 : 420);
   const racing = buildRacingLine(isLight(tier));
   const gate = buildGate();
   void document.fonts?.load(`800 40px "Archivo Variable"`).then(gate.paint);
-  group.add(floor.mesh, rig.group, dust.points, stream.mesh, spray.points, sparks.mesh, racing.mesh, gate.group);
+  group.add(floor.mesh, rig.group, dust.group, stream.mesh, spray.points, sparks.mesh, racing.mesh, gate.group);
   const sets = new Map<StopId, SetProps>(ids.map((id) => [id, buildSet(id)]));
   for (const [id, s] of sets) {
     s.group.name = `set:${id}`;
@@ -225,8 +225,6 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       room.set({ white: rising ? 1 : look.white, up: rising ? Math.min(1, Math.max(0, (drop.x + 0.22) / 0.24)) : 1, light: 0.3 + 0.7 * seen, camera });
       fog.color.setRGB(...ROOM).multiplyScalar(look.white);
       AIR.uAirColor.value.copy(fog.color);
-      // It blows the way the light on the car runs, in the sets that have both.
-      dust.set({ ...look.dust, wind: 0.7, time, camera, height: renderer.domElement.height, run });
       for (const gone of shown) if (!way.sets.some((s) => s.id === gone)) sets.get(gone)!.group.visible = false;
       shown = way.sets.map((s) => s.id);
       let heat = 0;
@@ -263,6 +261,9 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       const falling = way.falls && drop.x < 0;
       // At the foot both the line and the lights along the car give way; at the left the panel's own shade covers the thin ones.
       const foot = wide ? 0.8 * (1 - beside) * words : 0;
+      const keep: [number, number] = wide ? [beside * words, foot] : [0, words];
+      // It blows the way the light on the car runs, harder behind a car that is launched.
+      dust.set({ ...look.dust, gust: launch.speed / 45, time, dt: still ? undefined : cut ? 0 : dt, camera, height: renderer.domElement.height, run, keep });
       racing.set({
         color: line,
         bends: look.bends,
@@ -277,7 +278,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
         solid: look.white,
         ahead: 1 - Math.min(1, 1.6 * (way.falls ? way.flood : 0)),
         lift: way.lift,
-        keep: wide ? [beside * words, foot] : [0, words],
+        keep,
       });
       if (car) {
         const p = carAt(id, local, time, launch);
@@ -294,7 +295,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       }
     },
     before(r, s, c) {
-      if (look.floor.shine > 0) floor.reflect(r, s, c, [dust.points, spray.points, sparks.mesh]);
+      if (look.floor.shine > 0) floor.reflect(r, s, c, [dust.group, spray.points, sparks.mesh]);
     },
     async car(model, shadow, ready) {
       const built = buildCar(model, isLight(tier));

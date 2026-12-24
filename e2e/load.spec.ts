@@ -414,11 +414,21 @@ test.describe("the startup screen", () => {
     await expect(page.locator("#grid h1")).toBeInViewport();
   });
 
-  test("a scroll or the keyboard goes past it, and an address into the lap never has it", async ({ page }) => {
+  test("waits for the choice: the wheel and the scroll keys point at it, the keyboard's focus goes past it, and an address into the lap never has it", async ({ page }) => {
+    test.slow(); // the lap loads three times
     await page.goto(FIRST);
     await running(page);
+    const card = page.locator("[data-entry]");
+    await expect(card).toBeVisible({ timeout: 20_000 });
+    await card.evaluate((c) => c.addEventListener("animationstart", () => (c.dataset.nudged = "")));
     await page.mouse.move(200, 200);
-    await page.mouse.wheel(0, 200);
+    await page.mouse.wheel(0, 400);
+    await page.keyboard.press("PageDown");
+    await expect(card).toHaveAttribute("data-nudged", "");
+    await page.waitForTimeout(500);
+    expect([await intro(page), await page.evaluate(() => scrollY)]).toEqual(["", 0]);
+    // The scroll bar, or a tool that scrolls for the visitor.
+    await page.evaluate(() => scrollTo(0, 300));
     await gone(page);
     await page.goto("about:blank");
     await page.goto(FIRST);
@@ -431,14 +441,29 @@ test.describe("the startup screen", () => {
     expect(await intro(page)).toBeUndefined();
   });
 
-  test("goes by itself for someone who has chosen before", async ({ page }) => {
+  test("asks again on every visit, and what was chosen before stands for one who goes past it", async ({ page }) => {
+    test.slow(); // the lap loads three times
+    const toggle = page.locator("[data-sound]");
     await page.goto(FIRST);
+    await running(page);
+    await page.locator("[data-enter=on]").click({ timeout: 20_000 });
+    await gone(page);
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await page.reload();
+    await running(page);
+    await expect(page.locator("[data-entry]")).toBeVisible({ timeout: 20_000 });
+    await page.waitForTimeout(1500);
+    expect(await intro(page)).toBe("");
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await page.locator("#grid a").first().focus();
+    await gone(page);
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("[data-entry]")).toBeHidden();
+    await page.reload();
     await running(page);
     await page.locator("[data-enter=off]").click({ timeout: 20_000 });
     await gone(page);
-    await page.reload();
-    expect(await intro(page)).toBe("");
-    await gone(page);
-    await expect(page.locator("[data-entry]")).toBeHidden();
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(await page.evaluate(() => localStorage.getItem("lap-sound"))).toBe("off");
   });
 });

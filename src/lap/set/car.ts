@@ -161,8 +161,9 @@ export type Car = {
       `air`: how far it hangs in the air, 0–1. `hang`: how it floats, seen from `eye` at `time` (hover.ts).
       `steer`: how far its front wheels are turned, in radians. `scan`: where the sheet of light stands, and how bright.
       `flow`, `lit`: how bright each family of the lines of light along its body is, and each line; `tail`: how far from it
-      they go; `wind`: where the air takes them. */
-  set(o: { at: Vec3; turn: number; open: number; apart: Record<string, Place>; squat: number; sink?: number; air?: number; hang?: Hang; eye?: Vec3; time?: number; steer?: number; roll: number; hue: Vec3; heat: number; lamp: number; scan: [x: number, power: number]; flow: FlowLook; lit: ArrayLike<number>; tail: number; wind: Vec3 }): void;
+      they go; `wind`: where the air takes them; `keep`: what they
+      leave to the words. */
+  set(o: { at: Vec3; turn: number; open: number; apart: Record<string, Place>; squat: number; sink?: number; air?: number; hang?: Hang; eye?: Vec3; time?: number; steer?: number; roll: number; hue: Vec3; heat: number; lamp: number; scan: [x: number, power: number]; flow: FlowLook; lit: ArrayLike<number>; tail: number; wind: Vec3; keep?: [left: number, foot: number] }): void;
   /** Where a part's middle is now, in the world. */
   where(part: string, into?: Vector3): Vector3;
 };
@@ -241,7 +242,7 @@ export function buildCar(model: Object3D, light = false): Car {
       HEAT.value = o.heat;
       LAMP.value = o.lamp;
       // The lines are the whole car's: they go out as it comes apart.
-      flow.set({ color: o.hue, look: o.flow, lit: o.lit, tail: o.tail, wind: o.wind, power: 1.15 * Math.max(0, 1 - 5 * o.open), time, run: o.roll * 0.33 });
+      flow.set({ color: o.hue, look: o.flow, lit: o.lit, tail: o.tail, wind: o.wind, keep: o.keep, power: 1.15 * Math.max(0, 1 - 5 * o.open), time, run: o.roll * 0.33 });
       let i = 0;
       for (const [name, p] of parts) {
         i++;

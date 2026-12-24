@@ -81,7 +81,7 @@ export const revealed = (page: Page) =>
             [...document.querySelectorAll<HTMLElement>("html[data-live] .panel")].filter((p) => {
               const at = Number(p.style.getPropertyValue("--at"));
               return at > 0 && at < 1;
-            }).length + document.getAnimations().filter((a) => (a.effect as KeyframeEffect | null)?.target?.closest(".map, .panel, .act")).length,
+            }).length + document.getAnimations().filter((a) => a.playState !== "finished" && (a.effect as KeyframeEffect | null)?.target?.closest(".map, .panel, .act, dialog")).length,
         ),
       { timeout: 10_000 },
     )

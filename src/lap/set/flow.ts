@@ -1,6 +1,6 @@
-import { BufferGeometry, Color, CustomBlending, DoubleSide, Float32BufferAttribute, Mesh, OneFactor, ShaderMaterial, SrcAlphaFactor, Vector3, Vector4, ZeroFactor } from "three";
+import { BufferGeometry, Color, CustomBlending, DoubleSide, Float32BufferAttribute, Mesh, OneFactor, ShaderMaterial, SrcAlphaFactor, Vector2, Vector3, Vector4, ZeroFactor } from "three";
 import type { Vec3 } from "../keyframes";
-import { AIR, VEIL } from "./air";
+import { AIR, KEEP, VEIL } from "./air";
 import { BODYLINES, type BodyLine } from "./bodylines";
 import { TURNS } from "./wake";
 
@@ -89,8 +89,9 @@ function even(way: Vec3[], every: number): Vec3[] {
 export type Flow = {
   mesh: Mesh;
   /** `look`: how bright each family is. `lit`: how bright each line is (deal.ts). `power`: all of them. `run`: metres
-      driven, which carry the light back. `tail`: how far from the car it is seen, in metres. `wind`: where the air goes. */
-  set(o: { color: Vec3; look: FlowLook; lit: ArrayLike<number>; tail: number; power: number; time: number; run: number; wind: Vec3 }): void;
+      driven, which carry the light back. `tail`: how far from the car it is seen, in metres. `wind`: where the air goes.
+      `keep`: how much of the picture's left, and of its foot, they leave to the words, 0–1. */
+  set(o: { color: Vec3; look: FlowLook; lit: ArrayLike<number>; tail: number; power: number; time: number; run: number; wind: Vec3; keep?: [left: number, foot: number] }): void;
 };
 
 /** How bright the bursts are `s` metres along a line, 0–1. Each climbs to its head, which goes first. */
@@ -165,7 +166,7 @@ export function buildFlow(light = false): Flow {
     blendSrcAlpha: ZeroFactor,
     blendDstAlpha: OneFactor,
     side: DoubleSide,
-    uniforms: { ...AIR, uColor: { value: new Color() }, uLook: { value: new Vector4() }, uLit: { value: new Float32Array(LINES) }, uPower: { value: 1 }, uTime: { value: 0 }, uRun: { value: 0 }, uTail: { value: BEHIND }, uWind: { value: new Vector3(0, 0, 1) } },
+    uniforms: { ...AIR, uColor: { value: new Color() }, uLook: { value: new Vector4() }, uLit: { value: new Float32Array(LINES) }, uPower: { value: 1 }, uTime: { value: 0 }, uRun: { value: 0 }, uTail: { value: BEHIND }, uWind: { value: new Vector3(0, 0, 1) }, uKeep: { value: new Vector2() } },
     vertexShader: /* glsl */ `
       attribute vec3 onward, root;
       attribute vec4 about, way;
@@ -175,6 +176,7 @@ export function buildFlow(light = false): Flow {
       uniform float uTail;
       uniform vec3 uWind;
       varying float vAcross, vFar, vAlong, vPower, vSeed;
+      varying vec4 vAt;
       ${BURST}
       // Where a point of it is: held by the car, or loose, and gone with the air.
       vec3 at(vec3 p, vec3 w, float s) {
@@ -214,13 +216,15 @@ export function buildFlow(light = false): Flow {
         // It faces the camera, and swells where a burst's head is.
         float wide = way.w * (0.8 + 0.6 * fract(way.y * 5.7)) * (0.75 + 1.7 * bursts(way.x, way.y));
         here.xyz += normalize(cross(along, eye) + vec3(1e-7, 0.0, 0.0)) * way.z * max(wide, vFar * 0.0009);
-        gl_Position = projectionMatrix * viewMatrix * here;
+        gl_Position = vAt = projectionMatrix * viewMatrix * here;
       }`,
     fragmentShader: /* glsl */ `
       uniform vec3 uColor;
       uniform float uTime, uPower, uRun;
       varying float vAcross, vFar, vAlong, vPower, vSeed;
+      varying vec4 vAt;
       ${VEIL}
+      ${KEEP}
       ${BURST}
       void main() {
         float face = sqrt(max(0.0, 1.0 - vAcross * vAcross));
@@ -229,7 +233,7 @@ export function buildFlow(light = false): Flow {
         vec3 c = mix(uColor, vec3(dot(uColor, vec3(0.6))) + uColor, face * face * face * (0.2 + 0.6 * burst));
         // One that passes right by the lens would be a bar across the picture.
         float near = smoothstep(0.12, 0.7, vFar);
-        gl_FragColor = vec4(c * face * (0.3 + 4.2 * burst) * uPower, clamp(vPower, 0.0, 1.0) * near * (1.0 - veil(vFar)));
+        gl_FragColor = vec4(c * face * (0.3 + 4.2 * burst) * uPower, clamp(vPower, 0.0, 1.0) * near * keep(vAt) * (1.0 - veil(vFar)));
         #include <colorspace_fragment>
       }`,
   });
@@ -241,7 +245,7 @@ export function buildFlow(light = false): Flow {
   const u = material.uniforms;
   return {
     mesh,
-    set({ color, look, lit, tail, power, time, run, wind }) {
+    set({ color, look, lit, tail, power, time, run, wind, keep = [0, 0] }) {
       mesh.visible = power > 0.001 && look.some((v) => v > 0.001);
       u.uColor.value.setRGB(...color);
       u.uLook.value.set(...look);
@@ -251,6 +255,7 @@ export function buildFlow(light = false): Flow {
       u.uWind.value.set(...wind);
       u.uTime.value = time;
       u.uRun.value = run;
+      u.uKeep.value.set(...keep);
     },
   };
 }

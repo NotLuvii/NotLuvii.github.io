@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, Color, CustomBlending, DoubleSide, DynamicDrawUsage, Mesh, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial, Vector2, ZeroFactor } from "three";
 import type { Vec3 } from "../keyframes";
-import { AIR, VEIL } from "./air";
+import { AIR, KEEP, VEIL } from "./air";
 
 /* The racing line: one bold line through the whole lap, from the grid to the flag, that the car is always on. It lies on
    the road, and comes round out of the dark to the car and on ahead of it. Where the car falls it goes down with it,
@@ -122,10 +122,10 @@ export function buildRacingLine(light = false): RacingLine {
     fragmentShader: /* glsl */ `
       uniform vec3 uColor;
       uniform float uPower, uSolid, uTime, uRun, uGone, uAhead;
-      uniform vec2 uKeep;
       varying float vAcross, vAlong, vFar, vGlow;
       varying vec4 vAt;
       ${VEIL}
+      ${KEEP}
       void main() {
         float a = abs(vAcross);
         float soft = max(fwidth(vAcross), 0.02);
@@ -139,12 +139,8 @@ export function buildRacingLine(light = false): RacingLine {
         float there = mix(uAhead * 0.62, 1.0, driven);
         // It comes out of the dark, and goes back into it, at its two ends.
         float ends = smoothstep(${(-BACK).toFixed(1)}, ${(-BACK * 0.55).toFixed(2)}, vAlong) * (1.0 - smoothstep(${(ON * 0.5).toFixed(2)}, ${ON.toFixed(1)}, vAlong));
-        // It leaves the words their place.
-        vec2 seen = vAt.xy / vAt.w * 0.5 + 0.5;
-        float words = 1.0 - uKeep.x * (1.0 - smoothstep(0.30, 0.46, seen.x));
-        words *= 1.0 - uKeep.y * (1.0 - smoothstep(0.34, 0.5, seen.y));
         float near = smoothstep(0.5, 2.4, vFar);
-        float all = there * ends * words * near * (1.0 - veil(vFar)) * uPower;
+        float all = there * ends * keep(vAt) * near * (1.0 - veil(vFar)) * uPower;
         vec3 light = uColor * (core * (0.85 + 1.5 * runs) + glow * (0.3 + 0.7 * runs)) + vec3(dot(uColor, vec3(0.5))) * core * (0.12 + 1.3 * runs) * (1.0 - uSolid);
         vec3 paint = uColor * core;
         gl_FragColor = vec4(mix(light, paint, uSolid) * all, clamp(core * all, 0.0, 1.0) * uSolid);

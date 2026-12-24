@@ -258,7 +258,11 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       // In the paddock its line is the grid's red again.
       const line = hueOf(way.from).map((c, i) => c + (hueOf(way.to)[i] - c) * way.turn) as unknown as Vec3;
       const words = 1 - Math.min(1, way.flood * 4);
+      // The words are at the left where the car is at the right, and else along the foot.
+      const beside = Math.min(1, Math.max(0, shift / 0.2));
       const falling = way.falls && drop.x < 0;
+      // At the foot both the line and the lights along the car give way; at the left the panel's own shade covers the thin ones.
+      const foot = wide ? 0.8 * (1 - beside) * words : 0;
       racing.set({
         color: line,
         bends: look.bends,
@@ -268,12 +272,12 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
         time,
         run,
         gone: launch.gone,
-        // Where the skills are read, their lines are what to follow.
-        power: look.line * (0.4 + 0.6 * seen) * lit * (1 - 0.86 * way.free * (1 - Math.min(1, Math.abs(shift) / 0.8))),
+        // Where the skills are read, their lines are what to follow. Before the leap it is most of what there is to see.
+        power: look.line * (0.4 + 0.6 * seen) * lit * (1 - 0.86 * way.free * (1 - Math.min(1, Math.abs(shift) / 0.8))) * (way.to === LEAP.to ? 1 + 0.9 * way.flood : 1),
         solid: look.white,
         ahead: 1 - Math.min(1, 1.6 * (way.falls ? way.flood : 0)),
         lift: way.lift,
-        keep: wide ? [shift > 0.05 ? words : 0, 0] : [0, words],
+        keep: wide ? [beside * words, foot] : [0, words],
       });
       if (car) {
         const p = carAt(id, local, time, launch);
@@ -283,7 +287,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
         }
         open = p.open;
         apart = Object.keys(moved);
-        car.set({ at: [p.at[0], p.at[1] + way.lift, p.at[2]], turn: p.turn, open: p.open, apart: moved, squat: p.squat + way.push, sink: landing.sink, air: way.air, hang: hang(time, way.free, p.open, face, wide ? 1 : 0.5), eye: camera, time, steer: turned, scan: p.scan, roll: (p.drive + run) / WHEEL, hue: line, heat, lamp: p.lamp, flow: look.flow.map((v) => v * (1 - hush)) as unknown as FlowLook, lit: still ? stillLines(id) : deal.lit, tail: look.tail + (5 - look.tail) * Math.min(1, way.flood * 1.5), wind });
+        car.set({ at: [p.at[0], p.at[1] + way.lift, p.at[2]], turn: p.turn, open: p.open, apart: moved, squat: p.squat + way.push, sink: landing.sink, air: way.air, hang: hang(time, way.free, p.open, face, wide ? 1 : 0.5), eye: camera, time, steer: turned, scan: p.scan, roll: (p.drive + run) / WHEEL, hue: line, heat, lamp: p.lamp, flow: look.flow.map((v) => v * (1 - hush)) as unknown as FlowLook, lit: still ? stillLines(id) : deal.lit, tail: look.tail + (5 - look.tail) * Math.min(1, way.flood * 1.5), wind, keep: [0, foot] });
         // Its shadow lies under it, and thins as its floor comes away.
         const spot = floor.mesh.userData.car as number[];
         [spot[0], spot[1], spot[2], spot[3]] = [p.at[0], p.at[2], p.turn, 0.95 * (1 - 0.3 * p.open) * Math.max(0, 1 + way.floor / 5) * (1 - 0.6 * Math.min(1, way.lift))];

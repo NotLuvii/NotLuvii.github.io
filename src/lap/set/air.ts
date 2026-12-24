@@ -24,3 +24,12 @@ export const VEIL = /* glsl */ `
   uniform vec2 uAir;
   uniform vec3 uAirColor;
   float veil(float d) { return smoothstep(uAir.x, uAir.y, d); }`;
+
+/** The lights leave the words their place: how much of the picture's left, and of its foot, they give up (`uKeep`, 0–1),
+    where `at` is the point's clip position. */
+export const KEEP = /* glsl */ `
+  uniform vec2 uKeep;
+  float keep(vec4 at) {
+    vec2 seen = at.xy / at.w * 0.5 + 0.5;
+    return (1.0 - uKeep.x * (1.0 - smoothstep(0.30, 0.46, seen.x))) * (1.0 - uKeep.y * (1.0 - smoothstep(0.34, 0.5, seen.y)));
+  }`;

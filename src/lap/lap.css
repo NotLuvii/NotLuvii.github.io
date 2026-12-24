@@ -202,7 +202,7 @@ html[data-scene="ready"] .veil {
   position: absolute;
   inset: -2rem 0 0;
   z-index: -1;
-  background: linear-gradient(0deg, rgba(var(--shade), 0.62), rgba(var(--shade), 0.5) 55%, rgba(var(--shade), 0));
+  background: linear-gradient(0deg, rgba(var(--shade), 0.76), rgba(var(--shade), 0.66) 55%, rgba(var(--shade), 0));
 }
 .map ol {
   flex: 1;

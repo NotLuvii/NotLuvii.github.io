@@ -5,8 +5,9 @@ import { AIR, VEIL } from "./air";
 import { BODYLINES, type BodyLine } from "./bodylines";
 
 /* The lap's motif: light that runs along the lines of the car's bodywork, as smoke does in a wind tunnel. It comes
-   to the nose, holds to the car all the way back, and parts behind the tail. It belongs to the car, and goes where
-   the car goes. */
+   to the nose, holds to the car all the way back, and parts behind the tail. What is seen is mostly what runs: bursts of
+   light, each with a bright head and a long tail, over a faint line that shows the way. Off the car, where nothing
+   holds them, the lines whip as well. It belongs to the car, and goes where the car goes. */
 
 /** How bright each of the lines burns in a set. */
 export type FlowLook = [crease: number, flank: number, waist: number, spine: number];
@@ -20,6 +21,11 @@ const AHEAD = 1.5;
 const BEHIND = 5;
 /** Where in its tail's fan each strand goes: across, up, and how strong it is. The first is the line itself. */
 const STRANDS: [across: number, up: number, power: number][] = [[0, 0, 1], [0.13, 0.06, 0.5], [-0.05, 0.12, 0.35]];
+
+/** The bursts: how far apart, in metres, and how fast they go back along the car while it stands, in metres a second.
+    Long ones, and quicker, fainter ones between them, so that no two moments look the same. */
+export const BURSTS = { long: { apart: 2.7, speed: 3.4 }, quick: { apart: 1.9, speed: 5.2 } };
+const glsl = (v: number) => v.toFixed(3);
 
 /** One line's whole way, front to back, on the car's left side. `strand`: which of its tail's. */
 export function wayOf(name: BodyLine, strand = 0): Vec3[] {
@@ -41,12 +47,31 @@ export function wayOf(name: BodyLine, strand = 0): Vec3[] {
   return out;
 }
 
+/** How far along its line a strand leaves it, in metres: a burst goes on into all of them. */
+function start(name: BodyLine, strand: number): number {
+  if (strand === 0) return 0;
+  const [whole, own] = [wayOf(name), wayOf(name, strand)];
+  let s = 0;
+  for (let i = 1; i < whole.length && whole[i - 1][2] > own[0][2] + 1e-6; i++) s += Math.hypot(...whole[i].map((v, a) => v - whole[i - 1][a]));
+  return s;
+}
+
 export type Flow = {
   mesh: Mesh;
   /** `look`: how bright each line is. `power`: all of them. `run`: metres driven, which carry the light back. `tail`: how
       far behind the car it is seen, in metres. */
   set(o: { color: Vec3; look: FlowLook; tail: number; power: number; time: number; run: number }): void;
 };
+
+/** How bright the bursts are `s` metres along a line, 0–1. Each climbs to its head, which goes first. */
+const BURST = /* glsl */ `
+  float burst(float s, float apart, float speed, float seed) {
+    float x = fract((s - speed * uTime - uRun) / apart + seed);
+    return pow(x, 5.0) * smoothstep(1.0, 0.94, x);
+  }
+  float bursts(float s, float seed) {
+    return min(1.0, burst(s, ${glsl(BURSTS.long.apart)}, ${glsl(BURSTS.long.speed)}, seed) + 0.45 * burst(s, ${glsl(BURSTS.quick.apart)}, ${glsl(BURSTS.quick.speed)}, seed * 7.3));
+  }`;
 
 export function buildFlow(): Flow {
   const material = new ShaderMaterial({
@@ -63,18 +88,29 @@ export function buildFlow(): Flow {
     uniforms: { ...AIR, uColor: { value: new Color() }, uLook: { value: new Vector4() }, uPower: { value: 1 }, uTime: { value: 0 }, uRun: { value: 0 }, uTail: { value: BEHIND } },
     vertexShader: /* glsl */ `
       attribute vec3 line;
+      attribute vec2 way;
+      attribute vec3 middle;
+      uniform float uTime, uRun;
       uniform vec4 uLook;
       uniform float uTail;
-      varying float vFace, vFar, vAlong, vPower, vPhase;
+      varying float vFace, vFar, vAlong, vPower, vSeed;
+      ${BURST}
       void main() {
-        vAlong = position.z;
-        vPhase = line.x * 2.3;
+        vAlong = way.x;
+        vSeed = way.y;
         // Ahead of the nose it gathers out of the dark; behind the tail it thins into it.
         float ahead = 1.0 - smoothstep(2.1, 3.5, position.z);
         float behind = 1.0 - smoothstep(0.0, uTail, -1.9 - position.z);
         vec4 mine = vec4(equal(vec4(line.x), vec4(0.0, 1.0, 2.0, 3.0)));
         vPower = line.y * dot(mine, uLook) * ahead * behind * behind * line.z;
-        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        // It swells where a burst's head is.
+        vec3 p = middle + (position - middle) * (0.75 + 1.5 * bursts(way.x, way.y));
+        // Behind the tail it whips, more the further it is from what held it; ahead of the nose it wavers.
+        float loose = 0.11 * smoothstep(0.1, 3.2, -1.95 - p.z) + 0.035 * smoothstep(2.3, 3.4, p.z);
+        float beat = way.x * 2.6 - uTime * 7.5 + way.y * 40.0;
+        p.x += loose * (sin(beat) + 0.5 * sin(beat * 1.7 + 1.3));
+        p.y += loose * 0.7 * (sin(beat * 0.8 + 2.1) + 0.5 * sin(beat * 1.9));
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
         vFace = abs(dot(normalize(normalMatrix * normal), normalize(-mv.xyz)));
         vFar = length(mv.xyz);
         gl_Position = projectionMatrix * mv;
@@ -82,17 +118,17 @@ export function buildFlow(): Flow {
     fragmentShader: /* glsl */ `
       uniform vec3 uColor;
       uniform float uTime, uPower, uRun;
-      varying float vFace, vFar, vAlong, vPower, vPhase;
+      varying float vFace, vFar, vAlong, vPower, vSeed;
       ${VEIL}
+      ${BURST}
       void main() {
         float face = clamp(vFace, 0.0, 1.0);
-        // Long soft swells of light, going back along the car.
-        float swell = 0.5 + 0.5 * cos(vAlong * 1.7 + uTime * 0.9 + uRun * 0.35 + vPhase);
-        swell *= swell * swell;
-        vec3 c = mix(uColor, vec3(dot(uColor, vec3(0.6))) + uColor, pow(face, 5.0) * 0.5);
+        float burst = bursts(vAlong, vSeed);
+        // White-hot in a head's middle.
+        vec3 c = mix(uColor, vec3(dot(uColor, vec3(0.6))) + uColor, pow(face, 3.0) * (0.2 + 0.6 * burst));
         // One that passes right by the lens would be a bar across the picture.
         float near = smoothstep(0.12, 0.7, vFar);
-        gl_FragColor = vec4(c * pow(face, 1.3) * (0.7 + 1.9 * swell) * uPower, clamp(vPower, 0.0, 1.0) * near * (1.0 - veil(vFar)));
+        gl_FragColor = vec4(c * pow(face, 1.3) * (0.3 + 4.2 * burst) * uPower, clamp(vPower, 0.0, 1.0) * near * (1.0 - veil(vFar)));
         #include <colorspace_fragment>
       }`,
   });
@@ -103,14 +139,24 @@ export function buildFlow(): Flow {
         const curve = new CatmullRomCurve3(way.map(([x, y, z]) => new Vector3(side * x, y, z)), false, "centripetal");
         const segments = Math.round(curve.getLength() * 22);
         const tube = new TubeGeometry(curve, segments, THICK[name] * (strand ? 0.7 : 1), 5, false);
-        // Each knows which line it is, its strength, and how it comes on where it begins on the body.
+        // Each point knows which line it is, its strength, and how it comes on where it begins on the body.
         const about: number[] = [];
+        // How far along it each point is, whose burst it is, and the middle of the tube there.
+        const ways: number[] = [];
+        const middles: number[] = [];
+        const long = curve.getLength();
+        const seed = ((n * 2 + (side > 0 ? 0 : 1)) * 0.618034) % 1;
         const count = tube.getAttribute("position").count;
         for (let i = 0; i < count; i++) {
           const along = Math.floor(i / 6) / segments;
+          ways.push(start(name, strand) + along * long, seed);
+          const m = curve.getPointAt(Math.min(1, along));
+          middles.push(m.x, m.y, m.z);
           about.push(n, power, strand || n > 1 ? Math.min(1, along * (strand ? 5 : 9)) : 1);
         }
         tube.setAttribute("line", new Float32BufferAttribute(about, 3));
+        tube.setAttribute("way", new Float32BufferAttribute(ways, 2));
+        tube.setAttribute("middle", new Float32BufferAttribute(middles, 3));
         return tube;
       }),
     ),

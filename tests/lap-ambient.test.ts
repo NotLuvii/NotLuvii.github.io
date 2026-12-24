@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AMBIENT_FPS, breath, frameCost, frameGate, restReady } from "../src/lap/ambient";
+import { breath, frameCost, frameGate, LIGHT_FPS, restFps, restReady } from "../src/lap/ambient";
 import { parseFlags } from "../src/lap/flags";
 
 /** How many of `seconds` of 120 Hz frames the gate lets through, asking for `want` every time. */
@@ -17,14 +17,15 @@ describe("the frame gate", () => {
   });
 
   it("caps every frame at 30 a second on low", () => {
-    expect(granted("low", "motion")).toBeLessThanOrEqual(AMBIENT_FPS);
-    expect(granted("low", "motion")).toBeGreaterThanOrEqual(AMBIENT_FPS - 1);
+    expect(granted("low", "motion")).toBeLessThanOrEqual(LIGHT_FPS);
+    expect(granted("low", "motion")).toBeGreaterThanOrEqual(LIGHT_FPS - 1);
   });
 
-  it("draws at most 30 frames a second at rest, on every tier", () => {
+  it("at rest, draws 60 frames a second, so that what flows does so smoothly, and 30 on low", () => {
+    expect([restFps("high"), restFps("med"), restFps("low")]).toEqual([60, 60, 30]);
     for (const tier of ["low", "med", "high"] as const) {
-      expect(granted(tier, "ambient"), tier).toBeLessThanOrEqual(AMBIENT_FPS);
-      expect(granted(tier, "ambient"), tier).toBeGreaterThanOrEqual(AMBIENT_FPS - 1);
+      expect(granted(tier, "ambient"), tier).toBeLessThanOrEqual(restFps(tier));
+      expect(granted(tier, "ambient"), tier).toBeGreaterThanOrEqual(restFps(tier) - 1);
     }
   });
 
@@ -49,7 +50,7 @@ describe("the frame gate on a slow device", () => {
         if (i >= 300) n++;
       }
     }
-    expect(n / 5).toBeGreaterThanOrEqual(AMBIENT_FPS - 1);
+    expect(n / 5).toBeGreaterThanOrEqual(LIGHT_FPS - 1);
   });
 
   it("starts the life at rest once the loading settles, or 8 seconds after the first frame if it hasn't", () => {
@@ -103,7 +104,7 @@ describe("the frame gate on a slow device", () => {
         if (i >= 420) n++;
       }
     }
-    expect(n).toBeGreaterThanOrEqual(AMBIENT_FPS * 3 - 1);
+    expect(n).toBeGreaterThanOrEqual(LIGHT_FPS * 3 - 1);
   });
 });
 

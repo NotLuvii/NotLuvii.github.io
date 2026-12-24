@@ -1,11 +1,13 @@
 import { isLight, type Tier } from "./tier";
 
 /* The lap's life at rest: how often it draws when nothing scrolls, and the camera's breathing. A reader
-   parked on a chapter still sees the grain and the dust move, at a film's pace rather than the
-   screen's, so resting costs a quarter of a 120 Hz screen's frames. */
+   parked on a chapter still sees the light run along the car, smoothly: at 60 frames a second, half a 120 Hz
+   screen's, and at 30 on the light tiers. */
 
-/** Frames a second when nothing moves, on every tier; and the light tiers' cap on every frame. */
-export const AMBIENT_FPS = 30;
+/** The light tiers' cap on every frame, a second. */
+export const LIGHT_FPS = 30;
+/** Frames a second when nothing scrolls. */
+export const restFps = (tier: Tier) => (isLight(tier) ? LIGHT_FPS : 60);
 /** A frame this close to the interval counts: screens tick a little early or late. */
 export const SLACK_MS = 1;
 
@@ -18,13 +20,13 @@ export const REST_SHARE = 0.5;
 const MAX_COST = 250;
 
 /** Decides, frame by frame, whether to draw: "motion" (the camera moved, or something asked for a redraw)
-    always draws, except on the light tiers, which never draw more than AMBIENT_FPS a second; "ambient" (only
-    time moved) draws at most AMBIENT_FPS a second, and less on a device slow enough that resting would
+    always draws, except on the light tiers, which never draw more than LIGHT_FPS a second; "ambient" (only
+    time moved) draws at most restFps a second, and less on a device slow enough that resting would
     otherwise take more than REST_SHARE of the main thread. Report each drawn frame's cost with `cost`. */
 export type FrameGate = { (now: number, want: "motion" | "ambient"): boolean; cost(ms: number): void };
 
 export function frameGate(tier: Tier): FrameGate {
-  const interval = 1000 / AMBIENT_FPS - SLACK_MS;
+  const interval = 1000 / restFps(tier) - SLACK_MS;
   let last = -Infinity;
   let avg = NaN;
   const gate = ((now: number, want: "motion" | "ambient") => {

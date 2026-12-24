@@ -190,7 +190,7 @@ test.describe("the look", () => {
     test.slow();
     await open(page, "&q=med", { live: true });
     await frame(page, 1);
-    // At rest the lap still draws, at a film's pace, so the grain lives: once its loading has settled.
+    // At rest the lap still draws, so the grain lives: once its loading has settled.
     await settled(page);
     const before = await page.evaluate(() => window.__lap!.frames);
     await expect.poll(() => page.evaluate(() => window.__lap!.frames), { timeout: 15_000 }).toBeGreaterThan(before);
@@ -270,6 +270,41 @@ test.describe("the look", () => {
     expect(await restingChange(page, 500)).toBeGreaterThan(0.001);
     await open(page, "&q=low&fx=none");
     expect(await restingChange(page, 500)).toBe(0);
+  });
+
+  test("the light runs along the car while nobody scrolls", async ({ page }) => {
+    test.slow();
+    /** The picture's brightness at each project's name, by the lap's clock. The camera holds still: only what runs by
+        that clock can differ. No passes, so no grain. */
+    const at = async (time: number) => {
+      await open(page, `&q=low&fx=none&time=${time}`);
+      const seen: Record<string, number[]> = {};
+      for (const stop of ["f1-simulator", "lap-delta", "pit-lane"]) {
+        await goTo(page, PANELS.find((p) => p.stop === stop)!.t);
+        seen[stop] = await page.evaluate(
+          () =>
+            new Promise<number[]>((resolve) => {
+              window.__lap!.redraw();
+              requestAnimationFrame(() => {
+                const gl = document.getElementById("gl") as HTMLCanvasElement;
+                const c = document.createElement("canvas");
+                [c.width, c.height] = [480, Math.round((480 * gl.height) / gl.width)];
+                const ctx = c.getContext("2d", { willReadFrequently: true })!;
+                ctx.drawImage(gl, 0, 0, c.width, c.height);
+                const d = ctx.getImageData(0, 0, c.width, c.height).data;
+                resolve(Array.from({ length: d.length / 4 }, (_, i) => Math.max(d[i * 4], d[i * 4 + 1], d[i * 4 + 2])));
+              });
+            }),
+        );
+      }
+      return seen;
+    };
+    const [a, b] = [await at(10), await at(10.25)];
+    for (const stop of Object.keys(a)) {
+      // By more than a tenth of the scale, where it can't be missed.
+      const share = a[stop].filter((v, i) => Math.abs(v - b[stop][i]) > 25).length / a[stop].length;
+      expect.soft(share, stop).toBeGreaterThan(0.004);
+    }
   });
 
   test("the vignette darkens the corners", async ({ page }) => {

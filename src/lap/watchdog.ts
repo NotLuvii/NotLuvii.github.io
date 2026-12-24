@@ -1,4 +1,4 @@
-import { AMBIENT_FPS, SLACK_MS } from "./ambient";
+import { LIGHT_FPS, SLACK_MS } from "./ambient";
 import { isLight, type Tier } from "./tier";
 
 /* Notices a device that can't keep up while the lap moves, and asks for less: one quality tier down at a
@@ -24,7 +24,7 @@ const BELOW: Partial<Record<Tier, Tier>> = { high: "med", med: "low", low: "min"
     so 40 ms on a 75 Hz screen, where two refreshes fall just short of the cap. */
 const lowBest = (refreshMs: number) => {
   const refresh = Math.min(refreshMs, MAX_REFRESH_MS);
-  return Math.ceil((1000 / AMBIENT_FPS - SLACK_MS) / refresh) * refresh;
+  return Math.ceil((1000 / LIGHT_FPS - SLACK_MS) / refresh) * refresh;
 };
 
 export type Watchdog = {

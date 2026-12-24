@@ -492,7 +492,7 @@ function boot() {
       offer.at(stops[focused].id);
     }
     panels.update(scrollFromT(progress.value, bounds));
-    sound.update({ t: progress.value, velocity: progress.velocity, chapter: debug.chapter, launch: world.launch });
+    sound.update({ t: progress.value, velocity: progress.velocity, chapter: debug.chapter, launch: world.launch, since: world.landing.since });
     // A screen whose frame changed (the lap moved, or a frame came in) draws the lap.
     if (screens?.update(progress.value)) stage.stale = true;
     // Once the finish is black, the pointer sways nothing that can be seen.

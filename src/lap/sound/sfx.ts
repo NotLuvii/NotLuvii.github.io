@@ -2,10 +2,11 @@ import { AudioProcessor } from "@audiorective/core";
 import { WARP } from "../look/warp";
 import { rng } from "../random";
 import type { Cue } from "./cues";
+import { sampleFor, type SoundName } from "./files";
 import { midiHz } from "./mix";
 
-/* The lap's moments and the interface's clicks, synthesized as they happen: one-shot nodes built per
-   call and let go when they end. No samples, so nothing to license or download. */
+/* The lap's moments and the interface's clicks: one-shot nodes built per call and let go when they end. Each
+   moment is synthesized as it happens, or played from Luvneet's recording of it once that has loaded. */
 
 /** A second of seeded white noise, shared by every noisy sound in a context. */
 function noise(ctx: BaseAudioContext): AudioBuffer {
@@ -18,7 +19,7 @@ function noise(ctx: BaseAudioContext): AudioBuffer {
 /** The shortest time between two of the same moment, seconds: a sector line no oftener than the warp
     fires; a screen's shutter often enough for each of a steady pass through the pit lane (about 0.4 s apart),
     not so often that scrolling to and fro at a screen rattles it; the rest at most once a second. */
-const GAP: Record<Cue, number> = { lights: 1, sector: WARP.cooldown, verdict: 1, garage: 0.2, finish: 1, light: 0.15, launch: 1 };
+const GAP: Record<Cue, number> = { lights: 1, sector: WARP.cooldown, verdict: 1, garage: 0.2, finish: 1, light: 0.15, launch: 1, drop: 0.5, downshift: 1 };
 
 /** One sound being built: its sources (it is let go when the last ends) and its envelope. */
 type Voice = { at: number; env: GainNode; sources: AudioScheduledSourceNode[] };
@@ -30,6 +31,7 @@ export class Sfx extends AudioProcessor {
   private readonly _send: GainNode;
   private readonly _noise: AudioBuffer;
   private readonly _last: Partial<Record<Cue, number>> = {};
+  private readonly _samples: Partial<Record<SoundName, AudioBuffer>> = {};
   private _voices = 0;
 
   constructor(ctx: BaseAudioContext) {
@@ -54,15 +56,25 @@ export class Sfx extends AudioProcessor {
     return this._voices;
   }
 
-  /** Sounds `cue` at `strength` (0–1), unless the same moment sounded less than its gap ago. Returns
-      whether it played. */
-  play(cue: Cue, strength = 1): boolean {
+  /** Takes the recording of a moment, to play from now on. */
+  load(name: SoundName, buffer: AudioBuffer): void {
+    this._samples[name] = buffer;
+  }
+
+  /** Sounds `cue` at `strength` (0–1), unless the same moment sounded less than its gap ago. `index` is which
+      project's screen has come round. Returns whether it played: a downshift is only ever a recording. */
+  play(cue: Cue, strength = 1, index = 0): boolean {
     const now = this.context.currentTime;
+    const name = sampleFor(cue, index);
+    const sample = name && this._samples[name];
+    if (!sample && cue === "downshift") return false;
     const last = this._last[cue];
     if (last !== undefined && now - last < GAP[cue]) return false;
     this._last[cue] = now;
     const v = this._voice(now, cue === "finish" ? 0.5 : 0.2);
-    this[cue](v, Math.max(0, Math.min(1, strength)));
+    const k = Math.max(0, Math.min(1, strength));
+    if (sample) this._sample(v, sample, k);
+    else if (cue !== "downshift") this[cue](v, k);
     this._launch(v);
     return true;
   }
@@ -105,6 +117,42 @@ export class Sfx extends AudioProcessor {
     s.stop(stop);
     v.sources.push(s);
     return s;
+  }
+
+  /** A recording, as it is. */
+  private _sample(v: Voice, buffer: AudioBuffer, strength: number): void {
+    v.env.gain.setValueAtTime(strength, v.at);
+    const s = new AudioBufferSourceNode(this.context, { buffer });
+    s.connect(v.env);
+    s.start(v.at);
+    v.sources.push(s);
+  }
+
+  /** The car landing on its tyres after a drop: a thud with the suspension's give in it, and the grit it throws up. */
+  private drop(v: Voice): void {
+    const t = v.at;
+    const g = v.env.gain;
+    g.setValueAtTime(1, t);
+    // The body meets the ground, and again, softer, as it comes back down on its springs.
+    for (const [at, level, hz] of [[0, 0.9, 92], [0.21, 0.3, 74]]) {
+      const env = new GainNode(this.context, { gain: 0 });
+      env.connect(v.env);
+      env.gain.setValueAtTime(0, t + at);
+      env.gain.linearRampToValueAtTime(level, t + at + 0.006);
+      env.gain.exponentialRampToValueAtTime(0.0001, t + at + 0.4);
+      const o = this._osc(v, "sine", hz, t + at, t + at + 0.42, env);
+      o.frequency.setValueAtTime(hz, t + at);
+      o.frequency.exponentialRampToValueAtTime(34, t + at + 0.3);
+    }
+    const grit = new BiquadFilterNode(this.context, { type: "lowpass", frequency: 1800 });
+    const env = new GainNode(this.context, { gain: 0 });
+    grit.connect(env).connect(v.env);
+    grit.frequency.setValueAtTime(1800, t);
+    grit.frequency.exponentialRampToValueAtTime(260, t + 0.5);
+    env.gain.setValueAtTime(0, t);
+    env.gain.linearRampToValueAtTime(0.4, t + 0.01);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + 0.7);
+    this._noiseSource(v, t, t + 0.72, grit);
   }
 
   /** Five short blips half a second apart, then a low swell: lights out. */

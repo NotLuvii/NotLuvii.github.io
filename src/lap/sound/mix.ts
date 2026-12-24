@@ -63,5 +63,10 @@ export const speedLift = (velocity: number) => 2 ** (2 * Math.min(1, Math.abs(ve
 /** The filter's cutoff at lap progress t and scroll velocity, never above 12 kHz. */
 export const cutoffAt = (t: number, velocity: number) => Math.min(12000, moodAt(t).cutoff * speedLift(velocity));
 
+/** The most Luvneet's song is ever opened to, Hz: it is heard as from the next garage along, all the way round. */
+export const SONG_TOP = 1400;
+/** The song's filter: the chapter's, opened by speed half as far as the site's own music, and never past muffled. */
+export const songCutoffAt = (t: number, velocity: number) => Math.min(SONG_TOP, moodAt(t).cutoff * Math.sqrt(speedLift(velocity)));
+
 /** A MIDI note's frequency, Hz (A4 = 69 = 440 Hz). */
 export const midiHz = (n: number) => 440 * 2 ** ((n - 69) / 12);

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { BEATS, globalT } from "../src/lap/chapters";
 import { screenFrame } from "../src/lap/screens";
-import { cuesBetween, finishCues, VERDICT_LOCAL, type Cue } from "../src/lap/sound/cues";
+import { cuesBetween, finishCues, landingCue, VERDICT_LOCAL, type Cue } from "../src/lap/sound/cues";
 
 const PROJECTS = BEATS["pit-lane"];
 /** The cues heard on a steady drive from `a` to `b` in `steps` frames, counted by name. */
@@ -19,7 +19,7 @@ function drive(a: number, b: number, steps = 4000) {
 
 describe("the lap's moments, between two points of it", () => {
   it("a steady lap forward sounds each moment once", () => {
-    expect(drive(0, 1)).toEqual({ sector: 6, verdict: 1, garage: PROJECTS, finish: 1 });
+    expect(drive(0, 1)).toEqual({ sector: 6, verdict: 1, garage: PROJECTS, finish: 1, downshift: 2 });
   });
 
   it("going backwards sounds the sector lines, and the lights back at the grid", () => {
@@ -43,6 +43,13 @@ describe("the lap's moments, between two points of it", () => {
     expect(finishCues(at(0, 0.1), at(0, 0.4))).toEqual([]);
     // Scrolled back: nothing sounds as it is undone.
     for (const [a, b] of [[at(0, 0.4), at(0, 0.1)], [at(0, 0.1), at(3)], [at(3), at(1)], [at(2), at(2)]]) expect(finishCues(a, b)).toEqual([]);
+  });
+
+  it("the car's landing sounds once, and only on the way forward", () => {
+    expect(landingCue({ t: 0.1, since: NaN }, { t: 0.101, since: 0.02 })).toEqual(["drop"]);
+    expect(landingCue({ t: 0.101, since: 0.02 }, { t: 0.102, since: 0.04 })).toEqual([]);
+    expect(landingCue({ t: 0.102, since: 1.49 }, { t: 0.102, since: NaN })).toEqual([]);
+    expect(landingCue({ t: 0.12, since: NaN }, { t: 0.11, since: 1.4 })).toEqual([]);
   });
 
   it("the verdict sounds where the recording shows it", () => {

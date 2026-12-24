@@ -3,7 +3,7 @@
 Luvneet Bamrah's portfolio, live at **https://notluvii.github.io**.
 
 The site is a racing car, taken apart to show how it works, seen over one lap that the visitor drives by
-scrolling. The car drives from each chapter to the next, and stops at a close, lit set: the start lights, then
+scrolling. The car drops or drives from each chapter to the next, and stops at a close, lit set: the start lights, then
 three tools I built that explain each answer they give (an F1 race simulator that shows the odds behind the
 result, Lap Delta, which finds where one driver gains time on another, and a vehicle counter that boxes and
 numbers what it counted). Then come the pit lane (a scam detector, a resume analyzer and a stock tracker), the
@@ -36,11 +36,17 @@ There are two pages, and each links to the other:
   car does; `src/lap/set/` builds them. There is no scenery and no horizon: behind every set is lit haze. The
   hues are the ones a race is read by: the start lights' red, caution's yellow, the pit wall's blue, go's
   green, the fastest lap's purple and the garage's white, all a little muted, with embers at the finish.
-- **The car drives between chapters.** Its part clicks back on and it pulls away; the camera follows it down the
-  road, with streaks of light going by at track level; it passes under a gantry that names the next stop, where
-  the colour turns; and it brakes into the next set, whose screen comes down beside it. It follows the scroll, so
-  it plays both ways, at any speed. The car stays at the middle of the world and the road runs under it
-  (`src/lap/look/passage.ts`, `src/lap/set/world.ts`, `src/lap/set/stream.ts`).
+- **The car drops, or drives, between chapters.** Into the three sectors and the paddock the floor opens and it
+  falls, light streaming up past it, while the next colour rises from below; it lands on its tyres, sinks on its
+  suspension and throws up spray, in real time (`src/lap/set/landing.ts`). Into the pit lane and out to the finish
+  it drives, with streaks of light at track level, under a gantry that names the next stop. Both follow the
+  scroll, so they play both ways, at any speed. The car stays at the middle of the world and the sets move past
+  it (`src/lap/look/passage.ts`, `src/lap/set/world.ts`, `src/lap/set/stream.ts`).
+- **One thing to look at.** While there are words to read, the camera walks round the car, in neutral light that
+  shows its shape; the chapter's colour stays in the haze, the floor and the lines. The car and the words keep to
+  their own sides of the frame, and a project's screen leaves before its limitation is read
+  (`src/lap/path.ts`, held to it by `tests/lap-clear.test.ts`). Tyres, a pit wall and a catch fence pass soft and
+  close to the lens on wide screens (`src/lap/set/near.ts`).
 - **Five lights, then go.** At the finish the camera locks. Each step of the scroll, about one notch of a
   wheel, lights a column of lamps; the sixth puts them out and the car launches in real time, out of the frame
   and into black (`src/lap/set/launch.ts`). Scrolling back undoes it.
@@ -88,10 +94,16 @@ on that device (`localStorage`, key `lap-sound`); a visitor who scrolls on witho
 again next visit. No audio code downloads before sound is turned on (`src/lap/sound/sound.ts` is its own
 chunk), and browsers only let it start from the visitor's own click, tap or key.
 
-Everything is synthesized in the browser with audiorective (`src/lap/sound/`): a slow pad and a soft
+Sounds come from two places. What `src/lap/sound/files/` holds is played from there: a song, streamed and kept
+muffled the whole lap (never opened past 1,400 Hz); a V10 whose loops follow the scroll speed; and recordings for
+the launch, the landings, the downshifts and the garage. `npm run sounds` makes those files from the originals in
+`Documents/Portfolio sounds`, and leaves out any without a line in that folder's `licences.txt`. For whatever isn't
+there, the site makes its own sound.
+
+That is synthesized in the browser with audiorective (`src/lap/sound/`): a slow pad and a soft
 pulse in each chapter's own chord, through a low-pass filter that each chapter sets (the vehicle
 counter's is the most muffled) and that opens as the scroll speeds up; the start lights, a whoosh
-at each sector line, the scam detector's verdict, each project's screen, the finish, and its lights and
+at each sector line, the car's thud as it lands from a drop, the scam detector's verdict, each project's screen, the finish, and its lights and
 launch; and very quiet clicks
 for buttons and sheets, all through a generated room. A hidden tab goes quiet; turning sound off stops
 the pulse's clock and suspends the audio. A visitor who chose sound before hears it from their first
@@ -210,7 +222,8 @@ Libraries: [three.js](https://threejs.org) (MIT) and [GSAP](https://gsap.com) (G
 which visitors download with the models; glTF Transform and the meshoptimizer encoder (MIT) at build time only.
 The lap's sound, downloaded only by a visitor who turns it on: [audiorective](https://www.npmjs.com/package/@audiorective/core)
 (`@audiorective/core` and `@audiorective/clock`, MIT) with its dependencies alien-signals (MIT) and immer (MIT). Every sound
-is synthesized in the browser, so there are no audio files to license.
+is synthesized in the browser for now, so there are no audio files to license. The tool that prepares recordings
+(`npm run sounds`) encodes them with [lamejs](https://www.npmjs.com/package/@breezystack/lamejs) (LGPL-3.0), at build time only.
 
 The race car: this work is based on
 ["2004 Ferrari F2004"](https://sketchfab.com/3d-models/2004-ferrari-f2004-827e64acecba4f008759ae30a5bfeecc) by

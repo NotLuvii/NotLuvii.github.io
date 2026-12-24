@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { checkerCopy, pit } from "../src/content";
 import { axe } from "./helpers";
@@ -289,6 +290,11 @@ const MOODS: Record<string, { cutoff: number; chord: number[] }> = {
   contact: { cutoff: 5000, chord: [45, 52, 61, 64] },
 };
 
+/** Whether Luvneet's song plays in place of the music made here: then there is no chord, and it stays muffled. */
+const SONG = existsSync("src/lap/sound/files/music.mp3");
+const SONG_TOP = 1400;
+const restsAt = (id: string) => (SONG ? Math.min(SONG_TOP, MOODS[id].cutoff) : MOODS[id].cutoff);
+
 /** Scrolls to a chapter's middle and waits until the lap has come to rest there. (`atRest` alone can pass
     before the lap has seen the new scroll position, while its old target still equals where it is.) */
 const arrive = async (page: Page, id: string) => {
@@ -309,9 +315,9 @@ test.describe("the music follows the lap", () => {
       await arrive(page, id);
       const want = MOODS[id];
       await expect
-        .poll(async () => Math.abs((await sound(page)).cutoff / want.cutoff - 1), { timeout: 15_000, message: `${id} cutoff` })
+        .poll(async () => Math.abs((await sound(page)).cutoff / restsAt(id) - 1), { timeout: 15_000, message: `${id} cutoff` })
         .toBeLessThan(0.05);
-      expect((await sound(page)).chord, `${id} chord`).toEqual(want.chord);
+      expect((await sound(page)).chord, `${id} chord`).toEqual(SONG ? [] : want.chord);
     }
   });
 
@@ -331,6 +337,7 @@ test.describe("the music follows the lap", () => {
       most = Math.max(most, (await sound(page)).cutoff);
     }
     expect(most).toBeGreaterThan(1.5 * 800);
+    if (SONG) expect(most).toBeLessThanOrEqual(1.01 * SONG_TOP);
     // Back in Sector 2 and at rest, the filter closes to the chapter's own again.
     await arrive(page, "lap-delta");
     await expect.poll(async () => Math.abs((await sound(page)).cutoff / 800 - 1), { timeout: 15_000 }).toBeLessThan(0.05);
@@ -366,8 +373,10 @@ test.describe("the lap's moments", () => {
     await startSound(page);
     await driveToFinish(page, 1 / 8);
     // With time held still a lamp may light with the next, so at least one sounds (each by itself: tests/lap-sound-cues.test.ts).
-    const { light, ...rest } = await cues(page);
-    expect(rest).toEqual({ lights: 1, sector: 6, verdict: 1, garage: pit.length, finish: 1, launch: 1 });
+    const { light, downshift, ...rest } = await cues(page);
+    expect(rest).toEqual({ lights: 1, sector: 6, verdict: 1, garage: pit.length, finish: 1, launch: 1, drop: 4 });
+    // Only ever a recording: one for each line the car drives over, when there is one.
+    expect(downshift ?? 0).toBe(existsSync("src/lap/sound/files/v10-downshift.mp3") ? 2 : 0);
     expect(light).toBeGreaterThanOrEqual(1);
     expect(light).toBeLessThanOrEqual(5);
     expect((await sound(page)).peakMax).toBeLessThan(1);
@@ -552,6 +561,7 @@ test.describe("sound that keeps its word", () => {
   });
 
   test("turning sound off stops its clock", async ({ page }) => {
+    test.skip(existsSync("src/lap/sound/files/music.mp3"), "the song keeps its own time");
     await page.addInitScript(() => {
       const w = window as unknown as { __workers: number; Worker: typeof Worker };
       w.__workers = 0;

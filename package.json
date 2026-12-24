@@ -15,9 +15,11 @@
     "budget": "node tools/budget.mjs",
     "art": "node tools/art.mjs",
     "brand": "node tools/brand.mjs",
+    "sounds": "node tools/sounds.mjs",
     "textures": "node tools/textures.mjs"
   },
   "devDependencies": {
+    "@breezystack/lamejs": "^1.2.7",
     "@gltf-transform/core": "^4.5.1",
     "@gltf-transform/extensions": "^4.5.1",
     "@gltf-transform/functions": "^4.5.1",

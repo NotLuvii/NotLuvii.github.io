@@ -26,7 +26,7 @@ export type SoundDebug = {
 export type SoundSwitch = {
   /** Called every frame with where the lap is: hides the card once the visitor leaves the grid, and
       keeps the debug readings current. */
-  update(s: { t: number; velocity: number; chapter: number; launch: { lit: number; gone: number } }): void;
+  update(s: { t: number; velocity: number; chapter: number; launch: { lit: number; gone: number }; since: number }): void;
   readonly debug: SoundDebug;
 };
 
@@ -74,7 +74,7 @@ export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promis
   // Set at each start or resume: the director begins again from wherever the lap is then.
   let fresh = false;
   // Where the lap was at its last frame.
-  let seen = { t: 0, velocity: 0, launch: { lit: 0, gone: 0 } };
+  let seen = { t: 0, velocity: 0, launch: { lit: 0, gone: 0 }, since: NaN };
   let module: Promise<SoundModule> | null = null;
   // The visitor's latest wish; every press bumps `seq`, so only the last one acts.
   let want = false;
@@ -308,13 +308,13 @@ export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promis
 
   let readAt = 0;
   return {
-    update({ t, velocity, chapter, launch }) {
+    update({ t, velocity, chapter, launch, since }) {
       // Past the grid without choosing: the card goes, unremembered, and the next visit asks again.
       if (chapter >= 1) {
         left = true;
         hideCard();
       }
-      seen = { t, velocity, launch };
+      seen = { t, velocity, launch, since };
       direct(seen);
       // The debug readings, at most ten a second (the lap calls this every frame while the tab shows).
       const now = performance.now();

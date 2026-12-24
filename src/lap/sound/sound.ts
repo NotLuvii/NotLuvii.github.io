@@ -1,9 +1,11 @@
-import { createEngine } from "@audiorective/core";
+import { createEngine, loadAudioBuffer } from "@audiorective/core";
 import { isLight, type Tier } from "../tier";
 import type { Cue } from "./cues";
 import { Master, Room } from "./master";
+import { FILES, type SoundName } from "./files";
 import { MOODS, type Mood } from "./mix";
 import { Music } from "./music";
+import { Ambience, Song, V10 } from "./recorded";
 import { Sfx, Ui } from "./sfx";
 
 export { createDirector, type Director } from "./director";
@@ -24,7 +26,13 @@ export type Sound = {
   /** The pulse's hat, 0–1 (it ticks as the scroll speeds up). */
   hat(level: number): void;
   /** Sounds one of the lap's moments. */
-  play(cue: Cue, strength?: number): void;
+  play(cue: Cue, strength?: number, index?: number): void;
+  /** The engine: its revs (0–1), and whether the car is there. */
+  engine(revs: number, there: boolean): void;
+  /** How much of the garage is heard, 0–1. */
+  ambience(amount: number): void;
+  /** It is Luvneet's song that plays, not the music made here. */
+  readonly song: boolean;
   /** A quiet interface sound. */
   ui(kind: "click" | "open" | "close"): void;
   /** RMS and peak of what is leaving for the speakers. */
@@ -34,7 +42,7 @@ export type Sound = {
   /** Every moment and interface sound played this visit, by name (interface sounds as ui-click, ui-open,
       ui-close). A moment held back by its gap isn't counted. */
   readonly counts: Readonly<Record<string, number>>;
-  /** The pad's chord (MIDI notes). */
+  /** The pad's chord (MIDI notes); none when the song plays. */
   readonly chord: number[];
   /** The music's filter cutoff as it plays now (Hz). */
   readonly cutoffHz: number;
@@ -46,13 +54,19 @@ export function createSound(ctx: AudioContext, tier: Tier): Sound {
     (c, { defineGraph }) => {
       const master = new Master(c);
       const room = new Room(c, isLight(tier) ? 1.2 : 2.4);
-      const music = new Music(c, MOODS.grid);
+      const music = FILES.music ? null : new Music(c, MOODS.grid);
+      const song = FILES.music ? new Song(c, FILES.music, MOODS.grid.cutoff) : null;
+      const score = (song ?? music)!;
+      const v10 = new V10(c);
+      const ambience = new Ambience(c);
       const sfx = new Sfx(c);
       const ui = new Ui(c);
       defineGraph(
         () => [
-          [music, master],
-          [music.send, room],
+          [score, master],
+          [score.send, room],
+          [v10, master],
+          [ambience, master],
           [sfx, master],
           [sfx.send, room],
           [ui, master],
@@ -61,27 +75,55 @@ export function createSound(ctx: AudioContext, tier: Tier): Sound {
         ],
         { compensate: false },
       );
-      return { master, room, music, sfx, ui };
+      return { master, room, music, song, score, v10, ambience, sfx, ui };
     },
     { context: ctx },
   );
-  const { master, music, sfx, ui } = engine;
+  const { master, music, song, score, v10, ambience, sfx, ui } = engine;
   const counts: Record<string, number> = {};
+  // Each recording as it arrives; one that doesn't leaves the sound made here in its place, or nothing.
+  const { music: _streamed, ...rest } = FILES;
+  for (const [name, url] of Object.entries(rest) as [SoundName, string][])
+    void loadAudioBuffer(ctx, url)
+      .then((b) => {
+        if (name === "v10-idle" || name === "v10-low" || name === "v10-high") v10.load(name.slice(4) as "idle" | "low" | "high", b);
+        else if (name === "garage") ambience.load(b);
+        else sfx.load(name, b);
+      })
+      .catch(() => {});
+  // iOS lets a song start only inside a gesture, and by now that one is over: the next takes it up.
+  let playing = false;
+  const again = () => void play();
+  const listen = (on: boolean) => {
+    for (const e of ["pointerup", "touchend", "keydown"]) document[on ? "addEventListener" : "removeEventListener"](e, again, true);
+  };
+  async function play() {
+    listen(false);
+    if (song && playing && !(await song.start()) && playing) listen(true);
+  }
   const count = (name: string) => (counts[name] = (counts[name] ?? 0) + 1);
   return {
     start() {
-      music.start();
+      music?.start();
+      playing = true;
+      void play();
       master.fade(true);
     },
     stop() {
       master.fade(false);
-      music.stop();
+      music?.stop();
+      playing = false;
+      listen(false);
+      song?.stop();
     },
-    mood: (m) => music.mood(m),
-    cutoff: (hz) => music.setCutoff(hz),
-    hat: (level) => (music.pulse.params.hat.value = level),
-    play(cue, strength) {
-      if (sfx.play(cue, strength)) count(cue);
+    mood: (m) => music?.mood(m),
+    cutoff: (hz) => score.setCutoff(hz),
+    hat: (level) => void (music && (music.pulse.params.hat.value = level)),
+    engine: (revs, there) => v10.set(revs, there),
+    ambience: (amount) => ambience.set(amount),
+    song: !!song,
+    play(cue, strength, index) {
+      if (sfx.play(cue, strength, index)) count(cue);
     },
     ui(kind) {
       ui[kind]();
@@ -93,10 +135,10 @@ export function createSound(ctx: AudioContext, tier: Tier): Sound {
     },
     counts,
     get chord() {
-      return music.pad.notes;
+      return music?.pad.notes ?? [];
     },
     get cutoffHz() {
-      return music.params.cutoff.read();
+      return score.params.cutoff.read();
     },
   };
 }

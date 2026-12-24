@@ -502,13 +502,20 @@ test.describe("the look", () => {
     await open(page, "&q=med&fx=tone,bloom,dof,streaks");
     await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toEqual(["tone", "bloom", "dof", "streaks"]);
     const after = await opening();
-    // Where the streaks add light: the longest unbroken run across, against the longest down.
+    // Where the streaks add light: the longest run across, against the longest down. One pixel can lie right at the limit
+    // and fall either side of it from one drawing to the next, so a gap of one doesn't end a run.
     const { W, lum } = after;
     const H = lum.length / W;
     const lit = (x: number, y: number) => lum[y * W + x] - before.lum[y * W + x] > 0.01;
     const longest = (lines: number, length: number, at: (line: number, i: number) => boolean) => {
       let best = 0;
-      for (let line = 0; line < lines; line++) for (let i = 0, run = 0; i < length; i++) best = Math.max(best, (run = at(line, i) ? run + 1 : 0));
+      for (let line = 0; line < lines; line++)
+        for (let i = 0, from = -1, last = -9; i < length; i++) {
+          if (!at(line, i)) continue;
+          if (i - last > 2) from = i;
+          last = i;
+          best = Math.max(best, i - from + 1);
+        }
       return best;
     };
     const across = longest(H, W, (y, x) => lit(x, y));

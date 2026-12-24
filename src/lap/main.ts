@@ -11,6 +11,7 @@ import { createWarp, isCut } from "./look/warp";
 import { updateHud } from "./hud";
 import { createPanels } from "./panels";
 import { mountCursor } from "./cursor";
+import { SONG } from "./sound/song";
 import { mountSound, type SoundDebug } from "./sound/switch";
 import { KEYFRAMES, PATH } from "./path";
 import { Progress, Spring2 } from "./progress";
@@ -142,6 +143,8 @@ function boot() {
   // A jump (a deep link, ?s, the page settling at load) puts the camera straight there,
   // rather than flying the lap between.
   let jumped = true;
+  // The lap was put where it is since the last drawn frame.
+  let cut = false;
   const settle = () => {
     progress.target = tFromBounds(scrollY, bounds);
     progress.snap();
@@ -238,7 +241,7 @@ function boot() {
     firstFrame: new Promise((r) => (firstFrame = r)),
   });
   // Sound is off until the visitor chooses it; its code loads only once they do.
-  const sound = mountSound(document, { tier, load: () => import("./sound/sound"), ask: loader.gone });
+  const sound = mountSound(document, { tier, load: () => import("./sound/sound"), song: SONG, ask: loader.gone });
   // Read as each frame ends: a reflection made between frames is no part of either.
   let drawn = { calls: 0, triangles: 0 };
   const debug: LapDebug = {
@@ -293,6 +296,7 @@ function boot() {
             return stage.post.add(createDof(stage.renderer, tier === "high" ? 1 : 0.5));
           })
           .then(() => {
+            world.soften();
             stage.stale = true;
           })
           .catch((e: unknown) => console.warn("The depth of field didn't load, so the lap draws without it.", e))
@@ -501,6 +505,7 @@ function boot() {
     warpStrength = fx.includes("warp") ? warp.step(progress.value, progress.velocity, dt, jumped || first) : 0;
     if (jumped) {
       jumped = false;
+      cut = true;
       stage.stale = true;
     }
     // The finish counts its lights and launches the car in its own time, and a landing settles in its.
@@ -519,7 +524,8 @@ function boot() {
     if (!stage.lost && !document.hidden && want && gate(now, want)) {
       swapTier?.();
       swapTier = undefined;
-      world.set(progress.value, flags.still ? time + 10 : time, pose.pos, { still: flags.still, scroll: progress.target, there: loaded() && html.dataset.scene === "ready", raised: raised?.parts });
+      world.set(progress.value, flags.still ? time + 10 : time, pose.pos, { still: flags.still, scroll: progress.target, there: loaded() && html.dataset.scene === "ready", cut, raised: raised?.parts });
+      cut = false;
       drawnTarget = progress.target;
       const { black } = world.launch;
       if (black !== drawnBlack) canvas.style.opacity = String(1 - (drawnBlack = black));

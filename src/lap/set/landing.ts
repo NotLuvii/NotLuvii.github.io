@@ -34,11 +34,12 @@ export function createLanding() {
   let since = NaN;
   let was: { line: number | undefined; x: number } = { line: undefined, x: NaN };
   return {
-    /** The lap is `x` screens past chapter line `line` (none, where the car drives), `dt` seconds on. */
-    step(line: number | undefined, x: number, dt: number): Landing {
+    /** The lap is `x` screens past chapter line `line` (none, where the car drives), `dt` seconds on. `cut`: it was put
+        there at once, so nothing fell. */
+    step(line: number | undefined, x: number, dt: number, cut = false): Landing {
       const falls = line !== undefined && line === was.line && was.x < LAND && x >= LAND && x - was.x < NEAR;
       // A frame late: it touched down somewhere within the last one.
-      if (falls) since = Math.min(dt, 1 / 30);
+      if (falls && !cut) since = Math.min(dt, 1 / 30);
       else if (line === undefined || line !== was.line || x < LAND) since = NaN;
       else since += Math.min(dt, 0.1);
       was = { line, x };

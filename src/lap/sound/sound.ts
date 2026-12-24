@@ -27,6 +27,8 @@ export type Sound = {
   hat(level: number): void;
   /** Sounds one of the lap's moments. */
   play(cue: Cue, strength?: number, index?: number): void;
+  /** Fades out one of the lap's moments that is still sounding. */
+  hush(cue: Cue): void;
   /** The engine: its revs (0–1), and whether the car is there. */
   engine(revs: number, there: boolean): void;
   /** How much of the garage is heard, 0–1. */
@@ -48,14 +50,15 @@ export type Sound = {
   readonly cutoffHz: number;
 };
 
-/** Builds the lap's sound in `ctx` (already started in the visitor's gesture). */
-export function createSound(ctx: AudioContext, tier: Tier): Sound {
+/** Builds the lap's sound in `ctx` (already started in the visitor's gesture). `tape`: the player with Luvneet's
+    song in it. If the song can't be had the lap goes on without music; the rest still sounds. */
+export function createSound(ctx: AudioContext, tier: Tier, tape: HTMLAudioElement | null): Sound {
   const engine = createEngine(
     (c, { defineGraph }) => {
       const master = new Master(c);
       const room = new Room(c, isLight(tier) ? 1.2 : 2.4);
-      const music = FILES.music ? null : new Music(c, MOODS.grid);
-      const song = FILES.music ? new Song(c, FILES.music, MOODS.grid.cutoff) : null;
+      const music = tape ? null : new Music(c, MOODS.grid);
+      const song = tape ? new Song(ctx, tape, MOODS.grid.cutoff) : null;
       const score = (song ?? music)!;
       const v10 = new V10(c);
       const ambience = new Ambience(c);
@@ -91,15 +94,16 @@ export function createSound(ctx: AudioContext, tier: Tier): Sound {
         else sfx.load(name, b);
       })
       .catch(() => {});
-  // iOS lets a song start only inside a gesture, and by now that one is over: the next takes it up.
+  // A browser may still not let the song start by itself: then the visitor's next gestures try, until one does.
   let playing = false;
   const again = () => void play();
   const listen = (on: boolean) => {
-    for (const e of ["pointerup", "touchend", "keydown"]) document[on ? "addEventListener" : "removeEventListener"](e, again, true);
+    for (const e of ["pointerup", "touchend", "click", "keydown"]) document[on ? "addEventListener" : "removeEventListener"](e, again, true);
   };
   async function play() {
-    listen(false);
-    if (song && playing && !(await song.start()) && playing) listen(true);
+    if (!song || !playing) return;
+    const plays = await song.start();
+    listen(!plays && playing);
   }
   const count = (name: string) => (counts[name] = (counts[name] ?? 0) + 1);
   return {
@@ -115,10 +119,12 @@ export function createSound(ctx: AudioContext, tier: Tier): Sound {
       playing = false;
       listen(false);
       song?.stop();
+      sfx.hush();
     },
     mood: (m) => music?.mood(m),
     cutoff: (hz) => score.setCutoff(hz),
     hat: (level) => void (music && (music.pulse.params.hat.value = level)),
+    hush: (cue) => sfx.hush(cue),
     engine: (revs, there) => v10.set(revs, there),
     ambience: (amount) => ambience.set(amount),
     song: !!song,

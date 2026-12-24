@@ -7,7 +7,7 @@ import { projectAt } from "../projects";
 import type { Vec3 } from "../keyframes";
 import { PIT } from "../path";
 import { ledPanel, panelTexture } from "./led";
-import { buildNear } from "./near";
+import { buildNear, type Near } from "./near";
 import { buildTrails, type Trails } from "./trails";
 import { beside, HUES, lightsLit, lowered, screenUp } from "./sets";
 import { ROW, ROWS } from "./tower";
@@ -17,7 +17,7 @@ import { ROW, ROWS } from "./tower";
 /** Where a set is in its chapter: `into` screens past its start, `left` before its end (either is below 0 while
     the car is still on its way there, or gone). `lit`: the finish's lamps, 0–5 (launch.ts). */
 export type Moment = { local: number; into: number; left: number; time: number; started: number; lit: number };
-export type SetProps = { group: Group; trails?: Trails; near?: Group; update(m: Moment): void };
+export type SetProps = { group: Group; trails?: Trails; near?: Near; update(m: Moment): void };
 
 const METAL = new MeshStandardMaterial({ name: "set:metal", color: 0x17171a, roughness: 0.42, metalness: 0.7 });
 /** Painted matt: what stands by a strong lamp, and would only catch it as a smear. */
@@ -311,7 +311,14 @@ export function buildSet(stop: StopId): SetProps {
   const set = build(stop);
   fuse(set.group);
   set.near = buildNear(stop);
-  if (set.near) set.group.add(set.near);
+  if (set.near) {
+    const { near, update } = set;
+    set.group.add(near.group);
+    set.update = (m) => {
+      update(m);
+      near.stand(m.local);
+    };
+  }
   set.group.traverse((o) => {
     if (o instanceof Mesh && (o.material instanceof MeshStandardMaterial || o.material instanceof MeshBasicMaterial)) dissolve(o.material);
   });

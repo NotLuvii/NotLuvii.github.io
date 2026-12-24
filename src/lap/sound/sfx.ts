@@ -22,7 +22,7 @@ function noise(ctx: BaseAudioContext): AudioBuffer {
 const GAP: Record<Cue, number> = { lights: 1, sector: WARP.cooldown, verdict: 1, garage: 0.2, finish: 1, light: 0.15, launch: 1, drop: 0.5, downshift: 1 };
 
 /** One sound being built: its sources (it is let go when the last ends) and its envelope. */
-type Voice = { at: number; env: GainNode; sources: AudioScheduledSourceNode[] };
+type Voice = { cue: Cue; at: number; env: GainNode; sources: AudioScheduledSourceNode[] };
 
 /** The lap's moments: the start lights, each sector line, the scam verdict, the projects' screens, the finish.
     Each plays through the master, with a little of it sent to the room. */
@@ -32,7 +32,8 @@ export class Sfx extends AudioProcessor {
   private readonly _noise: AudioBuffer;
   private readonly _last: Partial<Record<Cue, number>> = {};
   private readonly _samples: Partial<Record<SoundName, AudioBuffer>> = {};
-  private _voices = 0;
+  /** What is still sounding. */
+  private readonly _live = new Set<Voice>();
 
   constructor(ctx: BaseAudioContext) {
     const out = new GainNode(ctx, { gain: 0.32 });
@@ -53,7 +54,7 @@ export class Sfx extends AudioProcessor {
   }
   /** Moments still sounding. */
   get voices(): number {
-    return this._voices;
+    return this._live.size;
   }
 
   /** Takes the recording of a moment, to play from now on. */
@@ -71,7 +72,7 @@ export class Sfx extends AudioProcessor {
     const last = this._last[cue];
     if (last !== undefined && now - last < GAP[cue]) return false;
     this._last[cue] = now;
-    const v = this._voice(now, cue === "finish" ? 0.5 : 0.2);
+    const v = this._voice(cue, now, cue === "finish" ? 0.5 : 0.2);
     const k = Math.max(0, Math.min(1, strength));
     if (sample) this._sample(v, sample, k);
     else if (cue !== "downshift") this[cue](v, k);
@@ -79,23 +80,38 @@ export class Sfx extends AudioProcessor {
     return true;
   }
 
-  private _voice(at: number, send: number): Voice {
+  /** Fades out what is still sounding of `cue`, or of everything: a launch the visitor has scrolled back from, or
+      whatever would otherwise wait, half played, for sound to be turned on again. */
+  hush(cue?: Cue): void {
+    const now = this.context.currentTime;
+    for (const v of this._live) {
+      if (cue && v.cue !== cue) continue;
+      const g = v.env.gain;
+      const level = g.value;
+      g.cancelScheduledValues(now);
+      g.setValueAtTime(level, now);
+      g.linearRampToValueAtTime(0, now + 0.15);
+      for (const s of v.sources) s.stop(now + 0.16);
+    }
+  }
+
+  private _voice(cue: Cue, at: number, send: number): Voice {
     const env = new GainNode(this.context, { gain: 0 });
     const toRoom = new GainNode(this.context, { gain: send });
     env.connect(this._out);
     env.connect(toRoom).connect(this._send);
-    return { at: at + 0.01, env, sources: [] };
+    return { cue, at: at + 0.01, env, sources: [] };
   }
 
   private _launch(v: Voice): void {
-    this._voices++;
+    this._live.add(v);
     let left = v.sources.length;
     for (const s of v.sources) {
       s.onended = () => {
         s.disconnect();
         if (--left === 0) {
           v.env.disconnect();
-          this._voices--;
+          this._live.delete(v);
         }
       };
     }

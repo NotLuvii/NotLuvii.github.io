@@ -23,6 +23,11 @@ describe("the landing", () => {
     const put = createLanding();
     put.step(1, -3, 1 / 60);
     expect(put.step(1, LAND + 0.8, 1 / 60).busy).toBe(false);
+    // Taken there at once, however near it was: the keyboard's focus moving on to the section's words.
+    const cut = createLanding();
+    cut.step(1, LAND - 0.2, 1 / 60);
+    expect(cut.step(1, LAND + 0.4, 1 / 60, true).busy).toBe(false);
+    expect(cut.step(1, LAND + 0.41, 1 / 60).busy).toBe(false);
     const back = createLanding();
     back.step(1, LAND + 0.3, 1 / 60);
     expect(back.step(1, LAND - 0.02, 1 / 60).busy).toBe(false);

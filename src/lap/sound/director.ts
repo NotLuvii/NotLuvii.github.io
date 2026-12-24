@@ -50,6 +50,8 @@ export function createDirector(sound: Sound, projects: number): Director {
       const cut = isCut(last, t);
       for (const cue of cuesBetween(last, t, projects)) sound.play(cue, cue === "sector" && !cut ? speed : 1, projectAt(chapterAt(t).local, projects));
       for (const cue of finishCues(was, launch)) sound.play(cue);
+      // The car is back, or on its way back: its launch is undone.
+      if (launch.gone < was.gone) sound.hush("launch");
       for (const cue of landingCue({ t: last, since: landed }, { t, since })) sound.play(cue);
       was = launch;
       landed = since;

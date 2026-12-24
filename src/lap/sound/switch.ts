@@ -62,13 +62,15 @@ function activates(e: Event): boolean {
     loads only then, or ahead of time for a visitor who chose sound before. Nothing in the sound can stop
     the lap: any fault turns sound off and says so. A first visit's card waits for `ask` (the loader, whose
     place it takes). */
-export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promise<SoundModule>; ask: Promise<void> }): SoundSwitch {
+export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promise<SoundModule>; song?: string; ask: Promise<void> }): SoundSwitch {
   const debug: SoundDebug = { choice: "unset", state: "none", contexts: 0, pads: 0, cutoff: 0, chord: [], cues: {}, level: 0, peak: 0, peakMax: 0, voices: 0 };
   const toggle = doc.querySelector<HTMLButtonElement>("[data-sound]");
   const card = doc.querySelector<HTMLElement>("[data-entry]");
   const store = storage();
 
   let ctx: AudioContext | null = null;
+  // The song's player. iOS lets one play only once it has been loaded or started inside a gesture.
+  let tape: HTMLAudioElement | null = null;
   let sound: Sound | null = null;
   let director: Director | null = null;
   // Set at each start or resume: the director begins again from wherever the lap is then.
@@ -105,6 +107,13 @@ export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promis
         ctx = new AudioContext({ latencyHint: "balanced" });
         debug.contexts++;
         ctx.addEventListener("statechange", settle);
+        if (opts.song) {
+          tape = new Audio();
+          tape.preload = "auto";
+          tape.loop = true;
+          tape.src = opts.song;
+          tape.load();
+        }
       }
       void ctx.resume().catch(() => {});
       return true;
@@ -155,7 +164,7 @@ export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promis
       if (mine !== seq || !want || !ctx) return refresh();
       try {
         if (!sound) {
-          sound = m.createSound(ctx, opts.tier);
+          sound = m.createSound(ctx, opts.tier, tape);
           director = m.createDirector(sound, pit.length);
           debug.pads++;
         }

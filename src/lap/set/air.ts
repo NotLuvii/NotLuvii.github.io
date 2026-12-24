@@ -10,6 +10,8 @@ export const AIR = { uAir: { value: new Vector2(7, 30) }, uAirColor: { value: ne
     as a dark shape until its set went, and then vanish. */
 export function dissolve<M extends MeshBasicMaterial | MeshStandardMaterial>(material: M): M {
   material.transparent = true;
+  // Else three.js draws a two-sided one twice, back and front, now that it is see-through.
+  material.forceSinglePass = true;
   material.onBeforeCompile = thin;
   return material;
 }

@@ -1,4 +1,4 @@
-import { AudioProcessor, BufferPlayer, FilePlayer, type SchedulableParam } from "@audiorective/core";
+import { AudioProcessor, BufferPlayer, type SchedulableParam } from "@audiorective/core";
 import { among, engineAt, seamless } from "./engine-mix";
 
 /* What plays from Luvneet's recordings for as long as sound is on: the song, streamed and muffled; the V10's
@@ -16,20 +16,20 @@ function glide(p: SchedulableParam, now: number, to: number, seconds: number): v
 export class Song extends AudioProcessor<{ cutoff: SchedulableParam }> {
   /** How long the master takes to fade out, and a little: only then is the song paused. */
   private static readonly PAUSE_MS = 280;
-  private readonly _player: FilePlayer;
+  private readonly _tape: HTMLAudioElement;
   private readonly _out: GainNode;
   private readonly _send: GainNode;
   private _target: number;
   private _pausing: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(ctx: AudioContext, src: string, cutoff: number) {
+  constructor(ctx: AudioContext, tape: HTMLAudioElement, cutoff: number) {
     const first = new BiquadFilterNode(ctx, { type: "lowpass", Q: 0.5, frequency: cutoff });
     const second = new BiquadFilterNode(ctx, { type: "lowpass", Q: 0.9, frequency: cutoff });
     const out = new GainNode(ctx, { gain: 0.6 });
     const send = new GainNode(ctx, { gain: 0.12 });
-    const player = new FilePlayer(ctx, { src, loop: true, preload: "auto" });
+    const player = new MediaElementAudioSourceNode(ctx, { mediaElement: tape });
     super(ctx, ({ param }) => ({ params: { cutoff: param({ default: cutoff, bind: first.frequency }) } }));
-    this._player = player;
+    this._tape = tape;
     this._out = out;
     this._send = send;
     this._second = second;
@@ -67,17 +67,19 @@ export class Song extends AudioProcessor<{ cutoff: SchedulableParam }> {
       in the next one. */
   async start(): Promise<boolean> {
     clearTimeout(this._pausing);
-    await this._player.play().catch(() => {});
-    return !this._player.audio.paused;
+    return this._tape.play().then(
+      () => true,
+      () => false,
+    );
   }
   stop(): void {
     clearTimeout(this._pausing);
-    this._pausing = setTimeout(() => this._player.pause(), Song.PAUSE_MS);
+    this._pausing = setTimeout(() => this._tape.pause(), Song.PAUSE_MS);
   }
 
   override destroy(): void {
     clearTimeout(this._pausing);
-    this._player.destroy();
+    this._tape.pause();
     super.destroy();
   }
 }

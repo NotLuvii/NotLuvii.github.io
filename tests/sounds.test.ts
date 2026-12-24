@@ -1,16 +1,31 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { SOUNDS } from "../src/lap/sound/files";
-import { level, mp3, plan, SPECS } from "../tools/sounds.mjs";
+import { apart, level, mp3, plan, SPECS } from "../tools/sounds.mjs";
 
 describe("npm run sounds", () => {
   it("knows the same names as the site", () => expect(Object.keys(SPECS)).toEqual([...SOUNDS]));
 
   it("makes only what it knows and what has a licence", () => {
     const p = plan(["music.wav", "V10-Low.FLAC", "car-drop.mp3", "garage.wav", "holiday.wav", "licences.txt", "What to put here.txt"], "music: my own song\nv10-low - recorded by A. Person, CC0\ncar-drop\n");
-    expect(p.make).toEqual([{ name: "music", file: "music.wav" }, { name: "v10-low", file: "V10-Low.FLAC" }]);
+    expect(p.make).toMatchObject([{ name: "music", file: "music.wav" }, { name: "v10-low", file: "V10-Low.FLAC" }]);
     expect(p.unlicensed).toEqual(["car-drop.mp3", "garage.wav"]);
     expect(p.unknown).toEqual(["holiday.wav"]);
+  });
+
+  it("takes a licence line only for the very name, and only when it says something", () => {
+    const of = (file: string, line: string) => plan([file], line).make.length;
+    expect(of("music.wav", "music: Night Drive by A. Person, CC BY 4.0")).toBe(1);
+    expect(of("music.wav", "music.wav = my own song")).toBe(1);
+    expect(of("garage.wav", "garage - freesound, CC0")).toBe(1);
+    for (const line of ["music-video: CC0", "music video - CC0", "musical: CC0", "music:", "music", "music: ?", "music: no licence yet", "music: unknown", "music: TODO"]) expect(of("music.wav", line), line).toBe(0);
+    expect(of("garage.wav", "garage door - CC0")).toBe(0);
+  });
+
+  it("never writes among the originals", () => {
+    expect(apart("C:/a/originals", "C:/b/files")).toBe(true);
+    for (const [a, b] of [["C:/a", "C:/a"], ["C:/a", "C:/a/files"], ["C:/a/originals", "C:/a"]]) expect(apart(a, b), `${a} ${b}`).toBe(false);
+    expect(apart("C:/a", "C:/ab")).toBe(true);
   });
 
   it("levels a sound without clipping it, and drops the silence before a hit", () => {

@@ -1,15 +1,15 @@
 /**
  * `npm run sounds [from] [to]`: the site's copies of Luvneet's recordings.
  *
- * Reads the originals (WAV, FLAC, MP3, OGG or M4A) from Documents/Portfolio sounds, under the names in SPECS
+ * Reads the originals (WAV, FLAC, MP3 or OGG) from Documents/Portfolio sounds, under the names in SPECS
  * and nothing else, and writes src/lap/sound/files/<name>.mp3; what is no longer there is removed. The build
  * picks up whichever files exist. Each needs a line in the folder's licences.txt that begins with its name:
  * one without is left out, as everything on the site is public. The originals are only ever read, and are
  * decoded in a browser's sandbox, as they come from elsewhere.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, parse, resolve } from "node:path";
+import { isAbsolute, join, parse, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Mp3Encoder } from "@breezystack/lamejs";
 
@@ -31,7 +31,25 @@ export const SPECS = {
   "pass-by": SHOT,
 };
 const RATE = 44100;
-const KINDS = [".wav", ".flac", ".mp3", ".ogg", ".m4a"];
+const KINDS = [".wav", ".flac", ".mp3", ".ogg"];
+
+/** What a line of licences.txt says about a sound: its very name (its ending too, or not), a `:`, `=` or dash, then
+    the source and licence. Undefined when it is about something else, or says there is none. */
+function says(line, id) {
+  const m = /^(.+?)(?:\.\w{3,4})?\s*(?::|=|\s[-–—])\s*(.*)$/.exec(line);
+  if (!m || m[1].trim().toLowerCase() !== id) return undefined;
+  const about = m[2].trim();
+  return about.length < 3 || /^(no|none|unknown|todo|tbd|\?)/i.test(about) ? undefined : about;
+}
+
+/** Whether two folders have nothing to do with each other: neither is the other, or inside it. */
+export function apart(a, b) {
+  const inside = (x, y) => {
+    const r = relative(x, y);
+    return r === "" || (!r.startsWith("..") && !isAbsolute(r));
+  };
+  return !inside(resolve(a), resolve(b)) && !inside(resolve(b), resolve(a));
+}
 
 /** Which of the folder's files are sounds the site knows, and which of those have a licence line. */
 export function plan(files, licences) {
@@ -43,10 +61,9 @@ export function plan(files, licences) {
     const id = name.trim().toLowerCase();
     if (!Object.hasOwn(SPECS, id)) out.unknown.push(file);
     else {
-      // The name, then something said about it.
-      const said = lines.some((l) => l.toLowerCase().startsWith(id) && /^[\s:,–-]+\S/.test(l.slice(id.length)) && l.length > id.length + 4);
+      const said = lines.map((l) => says(l, id)).find(Boolean);
       if (!said) out.unlicensed.push(file);
-      else if (!out.make.some((m) => m.name === id)) out.make.push({ name: id, file });
+      else if (!out.make.some((m) => m.name === id)) out.make.push({ name: id, file, said });
     }
   }
   return out;
@@ -86,6 +103,7 @@ async function main() {
   for (const f of unknown) console.log(`left out, not a name the site knows: ${f}`);
   for (const f of unlicensed) console.log(`left out, no line in licences.txt that begins with its name: ${f}`);
   mkdirSync(to, { recursive: true });
+  if (!apart(realpathSync(from), realpathSync(to))) throw new Error("The site's copies can't go in with the originals: they would replace them.");
   for (const f of readdirSync(to)) if (Object.hasOwn(SPECS, parse(f).name) && f.endsWith(".mp3") && !make.some((m) => `${m.name}.mp3` === f)) rmSync(join(to, f));
   if (!make.length) return console.log(`nothing to make from ${from}`);
 
@@ -96,8 +114,9 @@ async function main() {
     let bytes = Buffer.alloc(0);
     await page.route("**/*", (r) => (r.request().url().endsWith("/sound") ? r.fulfill({ body: bytes }) : r.fulfill({ contentType: "text/html", body: "" })));
     await page.goto("http://sounds.localhost/");
-    for (const { name, file } of make) {
+    for (const { name, file, said } of make) {
       const spec = SPECS[name];
+      try {
       bytes = readFileSync(join(from, file));
       const parts = await page.evaluate(
         async ({ rate, channels }) => {
@@ -123,7 +142,13 @@ async function main() {
       });
       const done = mp3(level(samples, spec), spec.kbps);
       writeFileSync(join(to, `${name}.mp3`), done);
-      console.log(`${name}.mp3  ${(samples[0].length / RATE).toFixed(1)} s  ${(done.length / 1024).toFixed(0)} KB`);
+      console.log(`${name}.mp3  ${(samples[0].length / RATE).toFixed(1)} s  ${(done.length / 1024).toFixed(0)} KB  (${said})`);
+      } catch (e) {
+        // The rest are still made.
+        rmSync(join(to, `${name}.mp3`), { force: true });
+        process.exitCode = 1;
+        console.error(`${file} can't be read as sound, so it is left out: ${String(e.message).split("\n")[0]}`);
+      }
     }
   } finally {
     await browser.close();

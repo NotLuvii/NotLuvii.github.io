@@ -27,7 +27,7 @@ export type World = {
   /** Sets the stage for lap progress t, `time` seconds on the ambient clock, seen from `camera`. `still`: the
       clock stands, so what runs in time (the launch) follows the scroll. `scroll`: the lap progress the
       scroll asks for, which the camera follows. `there`: the scene is in, so the finish may play. `raised`: parts the pointer holds up, 0–1 each. */
-  set(t: number, time: number, camera: Vec3, o: { still: boolean; scroll: number; there?: boolean; raised?: Record<string, number> }): void;
+  set(t: number, time: number, camera: Vec3, o: { still: boolean; scroll: number; there?: boolean; cut?: boolean; raised?: Record<string, number> }): void;
   /** The finish: its lamps, and the car's launch. */
   readonly launch: Launch;
   /** The car coming down after a drop. */
@@ -42,6 +42,8 @@ export type World = {
   dress(maps: Parameters<Floor["dress"]>[0]): void;
   resize(width: number, height: number): void;
   retier(tier: Tier): void;
+  /** The depth of field is in: what passes close to the lens may be there, soft. */
+  soften(): void;
   /** Draws every set once more than it shows, so their shaders are known before their chapters come. */
   all(show: boolean): void;
   /** Makes one more set's reflections ahead of its chapter: false when all are made. */
@@ -83,10 +85,11 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
   }
   // What passes close to the lens is only there where the depth of field softens it, on a screen wide enough for
   // the words to stand beside the car.
-  const near = [...sets.values()].flatMap((s) => (s.near ? [s.near] : []));
-  let soft = !isLight(tier);
+  const near = [...sets.values()].flatMap((s) => (s.near ? [s.near.group] : []));
+  let light = isLight(tier);
+  let soft = false;
   let wide = true;
-  const frame = () => near.forEach((g) => (g.visible = soft && wide));
+  const frame = () => near.forEach((g) => (g.visible = soft && wide && !light));
   frame();
   const studios = createStudios(renderer, isLight(tier) ? 128 : 256);
   const fog = new Fog(0, 8, 30);
@@ -114,7 +117,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
     get landing() {
       return landing;
     },
-    set(t, time, camera, { still, scroll, there = true, raised = {} }) {
+    set(t, time, camera, { still, scroll, there = true, cut = false, raised = {} }) {
       const { index, local } = chapterAt(t);
       const id = ids[index];
       if (Number.isNaN(started)) started = time;
@@ -129,7 +132,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       // At the finish each column of lamps lights the set a little more, and lights out leaves it dim.
       // On the way there and back the light goes with the colour, so that nothing jumps on the line.
       const drop = dropAt(t);
-      landing = still ? landings.still(drop.line, drop.x) : landings.step(drop.line, drop.x, dt);
+      landing = still ? landings.still(drop.line, drop.x) : landings.step(drop.line, drop.x, dt, cut);
       const finishing = way.from !== way.to && way.to === ids[FINISH] ? way.turn : index === FINISH ? 1 : 0;
       const lit = 1 + (0.16 + 0.168 * launch.lit - 1) * finishing;
       const seen = way.shade;
@@ -220,13 +223,20 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
     },
     retier(next) {
       floor.retier(next);
-      soft = !isLight(next);
+      light = isLight(next);
+      frame();
+    },
+    soften() {
+      soft = true;
       frame();
     },
     all(show) {
       for (const [id, s] of sets) s.group.visible = show || shown.includes(id);
       stream.mesh.visible = gate.group.visible = spray.points.visible = show;
       if (show) floor.mesh.visible = true;
+      // Compiled with the rest, so that nothing is when the blur they wait for comes, or the screen turns.
+      if (show && !light) near.forEach((g) => g.traverse((o) => (o.visible = true)));
+      else frame();
     },
     ahead: () => studios.next(ids.map((id) => LOOKS[id].studio)),
     refresh: () => studios.clear(),

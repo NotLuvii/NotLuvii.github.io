@@ -49,7 +49,7 @@ There are two pages, and each links to the other:
   wall's blue, go's green, the fastest lap's purple, all a little muted, with embers at the finish. The paddock is the
   exception, and all white (`src/lap/set/room.ts`).
 - **Light along the bodywork.** The lines of light hold to the car's own lines, from the nose to the tail and off it, as
-  smoke does in a wind tunnel (`src/lap/set/flow.ts`). They are traced off the model by `npm run bodylines`. The car is lit
+  smoke does in a wind tunnel, in bursts that run while nobody scrolls (`src/lap/set/flow.ts`). They are traced off the model by `npm run bodylines`. The car is lit
   as in a studio: thin strips that run its length, so that their reflections draw its shape.
 - **The car drops, or drives, between chapters.** Into the first sector and the paddock the floor opens and it
   falls, light streaming up past it; it lands on its tyres, sinks on its

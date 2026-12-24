@@ -50,6 +50,8 @@ const SHADE = /* glsl */ `
 const SHADE_COAT = /* glsl */ `
   #ifdef USE_CLEARCOAT
     clearcoatSpecularIndirect *= mix(0.04, 1.0, seenSky);
+    // A lamp is a point, and varnish would mirror it as one, bright enough to flare: the strips do the shining.
+    clearcoatSpecularDirect *= 0.06;
   #endif`;
 
 /** The sweep: a bright edge, and a glow that fades behind it. */

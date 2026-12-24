@@ -18,12 +18,14 @@ import { ALL_FX, type FxName } from "./fx";
 import type { Grade } from "./grade";
 import { fullScreenTriangle } from "./shaders";
 
-/** What a frame of the look needs beyond the camera: the chapter's grade, the warp's strength (0–1), the
+/** What a frame of the look needs beyond the camera: the chapter's grade, the warp's strength (0–1), how
+    fast the camera swings across the picture (−1 to 1, swings.ts), the
     focus distance in metres, a seed that changes with each drawn frame (grain, dither), and the ambient
     clock in seconds (the lens's drift; it stands still with ?still). */
 export type LookFrame = {
   grade: Grade;
   warp: number;
+  rush?: number;
   focus: number;
   seed: number;
   time: number;
@@ -131,6 +133,7 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
       u.uGain.value.set(...f.grade.gain);
       u.uTint.value.set(...f.grade.tint);
       u.uWarp.value = f.warp;
+      u.uRush.value = f.rush ?? 0;
       u.uFlash.value.set(...f.grade.lamp);
       u.uBloomStrength.value = BLOOM.strength * f.grade.bloom;
       u.uSeed.value = f.seed % 1024;

@@ -149,9 +149,26 @@ describe("the lap page as written at build time", () => {
 
   it("gives each tool's known limitation a panel of its own, as its track limits", () => {
     for (const c of chapters) {
-      expect(panels(c.id)[1]).toContain(`<h3 class="subtitle">${esc(lap.limits)}</h3>`);
-      expect(panels(c.id)[1]).toContain(esc(c.limitation));
+      expect(panels(c.id)[2]).toContain(`<h4 class="subtitle">${esc(lap.limits)}</h4>`);
+      expect(panels(c.id)[2]).toContain(esc(c.limitation));
     }
+  });
+
+  it("says of every project which one it is, its name and what kind of thing, before anything else", () => {
+    const first = [...chapters.map((c) => [panels(c.id)[0], c.name, c.kind, c.year]), ...pit.map((p, i) => [panels("pit-lane")[i], p.title, p.kind, p.year])];
+    first.forEach(([html, name, kind, year], i) => {
+      const said = html!.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+      expect(said).toContain(`${esc(lap.project)} ${i + 1} ${esc(lap.of)} ${first.length} ${esc(name!)} ${esc(kind!)}`);
+      if (year) expect(said, name).toContain(year);
+    });
+    // And the name goes along with what is said next (glide.ts).
+    for (const c of chapters) for (const b of [0, 1]) expect(panels(c.id)[b]).toMatch(new RegExp(`data-name>${esc(c.name)}<`));
+  });
+
+  it("keeps the projects and the experience apart: a heading each, and a name over their bars", () => {
+    expect([...body.replace(/<dialog[\s\S]*?<\/dialog>/g, "").matchAll(/<h2[^>]*>([^<]*)<\/h2>/g)].map((m) => m[1]).slice(0, 2)).toEqual(lap.acts.map((a) => a.label));
+    const nav = body.match(/<nav class="map"[\s\S]*?<\/nav>/)![0];
+    for (const a of lap.acts) expect(nav).toContain(`<li><span class="map-group" style="--stops:${a.stops}" aria-hidden="true">${esc(a.label)}</span><a href="#${a.at}"`);
   });
 
   it("starts with a way to the basic portfolio, and keeps one and the email on every screen", () => {

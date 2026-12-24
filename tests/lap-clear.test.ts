@@ -9,15 +9,15 @@ import { frameFov, frameShift, PHI } from "../src/lap/framing";
 import type { Vec3 } from "../src/lap/keyframes";
 import { shown } from "../src/lap/panels";
 import { PATH } from "../src/lap/path";
-import { away } from "../src/lap/set/car";
+import { away, SPOTS } from "../src/lap/set/car";
 import { partsAt } from "../src/lap/set/choreography";
 import { float, hang } from "../src/lap/set/hover";
 import { beside, carAt } from "../src/lap/set/sets";
 
 /* What the paddock gets right, held to in the sectors too (docs/superpowers/specs/2026-12-23-drop-and-paddock-
    treatment-design.md). The words have the smaller golden share of a wide screen (--words in lap.css) and all of
-   the car stays in the larger; the camera walks round it all the while they are read; and once the words move on
-   from what a project does, its screen has gone. */
+   the car stays in the larger. A sector opens with all of the car over the project's name, and then goes in close
+   to the part it is about, beside its words. */
 
 /** The most of the screen's width the words take. */
 const WORDS = 1 / PHI ** 2;
@@ -83,11 +83,34 @@ describe("a sector, as the paddock does it", () => {
     );
   };
 
-  it.each(SECTORS.flatMap((stop) => SCREENS.map(([name, aspect]) => [stop, name, aspect] as const)))("%s, on a %s screen: no part of the car is behind the words", (stop, _, aspect) => {
-    for (const { b, s, local } of reading(stop)) {
-      const right = PATH(globalT(order.indexOf(stop), local)).shift < 0;
-      const { from, to } = ends(stop, local, aspect);
-      expect(right ? 1 - WORDS - to : from - WORDS, `panel ${b + 1}, ${s.toFixed(2)} screens in: the car is at ${from.toFixed(3)}–${to.toFixed(3)}`).toBeGreaterThanOrEqual(0);
+  it.each(SECTORS.flatMap((stop) => SCREENS.map(([name, aspect]) => [stop, name, aspect] as const)))("%s, on a %s screen: the whole car, large, over the project's name", (stop, _, aspect) => {
+    for (let s = 0.75; s <= 1.4; s += 0.05) {
+      const { from, to, foot } = ends(stop, s / SPANS[stop], aspect);
+      const where = `${s.toFixed(2)} screens in: ${from.toFixed(3)}–${to.toFixed(3)}, down to ${foot.toFixed(3)}`;
+      expect(from, where).toBeGreaterThan(0);
+      expect(to, where).toBeLessThan(1);
+      expect(to - from, where).toBeGreaterThan(aspect > 2 ? 0.45 : 0.55);
+      // The names' two lines, at their longest, start a third of the way up (e2e/lap.spec.ts measures them).
+      expect(foot, where).toBeLessThan(0.67);
+    }
+  });
+
+  it.each(SECTORS.flatMap((stop) => SCREENS.map(([name, aspect]) => [stop, name, aspect] as const)))("%s, on a %s screen: the part it is about is large, beside its words", (stop, _, aspect) => {
+    const { part } = lap.car.why[stop as keyof typeof lap.car.why];
+    for (let s = 1.45; s < 2.75; s += 0.05) {
+      const t = globalT(order.indexOf(stop), s / SPANS[stop]);
+      const pose = PATH(t);
+      const camera = new PerspectiveCamera(frameFov(pose.fov, aspect), aspect, 0.1, 1000);
+      camera.position.set(...pose.pos);
+      camera.lookAt(...pose.look);
+      camera.updateMatrixWorld();
+      const at = new Vector3(...(SPOTS[part]?.at ?? boxes.find((b) => b.name === part)!.middle.toArray())).add(new Vector3(...(partsAt(t)[SPOTS[part]?.part ?? part]?.at ?? [0, 0, 0])));
+      expect(at.distanceTo(camera.position), `${s.toFixed(2)}`).toBeLessThan(2.6);
+      const p = at.project(camera);
+      const x = (p.x + frameShift(pose.shift, aspect, 0)[0] + 1) / 2;
+      const [low, high] = pose.shift > 0 ? [WORDS, 1] : [0, 1 - WORDS];
+      expect(x, `${s.toFixed(2)}`).toBeGreaterThan(low);
+      expect(x, `${s.toFixed(2)}`).toBeLessThan(high);
     }
   });
 
@@ -100,26 +123,20 @@ describe("a sector, as the paddock does it", () => {
     }
   });
 
-  it.each(SECTORS)("%s: the camera walks round the car all the while, and never stands", (stop) => {
-    const at = (local: number) => {
-      const { pos } = PATH(globalT(order.indexOf(stop), local));
-      return MathUtils.radToDeg(Math.atan2(pos[0], pos[2]));
-    };
-    const all = reading(stop);
-    const [first, last] = [all[0].local, all[all.length - 1].local];
-    expect(Math.abs(at(last) - at(first)) / ((last - first) * SPANS[stop])).toBeGreaterThan(15);
-    const step = 0.2 / SPANS[stop];
-    for (let l = first; l < last - step; l += step) expect(Math.abs(at(l + step) - at(l)) / 0.2, `${l.toFixed(2)}`).toBeGreaterThan(8);
+  it.each(SECTORS)("%s: the camera is never quite still while the words are read", (stop) => {
+    for (const b of [0, 1, 2])
+      for (let s = b === 0 ? 0.7 : 0.05; s < 1.1; s += 0.1) {
+        const [a, c] = [s, s + 0.1].map((x) => PATH(globalT(order.indexOf(stop), (b * 1.4 + x) / SPANS[stop])).pos);
+        expect(Math.hypot(a[0] - c[0], a[1] - c[1], a[2] - c[2]), `panel ${b + 1}, ${s.toFixed(2)}`).toBeGreaterThan(0.004);
+      }
   });
 
-  it.each(SECTORS)("%s: its screen is there for what the tool does, and gone for its limits", (stop) => {
+  it.each(SECTORS)("%s: its screen is there for what the tool does, and out of the way of its name", (stop) => {
     const share = SPANS[stop] / BEATS[stop];
-    for (const { b, s } of reading(stop)) {
-      if (b === 0 && s > 0.95 && s < share - 0.25) expect(beside(s, share), `${s}`).toBe(1);
-      if (b === 1 && s >= 0.15) expect(beside(share + s, share), `${s}`).toBe(0);
-    }
-    // And up out of the way for the fall, on both sides.
-    for (const x of [-0.5, 0, 0.5, 3.4, 4, 4.5]) expect(beside(x, share)).toBe(0);
+    const down = (into: number) => beside(into, SPANS[stop] - into, share);
+    for (let x = share + 0.05; x < 2 * share; x += 0.05) expect(down(x), `${x}`).toBeGreaterThan(0.99);
+    // And up for the falls and the dives, on both sides.
+    for (const x of [-0.5, 0, 0.5, 1, 3.7, 4, 4.5]) expect(down(x), `${x}`).toBe(0);
   });
 });
 

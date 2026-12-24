@@ -67,7 +67,7 @@ export function createSound(ctx: AudioContext, tier: Tier, tapes: Tapes | null):
       const room = new Room(c, isLight(tier) ? 1.2 : 2.4);
       const music = tapes ? null : new Music(c, MOODS.grid);
       const song = tapes ? new Song(ctx, tapes.lap, MOODS.grid.cutoff) : null;
-      const paddock = tapes?.paddock ? new Song(ctx, tapes.paddock, MOODS.grid.cutoff, false) : null;
+      const paddock = tapes?.paddock ? new Song(ctx, tapes.paddock, paddockCutoff(MOODS.grid.cutoff), false) : null;
       const score = (song ?? music)!;
       const v10 = new V10(c);
       const ambience = new Ambience(c);

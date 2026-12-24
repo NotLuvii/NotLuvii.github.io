@@ -21,13 +21,16 @@ const PIT_PARTS: Record<string, Place>[] = [
   { "rear-wing": place([0.1, 0.42, -0.25], [0.15, -0.85, 0]) },
 ];
 const PIT_BEAT = SPANS["pit-lane"] / BEATS["pit-lane"];
-/** When a sector's part leaves and is home again: once the car has stopped, and before it pulls away. */
+/** When a stop's part leaves and is home again: once the car has stopped, and before it pulls away. */
 const stay = (stop: StopId): Pick<Cue, "out" | "back"> => ({ out: [0.6, 1.2], back: [SPANS[stop] - 1.25, SPANS[stop] - 0.6] });
+/** A sector's: as the camera swings to it (path.ts), and before it goes into the car. */
+const SWUNG = SPANS["f1-simulator"] / BEATS["f1-simulator"];
+const close: Pick<Cue, "out" | "back"> = { out: [SWUNG - 0.25, SWUNG + 0.15], back: [SPANS["f1-simulator"] - 0.72, SPANS["f1-simulator"] - 0.3] };
 
 export const CUES: Cue[] = [
   // The cover off, and the cockpit bare.
-  { stop: "f1-simulator", parts: { cover: place([1.3, 0.2, -1.0], [-0.1, 0.2, -0.3]) }, ...stay("f1-simulator") },
-  { stop: "lap-delta", parts: { "wheel-front-left": place([0.8, 0.3, 0.55], [0, -0.35, 0]) }, ...stay("lap-delta") },
+  { stop: "f1-simulator", parts: { cover: place([1.3, 0.2, -1.0], [-0.1, 0.2, -0.3]) }, ...close },
+  { stop: "lap-delta", parts: { "wheel-front-left": place([0.8, 0.3, 0.55], [0, -0.35, 0]) }, ...close },
   ...PIT_PARTS.map((parts, k): Cue => ({
     stop: "pit-lane",
     parts,

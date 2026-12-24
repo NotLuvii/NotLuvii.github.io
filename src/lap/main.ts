@@ -10,12 +10,14 @@ import { gradeFor } from "./look/grade";
 import type { Row } from "./set/tower";
 import { alone, kmh, type Passage, passageAt } from "./look/passage";
 import { createWarp, isCut } from "./look/warp";
+import { createActs } from "./acts";
 import { updateHud } from "./hud";
 import { createPanels } from "./panels";
 import { mountCursor } from "./cursor";
 import { PADDOCK_SONG, SONG } from "./sound/song";
 import { mountSound, type SoundDebug } from "./sound/switch";
-import { KEYFRAMES, PATH } from "./path";
+import type { Pose } from "./keyframes";
+import { KEYFRAMES, LINES, PATH } from "./path";
 import { Progress, Spring2 } from "./progress";
 import { createStage, type Stage } from "./stage";
 import { chooseTier, type Tier } from "./tier";
@@ -25,6 +27,7 @@ import { lapParts, readSizes } from "./loading/parts";
 import { createQueue, type PartState, type Queue } from "./loading/queue";
 import type { Launch } from "./set/launch";
 import { Swing } from "./set/hover";
+import { createSwings } from "./swings";
 import { buildWorld } from "./set/world";
 import type { ScreenState, Screens } from "./set/screens";
 import type { ToolStop } from "./screens";
@@ -64,6 +67,9 @@ type LapDebug = {
   lateCompiles: string[];
   /** The last frame's draw calls and triangles (every pass counted), and the geometries and textures on the GPU. */
   info(): { calls: number; triangles: number; geometries: number; textures: number };
+  /** The camera's swings in the sectors (swings.ts): which stretch between two of their lines it is in, and whether
+      it is on its way round. */
+  swing(): { zone: number; busy: boolean };
   /** The look: the passes running, the drive between chapters (how fast, and how far the colour has turned
       from one to the next), and the warp's strength. */
   look(): { passes: FxName[]; warp: number } & Passage;
@@ -141,6 +147,8 @@ function boot() {
   // Set when the keyboard has moved the focus: "near" within the panel on screen, "far" to another.
   let arrived: false | "near" | "far" = false;
   const panels = createPanels(track, (elsewhere) => (arrived = elsewhere ? "far" : "near"));
+
+  const acts = createActs(document);
 
   const progress = new Progress();
   // A jump (a deep link, ?s, the page settling at load) puts the camera straight there,
@@ -270,6 +278,7 @@ function boot() {
       const { memory } = stage.renderer.info;
       return { ...drawn, geometries: memory.geometries, textures: memory.textures };
     },
+    swing: () => ({ zone: swings.zone, busy: swings.busy }),
     look: () => ({ passes: [...stage.post.passes], ...passageAt(progress.value), warp: warpStrength }),
     screens: () => screens?.state() ?? null,
     pins: () => pinState(),
@@ -458,8 +467,8 @@ function boot() {
   let drawnBlack = 0;
   let drawnTarget = NaN;
   const MOVED = 1e-6;
-  let pose = PATH(0);
-  let poseT = 0;
+  // In the sectors the camera swings from shot to shot in its own time, and the words go with it.
+  const swings = createSwings();
   // The speed warp at each chapter line; the lap keeps drawing while it fades, then once more at 0.
   const warp = createWarp();
   let warpStrength = 0;
@@ -500,7 +509,11 @@ function boot() {
       queue?.focus(focused);
       offer.at(stops[focused].id);
     }
-    panels.update(scrollFromT(progress.value, bounds));
+    const swung = swings.busy;
+    swings.step(progress.target, progress.value, dt, jumped || first);
+    if (swung || swings.busy) stage.stale = true;
+    panels.update(scrollFromT(swings.seen, bounds), !jumped && !first);
+    acts(progress.value, !jumped && !first);
     sound.update({ t: progress.value, velocity: progress.velocity, chapter: debug.chapter, launch: world.launch, since: world.landing.since });
     // A screen whose frame changed (the lap moved, or a frame came in) draws the lap.
     if (screens?.update(progress.value)) stage.stale = true;
@@ -517,14 +530,13 @@ function boot() {
     if (world.launch.busy || world.landing.busy || (!flags.still && drawnBlack < 1 && swing.busy(px, py)) || progress.target !== drawnTarget) stage.stale = true;
     const raised = lift(dt);
     if (raised?.moving) stage.stale = true;
-    if (progress.value !== poseT) {
-      const way = passageAt(progress.value);
-      const at = PATH(progress.value);
-      // The car falls first, and the camera after it.
-      pose = { ...at, pos: [at.pos[0], at.pos[1] + way.lag, at.pos[2]], centre: alone(way) };
-      poseT = progress.value;
-    }
-    updateHud({ index: chapterAt(progress.value).index, t: progress.value, velocity: progress.velocity, car: world.launch.speed || kmh(passageAt(progress.value)) }, now);
+    const way = passageAt(progress.value);
+    const at = swings.pose;
+    // A tool's name is short: on a tall screen the car needn't go as far up for it as for the words beside a part.
+    const named = LINES.some((l) => l.stop === chapterAt(swings.seen).index) ? 0.45 * (1 - Math.min(1, Math.abs(at.shift))) : 0;
+    // The car falls first, and the camera after it.
+    const pose: Pose = { ...at, pos: [at.pos[0], at.pos[1] + way.lag, at.pos[2]], centre: Math.max(alone(way), named) };
+    updateHud({ index: chapterAt(progress.value).index, t: progress.value, velocity: progress.velocity, car: world.launch.speed || kmh(way) }, now);
     const want = moved || stage.stale || warped || warpStrength > 0 ? "motion" : flags.still || drawnBlack === 1 || !restReady(loaded(), now - firstAt) ? undefined : "ambient";
     if (!stage.lost && !document.hidden && want && gate(now, want)) {
       swapTier?.();
@@ -543,6 +555,7 @@ function boot() {
       stage.render(sink ? { ...pose, pos: [pose.pos[0], pose.pos[1] - 0.45 * sink, pose.pos[2]] } : pose, { x: sway.x + b.x, y: sway.y + b.y }, {
         grade: gradeFor(progress.value, flags.grade),
         warp: warpStrength,
+        rush: fx.includes("warp") ? swings.rush : 0,
         focus: pose.focus,
         seed: debug.frames,
         time,
@@ -579,7 +592,7 @@ function boot() {
   // Every shader the first frame needs, compiled first and in parallel where the browser allows: compiled
   // one by one inside the first draw, they held a phone's main thread for half a second.
   // The sets that aren't on show are compiled with the one that is, so no chapter line stalls.
-  world.set(progress.value, time, pose.pos, { still: flags.still, scroll: progress.value });
+  world.set(progress.value, time, PATH(progress.value).pos, { still: flags.still, scroll: progress.value });
   world.all(true);
   void stage.compileAll().then(() => requestAnimationFrame(frame));
   world.all(false);

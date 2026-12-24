@@ -69,7 +69,8 @@ export const canvasStats = (page: Page) =>
       })
   );
 export const canvasSpread = async (page: Page) => (await canvasStats(page)).spread;
-/** Waits until no panel is partway through coming or going (src/lap/panels.ts), nor any label of the strip:
+/** Waits until no panel is partway through coming or going (src/lap/panels.ts), nor any label of the strip, nor words on
+    their way from one to the next (src/lap/glide.ts, src/lap/acts.ts):
     their contrast is measured at full strength. */
 export const revealed = (page: Page) =>
   expect
@@ -80,13 +81,16 @@ export const revealed = (page: Page) =>
             [...document.querySelectorAll<HTMLElement>("html[data-live] .panel")].filter((p) => {
               const at = Number(p.style.getPropertyValue("--at"));
               return at > 0 && at < 1;
-            }).length + document.getAnimations().filter((a) => (a.effect as KeyframeEffect | null)?.target?.closest(".map")).length,
+            }).length + document.getAnimations().filter((a) => (a.effect as KeyframeEffect | null)?.target?.closest(".map, .panel, .act")).length,
         ),
       { timeout: 10_000 },
     )
     .toBe(0);
+/** Where a panel stands in full, as a share of it: a stop's first a little later than its middle, and its last a
+    little sooner, clear of the ways in and out. */
+const middle = (b: number, n: number) => (n === 3 ? [0.55, 0.5, 0.45][b] : 0.5);
 /** Every panel of the lap: its stop, its place among the stop's, and the lap progress where it stands in full. */
-export const PANELS = lap.stops.flatMap((s, i) => Array.from({ length: BEATS[s.id] }, (_, b) => ({ stop: s.id, beat: b, t: globalT(i, (b + 0.5) / BEATS[s.id]) })));
+export const PANELS = lap.stops.flatMap((s, i) => Array.from({ length: BEATS[s.id] }, (_, b) => ({ stop: s.id, beat: b, t: globalT(i, (b + middle(b, BEATS[s.id])) / BEATS[s.id]) })));
 /** Goes straight to a lap progress, camera and all, and waits until it is drawn. */
 export const goTo = async (page: Page, t: number) => {
   await page.evaluate((t) => (window.__lap!.to(t), window.__lap!.redraw()), t);

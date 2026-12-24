@@ -16,7 +16,9 @@ const beat = (id: StopId, b: number) => (b + 0.5) / BEATS[id];
 
 describe("the parts that come forward", () => {
   it("each tool has its own: the cockpit is bared, a wheel comes off, and the car that's counted is whole", () => {
-    for (const b of [0, 1]) {
+    // Over its name the car is whole.
+    for (const id of ["f1-simulator", "lap-delta", "vehicle-counter"] as const) expect(out(id, beat(id, 0)), id).toEqual([]);
+    for (const b of [1, 2]) {
       expect(out("f1-simulator", beat("f1-simulator", b))).toEqual(["cover"]);
       expect(out("lap-delta", beat("lap-delta", b))).toEqual(["wheel-front-left"]);
       expect(out("vehicle-counter", beat("vehicle-counter", b))).toEqual([]);

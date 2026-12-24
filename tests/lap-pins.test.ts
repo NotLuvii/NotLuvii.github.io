@@ -2,7 +2,7 @@ import { PerspectiveCamera } from "three";
 import { describe, expect, it } from "vitest";
 import { lap, pit } from "../src/content";
 import { leader, toScreen } from "../src/lap/pins";
-import { OPEN } from "../src/lap/set/car";
+import { OPEN, SPOTS } from "../src/lap/set/car";
 
 describe("the lines from the skills to the car's parts", () => {
   // A camera at the origin looking down −z, 90° fov, 1000 × 500.
@@ -16,7 +16,7 @@ describe("the lines from the skills to the car's parts", () => {
   });
 
   it("go only to parts the car has", () => {
-    const has = [...Object.keys(OPEN), "tub", "suspension"];
+    const has = [...Object.keys(OPEN), ...Object.keys(SPOTS), "tub", "suspension"];
     for (const { part } of [...lap.car.skills, ...Object.values(lap.car.why), ...Object.values(lap.car.whyPit)]) expect(has, part).toContain(part);
   });
 

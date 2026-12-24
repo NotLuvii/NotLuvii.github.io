@@ -28,15 +28,23 @@ There are two pages, and each links to the other:
 - **One short thing at a time.** Each chapter is a few panels (`src/lap/chapters.ts`), and each shows only
   while its own shot does (`src/lap/panels.ts`). What is longer is one click away in a sheet, and all of it is
   always in the page's HTML.
+- **Projects, then experience.** The lap has two halves, and says which it is in: each one's name fills the screen as
+  the car falls into it, then goes up beside the wordmark (`src/lap/acts.ts`), and the strip along the foot groups its
+  bars the same way. Every project opens with its number, its name and what kind of thing it is.
+- **The car stays, the camera swings.** Through the three sectors the car stands where it landed. Each opens on the
+  whole of it over the project's name; one scroll on, the camera swings round it in under half a second, however fast
+  the page is scrolled, to the part that does what the project does, close up (`src/lap/swings.ts`). The name
+  travels along, word by word (`src/lap/glide.ts`). From one sector to the next the camera goes into the car, down the
+  cockpit or into a side pod, and comes out in the next one's colour.
 - **A part for each chapter.** The camera never cuts: it is one shot round one car. The engine cover comes off
-  over the cockpit for the race simulator, a front wheel leaves its hub for Lap Delta, the whole car is boxed and
-  counted, and each pit-lane project lifts out a part of its own (`src/lap/set/choreography.ts`). A line of words
+  over the cockpit for the race simulator, a front wheel leaves its hub for Lap Delta, the onboard camera watches
+  for the vehicle counter, which has boxed the car, and each pit-lane project lifts out a part of its own (`src/lap/set/choreography.ts`). A line of words
   says why, with a line drawn to the part (`src/lap/pins.ts`).
 - **Seven sets, one car.** `src/lap/set/sets.ts` gives each chapter its hue, haze, floor, lamps and what the
   car does; `src/lap/set/` builds them. There is no scenery and no horizon: behind every set is lit haze. The
   hues are the ones a race is read by: the start lights' red, caution's yellow, the pit wall's blue, go's
   green, the fastest lap's purple and the garage's white, all a little muted, with embers at the finish.
-- **The car drops, or drives, between chapters.** Into the three sectors and the paddock the floor opens and it
+- **The car drops, or drives, between chapters.** Into the first sector and the paddock the floor opens and it
   falls, light streaming up past it, while the next colour rises from below; it lands on its tyres, sinks on its
   suspension and throws up spray, in real time (`src/lap/set/landing.ts`). In the paddock there is no ground: it
   floats, turns to the mouse and drifts, its loose parts each on their own (`src/lap/set/hover.ts`), until the ground
@@ -44,9 +52,9 @@ There are two pages, and each links to the other:
   it drives, with streaks of light at track level, under a gantry that names the next stop. Both follow the
   scroll, so they play both ways, at any speed. The car stays at the middle of the world and the sets move past
   it (`src/lap/look/passage.ts`, `src/lap/set/world.ts`, `src/lap/set/stream.ts`).
-- **One thing to look at.** While there are words to read, the camera walks round the car, in neutral light that
-  shows its shape; the chapter's colour stays in the haze, the floor and the lines. The car and the words keep to
-  their own sides of the frame, and a project's screen leaves before its limitation is read
+- **One thing to look at.** While there are words to read, the camera is never quite still, in neutral light that
+  shows the car's shape; the chapter's colour stays in the haze, the floor and the lines. The car and the words keep to
+  their own sides of the frame
   (`src/lap/path.ts`, held to it by `tests/lap-clear.test.ts`).
 - **Five lights, then go.** At the finish the camera locks. Each step of the scroll, about one notch of a
   wheel, lights a column of lamps; the sixth puts them out and the car launches in real time, out of the frame

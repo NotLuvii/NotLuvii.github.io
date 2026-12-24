@@ -138,6 +138,12 @@ function materials(): Record<string, Std> {
   };
 }
 
+/** Places on the car that aren't parts of their own: the part each is on, and where on the car. */
+export const SPOTS: Record<string, { part: string; at: Vec3 }> = {
+  /** The onboard camera, in its housing over the airbox. */
+  "onboard-camera": { part: "cover", at: [0, 1.06, -0.3] },
+};
+
 /** In the air: how far the wheels hang down, in metres. */
 const DROOP = 0.055;
 
@@ -250,11 +256,12 @@ export function buildCar(model: Object3D): Car {
         p.node.quaternion.premultiply(turn);
       }
     },
-    where(part, into = new Vector3()) {
-      const p = parts.get(part);
+    where(name, into = new Vector3()) {
+      const spot = SPOTS[name];
+      const p = parts.get(spot?.part ?? name);
       if (!p) return into.copy(group.position);
       p.node.updateWorldMatrix(true, false);
-      return into.copy(p.middle).applyMatrix4(p.node.matrixWorld);
+      return (spot ? into.set(...spot.at).sub(p.home) : into.copy(p.middle)).applyMatrix4(p.node.matrixWorld);
     },
   };
 }

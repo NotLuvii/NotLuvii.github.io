@@ -136,25 +136,26 @@ function hung(panel: { group: Group }, w: number, h: number, at: Vec3, turn: num
 }
 /** How far up it waits: out of the frame. */
 const LIFT = 4.8;
-/** How long a tool's first panel is, in screens: its screen is there for that one. */
+/** How long a tool's first panel is, in screens: its part comes forward after that one (choreography.ts). */
 const SHARE = SPANS["f1-simulator"] / BEATS["f1-simulator"];
 /** Where a tool's screen hangs: beyond the car from a camera `turn` degrees round from its nose, facing it, over
-    the car's own line in the picture. `far` metres beyond, and `aside` to the right of it as the camera sees it. */
-function beyond(turn: number, far: number, aside = 0): { at: Vec3; turn: number } {
+    the car's own line in the picture. `far` metres beyond, `aside` to the right of it as the camera sees it, and
+    its middle `high` over the ground. */
+function beyond(turn: number, far: number, aside = 0, high = 1.75): { at: Vec3; turn: number } {
   const a = (turn * Math.PI) / 180;
-  return { at: [-far * Math.sin(a) + aside * Math.cos(a), 2.22, -far * Math.cos(a) - aside * Math.sin(a)], turn: a };
+  return { at: [-far * Math.sin(a) + aside * Math.cos(a), high, -far * Math.cos(a) - aside * Math.sin(a)], turn: a };
 }
 
 /** The race on a wall of lamps beside the car whose seat is empty. */
 function race(): SetProps {
   const group = new Group();
   const wall = ledPanel(4.3, 2.69, color("f1-simulator"), "screen:f1-simulator", { power: 1.2, pitch: 0.011 });
-  const place = beyond(-38, 3.4, 0.2);
+  const place = beyond(180, 5.9);
   const down = hung(wall, 4.3, 2.69, place.at, place.turn);
   group.add(wall.group);
   const trails = buildTrails([[-7, 0.2, -4.6], [-2.6, 0.14, -1.7], [-1.35, 0.1, 0.8], [-1.6, 0.12, 2.6], [-3.4, 0.4, 5.5]]);
   group.add(trails.group);
-  return { group, trails, update: ({ into }) => down(beside(into, SHARE)) };
+  return { group, trails, update: ({ into, left }) => down(beside(into, left, SHARE)) };
 }
 
 /** The two laps on the main screen, and the timing tower beside it: who gains in each part of the lap. */
@@ -162,7 +163,7 @@ function delta(): SetProps {
   const group = new Group();
   const hue = color("lap-delta");
   const main = ledPanel(3.4, 2.125, hue, "screen:lap-delta", { power: 1.15, pitch: 0.008 });
-  const place = beyond(40, 3.4, 0.35);
+  const place = beyond(40, 3.4, 0.35, 1.9);
   const down = hung(main, 3.4, 2.125, place.at, place.turn);
   group.add(main.group);
   // The tower: a row for each part of the lap, top down. It hangs beside the screen, and comes and goes with it.
@@ -180,7 +181,7 @@ function delta(): SetProps {
     tower.add(r);
   }
   const by = beyond(40, 3.1, -2.1);
-  const TALL = 0.68;
+  const TALL = 0.36;
   put(tower, [by.at[0], TALL, by.at[2]], by.turn);
   group.add(tower);
   const trails = buildTrails([[7, 0.25, -5], [2.7, 0.14, -1.6], [1.35, 0.1, 0.6], [1.5, 0.12, 2.4], [3.2, 0.5, 5.4]]);
@@ -194,10 +195,10 @@ function delta(): SetProps {
     group,
     trails,
     update({ into, left }) {
-      const there = beside(into, SHARE);
+      const there = beside(into, left, SHARE);
       down(there);
       tower.position.y = TALL + LIFT * (1 - there);
-      const on = clamp01((into - 0.8) / 0.3) * clamp01((left - 0.7) / 0.3);
+      const on = clamp01((into - SHARE) / 0.2) * clamp01((left - 0.62) / 0.1);
       ring.visible = on > 0;
       (ring.material as MeshBasicMaterial).opacity = on;
     },
@@ -229,7 +230,7 @@ function traffic(): SetProps {
   const group = new Group();
   const hue = color("vehicle-counter");
   const wall = ledPanel(4.15, 2.594, hue, "screen:vehicle-counter", { power: 0.85, pitch: 0.011 });
-  const place = beyond(43, 3.6, 0.2);
+  const place = beyond(-41, 4.9, -0.55);
   const down = hung(wall, 4.15, 2.594, place.at, place.turn);
   group.add(wall.group);
   // The pole the camera is clamped to; its model goes there when it comes.
@@ -264,10 +265,11 @@ function traffic(): SetProps {
     group,
     trails,
     update({ into, left }) {
-      down(beside(into, SHARE));
+      down(beside(into, left, SHARE));
       mark.position.z = -0.12;
-      // It takes the tool a moment to find it: the box closes on the car, and lets it go before it drives on.
-      const found = clamp01((into - 0.72) / 0.34) * clamp01((left - 0.66) / 0.3);
+      // It takes the tool a moment to find it: the box closes on the car, and goes as the
+      // camera swings in close.
+      const found = clamp01((into - 0.5) / 0.34) * clamp01((SHARE + 0.1 - into) / 0.2);
       mark.visible = found > 0;
       mark.scale.setScalar(1.35 - 0.35 * (1 - (1 - found) ** 3));
     },

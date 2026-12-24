@@ -1,13 +1,16 @@
 import { lap, roles } from "../content";
-import { BEATS, globalT, type StopId } from "./chapters";
+import { BEATS, globalT, SPANS, type StopId } from "./chapters";
 import { createPath, type Keyframe, type Pose, type Vec3 } from "./keyframes";
 
 /* The camera: one shot, round one car. Every chapter is composed about the part of the car it is about
-   (set/choreography.ts); between two of them the car drives, and the camera goes along with it, low before its
-   nose or chasing its tail, with the car in the middle of the frame (look/passage.ts). */
+   (set/choreography.ts). In the sectors the car stays where it landed: each starts with the whole of it, then the
+   camera swings round it to the part, close up (swings.ts), and goes into the car to come out in the next. Where
+   the car drives, the camera goes along with it, low before its nose or chasing its tail, with the car in the
+   middle of the frame (look/passage.ts). */
 
-/** A shot within a stop: `at` its place in the stop (0–1). */
-type Shot = Omit<Keyframe, "at"> & { at: number };
+/** A shot within a stop: `at` its place in the stop (0–1). `swing`: the camera doesn't follow the scroll there from
+    the one before: it swings to it as the scroll arrives. */
+type Shot = Omit<Keyframe, "at"> & { at: number; swing?: true };
 const stops: StopId[] = lap.stops.map((s) => s.id);
 /** The middle of panel i of n: where its shot settles. */
 const beat = (i: number, n: number) => (i + 0.5) / n;
@@ -29,6 +32,14 @@ const turned = ([x, y, z]: Vec3, by: number): Vec3 => round((Math.atan2(x, z) * 
 /** The finish's still frame: low, before the front wheel, the whole car in the right of it and the lamps over it. */
 const LAUNCH_SHOT: Omit<Shot, "at"> = { pos: [-4.4, 0.6, 7.4], look: [-0.1, 1.2, 0], fov: 35, shift: 1, roll: 0.5, focus: 7 };
 
+/** A place in a sector, in screens past its line; and where each of its panels starts. */
+const sector = (screens: number) => screens / SPANS["f1-simulator"];
+const STEP = [0, 1, 2].map((b) => b / BEATS["f1-simulator"]);
+/** Where the camera is on the line between two sectors: down the cockpit, before the pedals; and in the inlet of a
+    side pod. Nothing but dark is to be seen from either (tests/lap-swings.test.ts). */
+const FOOTWELL: Omit<Shot, "at"> = { pos: [0, 0.5, 0.6], look: [0, 0.36, 1.5], fov: 46, shift: 0, focus: 0.6 };
+const INLET: Omit<Shot, "at"> = { pos: [0.44, 0.38, 0.42], look: [0.42, 0.36, -0.8], fov: 44, shift: 0, focus: 0.6 };
+
 const n = BEATS.paddock;
 /** Each stop's shots. One stop's film ends where the next one's starts. */
 const shots: Record<StopId, Shot[]> = {
@@ -37,31 +48,44 @@ const shots: Record<StopId, Shot[]> = {
     { at: 0.42, pos: [1.0, 0.44, 5.5], look: [0.02, 0.88, -0.4], fov: 34, shift: 1, roll: -1, focus: 3.2 },
     { at: 0.75, pos: [-0.1, 0.75, 5.5], look: [0, 0.7, 0.4], fov: 38, shift: 0.3 },
   ],
-  // The three tools, each the way the paddock does it: the car whole in the larger share of the frame, and the
-  // camera walking round it all the while the words are read (tests/lap-clear.test.ts).
+  // The three tools. Each: the whole car, large, over its name; its part, close up, with the recording beyond it;
+  // and the part from its other side, for its limits. Their places in screens of scroll.
   "f1-simulator": [
     { at: 0, pos: round(-20, 6.8, 0.7), look: [0, 0.5, 0.2], fov: 48, shift: 0 },
-    // The race on its screen beyond the bare cockpit; then round to the nose, and the car alone.
-    { at: 0.1, pos: round(-53, 7.7, 1.5), look: [0, 1.2, 0], fov: 37, shift: 1, roll: 0.6, focus: 9 },
-    { at: 0.42, pos: round(-31, 7.6, 1.7), look: [0, 1.2, 0], fov: 37, shift: 1, focus: 9 },
-    { at: 0.62, pos: round(-13, 7.0, 2.3), look: [0, 0.55, 0.1], fov: 36, shift: 1, focus: 6 },
-    { at: 0.84, pos: round(5, 6.4, 2.6), look: [0, 0.4, 0.2], fov: 36, shift: 1, focus: 5.4 },
+    { at: sector(0.6), pos: round(-52, 5.9, 1.15), look: [0, 0.02, 0.05], fov: 36, shift: 0 },
+    { at: sector(1.35), pos: round(-66, 5.6, 1.0), look: [0, 0.02, 0.05], fov: 36, shift: 0 },
+    // The driver's own view: over the wheel, to the race ahead.
+    { at: STEP[1], swing: true, pos: [0, 1.14, -0.5], look: [0, 0.92, 1.2], fov: 54, shift: 1, focus: 3.2 },
+    { at: sector(2.75), pos: [0, 1.06, -0.36], look: [0, 0.84, 1.3], fov: 54, shift: 1, focus: 3.2 },
+    { at: STEP[2], swing: true, pos: [-0.85, 1.7, 0.2], look: [0, 0.52, 0.3], fov: 40, shift: 1, focus: 1.4 },
+    { at: sector(3.5), pos: [-0.62, 1.62, 0.02], look: [0, 0.5, 0.36], fov: 40, shift: 1, focus: 1.3 },
+    // Into the cockpit, and down it.
+    { at: sector(3.9), pos: [-0.04, 0.95, 0.06], look: [0, 0.4, 0.8], fov: 46, shift: 0, focus: 0.7 },
   ],
   "lap-delta": [
-    { at: 0, pos: round(20, 6.6, 0.7), look: [0, 0.5, 0.2], fov: 50, shift: 0 },
-    // The two laps beyond the wheel that has come off; then round to its side, and the glowing brake.
-    { at: 0.2, pos: round(33, 7.7, 1.4), look: [0, 1.15, 0.3], fov: 37, shift: -1, roll: -0.6, focus: 8.6 },
-    { at: 0.42, pos: round(47, 7.9, 1.4), look: [0, 1.15, 0.3], fov: 37, shift: -1, focus: 8.6 },
-    { at: 0.62, pos: round(62, 8.0, 1.1), look: [0, 0.55, 0.3], fov: 36, shift: -1, focus: 5.6 },
-    { at: 0.84, pos: round(80, 8.3, 0.9), look: [0, 0.5, 0.3], fov: 36, shift: -1, focus: 6 },
+    { at: 0, ...FOOTWELL },
+    { at: sector(0.24), pos: [-0.1, 1.05, -0.1], look: [0, 0.4, 0.7], fov: 46, shift: 0, focus: 1 },
+    { at: sector(0.62), pos: round(-128, 5.3, 1.35), look: [0, 0.0, -0.05], fov: 37, shift: 0 },
+    { at: sector(1.35), pos: round(-112, 5.1, 1.15), look: [0, 0.0, -0.05], fov: 37, shift: 0 },
+    // The front wheel, off its hub, and the two laps beyond it.
+    { at: STEP[1], swing: true, pos: [2.75, 0.6, 3.15], look: [1.35, 0.62, 1.85], fov: 37, shift: -1, focus: 2.6 },
+    { at: sector(2.75), pos: [3.0, 0.62, 2.8], look: [1.35, 0.62, 1.8], fov: 37, shift: -1, focus: 2.6 },
+    // The bare hub, its brake still hot.
+    { at: STEP[2], swing: true, pos: [2.05, 0.58, 0.95], look: [0.78, 0.36, 1.5], fov: 38, shift: -1, focus: 1.4 },
+    { at: sector(3.4), pos: [1.95, 0.6, 0.8], look: [0.76, 0.36, 1.48], fov: 38, shift: -1, focus: 1.4 },
+    // Into the side pod's inlet.
+    { at: sector(3.96), pos: [0.66, 0.46, 1.02], look: [0.44, 0.38, 0], fov: 44, shift: 0, focus: 0.7 },
   ],
   "vehicle-counter": [
-    { at: 0, pos: round(62, 6.8, 1.0), look: [0, 0.5, 0.2], fov: 50, shift: 0 },
-    // From as high as the camera that watches the road; then down to the car it has boxed.
-    { at: 0.2, pos: round(50, 8.4, 2.9), look: [0, 1.25, 0], fov: 38, shift: 1, roll: 0.8, focus: 9.4 },
-    { at: 0.42, pos: round(36, 8.2, 2.6), look: [0, 1.25, 0], fov: 38, shift: 1, focus: 9.4 },
-    { at: 0.62, pos: round(19, 7.7, 2.0), look: [0, 0.55, 0], fov: 37, shift: 1, focus: 6 },
-    { at: 0.84, pos: round(1, 7.2, 1.3), look: [0, 0.55, 0], fov: 37, shift: 1, focus: 5.4 },
+    { at: 0, ...INLET },
+    { at: sector(0.26), pos: [0.78, 0.5, 1.1], look: [0.4, 0.38, 0], fov: 44, shift: 0, focus: 1 },
+    { at: sector(0.62), pos: round(66, 6.1, 1.2), look: [0, 0.0, 0.05], fov: 37, shift: 0 },
+    { at: sector(1.35), pos: round(82, 5.9, 1.35), look: [0, 0.0, 0.05], fov: 37, shift: 0 },
+    // The camera on the car, over the driver's head, and the road it would watch.
+    { at: STEP[1], swing: true, pos: [-1.0, 1.02, 1.05], look: [0, 1.02, -0.22], fov: 40, shift: 1, focus: 2.4 },
+    { at: sector(2.75), pos: [-0.8, 1.06, 1.2], look: [0, 1.02, -0.22], fov: 40, shift: 1, focus: 2.4 },
+    { at: STEP[2], swing: true, pos: [0.85, 1.22, 0.75], look: [0, 0.96, -0.28], fov: 38, shift: 1, focus: 1.35 },
+    { at: sector(3.5), pos: [1.05, 1.24, 0.6], look: [0, 0.96, -0.28], fov: 38, shift: 1, focus: 1.35 },
   ],
   "pit-lane": [
     { at: 0, pos: [-1.1, 0.55, 6.7], look: [0, 0.5, 0.2], fov: 50, shift: 0 },
@@ -103,5 +127,14 @@ const shots: Record<StopId, Shot[]> = {
 /** Every keyframe along the lap, its `at` as lap progress: ?s jumps to one, by its place in this list. */
 export const KEYFRAMES: Keyframe[] = stops.flatMap((s, i) => shots[s].map((k) => ({ ...k, at: globalT(i, k.at) })));
 
+/** The lines the camera swings at, in lap order: where each is, and the stop it is in. */
+export const LINES: { at: number; stop: number }[] = stops.flatMap((s, i) => shots[s].filter((k) => k.swing).map((k) => ({ at: globalT(i, k.at), stop: i })));
+
+/** Which stretch between two of those lines lap progress t is in. */
+export const zoneAt = (t: number) => LINES.filter((l) => l.at <= t).length;
+
+/** A path of its own for each stretch: within one, the camera follows the scroll. */
+const paths = Array.from({ length: LINES.length + 1 }, (_, z) => createPath(KEYFRAMES.filter((k) => zoneAt(k.at) === z)));
+
 /** The camera at lap progress t. */
-export const PATH: (t: number) => Pose = createPath(KEYFRAMES);
+export const PATH = (t: number): Pose => paths[zoneAt(t)](t);

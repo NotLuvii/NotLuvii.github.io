@@ -24,7 +24,7 @@ export function vignetteAt(u: number, v: number): number {
     proportion on others), nothing at the middle; the warp opens it up to `warpGain` times wider, with
     an 8-tap radial blur, an exposure flash of up to `flash` EV, and a wash of up to `tint` of the
     chapter's lamp colour. */
-export const CA = { px: 1.2, warpGain: 9, flash: 0.6, zoom: 0.07, tint: 0.12 };
+export const CA = { px: 1.2, warpGain: 9, flash: 0.6, zoom: 0.07, tint: 0.12, rush: 0.1 };
 
 /** The lens's slow drift, in UV: the image breathes by about 1.7 px at 1440 wide, never still, never
     noticed (the reference's "slow wobble of the UVs"). Part of the lens, so it goes with the CA. */
@@ -77,6 +77,7 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
       tDirt: { value: null as Texture | null },
       uDirt: { value: 0 },
       uWarp: { value: 0 },
+      uRush: { value: 0 },
       uFlash: { value: new Vector3(1, 1, 1) },
       uVignette: { value: new Vector2(VIGNETTE.strength, VIGNETTE.inner) },
     },
@@ -100,6 +101,7 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
       uniform sampler2D tDirt;
       uniform float uDirt;
       uniform float uWarp;
+      uniform float uRush;
       uniform vec3 uFlash;
       uniform vec2 uVignette;
       varying vec2 vUv;
@@ -118,16 +120,20 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
         vec2 off = d * uCA * split;
         vec3 c = vec3(0.0);
         #ifdef FX_WARP
-          float taps = uWarp > 0.001 ? 8.0 : 1.0;
+          float taps = uWarp + abs(uRush) > 0.001 ? 8.0 : 1.0;
         #else
           float taps = 1.0;
         #endif
+        // Each pixel between its neighbours' steps, or a swing would leave eight ghosts.
+        float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy + uSeed * 5.588, vec2(0.06711056, 0.00583715))));
         for (int i = 0; i < 8; i++) {
           if (float(i) >= taps) break;
           vec2 uv = vUv - d * (float(i) / 7.0) * uWarp * ${CA.zoom.toFixed(3)};
+          // A swing smears the picture along its way.
+          uv.x += ((float(i) + jitter) / 8.0 - 0.5) * uRush * ${CA.rush.toFixed(3)};
           c += vec3(texture2D(tScene, uv + off).r, texture2D(tScene, uv).g, texture2D(tScene, uv - off).b);
         }
-        c /= taps;
+        c = min(c / taps, vec3(1000.0));
         // What the lens adds: bloom and streaks, brighter where the dirt on the glass catches them.
         vec3 lens = vec3(0.0);
         #ifdef FX_BLOOM

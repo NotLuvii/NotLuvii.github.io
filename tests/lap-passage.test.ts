@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { lap } from "../src/content";
 import { BEATS, chapterStart, globalT, screensAt, SPANS, TOTAL_SPAN, type StopId } from "../src/lap/chapters";
-import { APART, DEPTH, dropAt, FLOATS, isDrop, kmh, LAND, passageAt, REACH, runAt } from "../src/lap/look/passage";
+import { APART, DEPTH, dropAt, FLOATS, isDrop, isStay, kmh, LAND, passageAt, REACH, runAt } from "../src/lap/look/passage";
 import { LOOKS, mixLook } from "../src/lap/set/sets";
 
 const ids = lap.stops.map((s) => s.id) as StopId[];
-const drives = ids.flatMap((id, i) => (i > 0 && !isDrop(id) ? [i] : []));
+const drives = ids.flatMap((id, i) => (i > 0 && !isDrop(id) && !isStay(id) ? [i] : []));
 const drops = ids.flatMap((id, i) => (i > 0 && isDrop(id) ? [i] : []));
+/** The lines the car moves over; it stays where it is at the others (lap-swings.test.ts). */
+const moves = ids.flatMap((id, i) => (i > 0 && !isStay(id) ? [i] : []));
 /** Those that end on the ground, and the one that ends in the air. */
 const lands = drops.filter((i) => ids[i] !== FLOATS);
 const floats = ids.indexOf(FLOATS);
@@ -15,13 +17,13 @@ const past = (i: number, x: number) => chapterStart(i) + x / (TOTAL_SPAN - 1);
 const ts = Array.from({ length: 20_001 }, (_, s) => s / 20_000);
 
 describe("the drive from one section to the next", () => {
-  it("drops into the sectors and the paddock, and drives into the pit lane and out to the finish", () => {
-    expect(drops.map((i) => ids[i])).toEqual(["f1-simulator", "lap-delta", "vehicle-counter", "paddock"]);
+  it("drops into the first sector and the paddock, and drives into the pit lane and out to the finish", () => {
+    expect(drops.map((i) => ids[i])).toEqual(["f1-simulator", "paddock"]);
     expect(drives.map((i) => ids[i])).toEqual(["pit-lane", "contact"]);
   });
 
-  it("is at full speed on every chapter line, the colour half turned, and a gantry over a car that drives", () => {
-    for (let i = 1; i < ids.length; i++)
+  it("is at full speed on every line it moves over, the colour half turned, and a gantry over a car that drives", () => {
+    for (const i of moves)
       for (const t of [chapterStart(i) - 1e-7, chapterStart(i) + 1e-7]) {
         const p = passageAt(t);
         expect(p, ids[i]).toMatchObject({ from: ids[i - 1], to: ids[i] });
@@ -37,7 +39,7 @@ describe("the drive from one section to the next", () => {
   it("stands still while any panel is read", () => {
     ids.forEach((id, i) => {
       for (let b = 0; b < BEATS[id]; b++) {
-        const p = passageAt(globalT(i, (b + 0.5) / BEATS[id]));
+        const p = passageAt(globalT(i, (b + (b ? 0.45 : 0.55)) / BEATS[id]));
         expect([p.flood, p.push, p.gate], `${id} ${b}`).toEqual([0, 0, undefined]);
         const up = id === FLOATS;
         expect(p.sets).toEqual([{ id, y: 0, z: 0 }]);
@@ -48,7 +50,7 @@ describe("the drive from one section to the next", () => {
   });
 
   it("leaves one set behind and brings the next from ahead, both out of sight when they change", () => {
-    for (let i = 1; i < ids.length; i++) {
+    for (const i of moves) {
       const { sets } = passageAt(chapterStart(i));
       expect(sets.map((s) => s.id)).toEqual([ids[i - 1], ids[i]]);
       for (const s of sets) expect(Math.hypot(s.y, s.z), `${ids[i]}: ${s.id}`).toBeGreaterThan(28);
@@ -95,7 +97,7 @@ describe("the drive from one section to the next", () => {
       expect(Math.abs(p.flood - was.flood), `t = ${t}`).toBeLessThan(0.02);
       expect(Math.abs(p.push - was.push), `t = ${t}`).toBeLessThan(0.04);
       was = p;
-      if (isDrop(p.to)) {
+      if (isDrop(p.to) || isStay(p.to)) {
         expect(p.push).toBe(0);
         continue;
       }

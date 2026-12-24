@@ -26,7 +26,8 @@ const DOWN = /* glsl */ `
   uniform float uThreshold;
   uniform float uKnee;
   varying vec2 vUv;
-  vec3 s(vec2 o) { return texture2D(tInput, vUv + o * uTexel).rgb; }
+  // One pixel that catches a light head on is no light of its own: without a limit it flares for a frame.
+  vec3 s(vec2 o) { return min(texture2D(tInput, vUv + o * uTexel).rgb, vec3(24.0)); }
   void main() {
     vec3 a = s(vec2(-2.0, 2.0)), b = s(vec2(0.0, 2.0)), c = s(vec2(2.0, 2.0));
     vec3 d = s(vec2(-2.0, 0.0)), e = s(vec2(0.0, 0.0)), f = s(vec2(2.0, 0.0));

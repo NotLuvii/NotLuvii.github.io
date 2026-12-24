@@ -598,8 +598,9 @@ test.describe("the running lap", () => {
       await expect
         .poll(() => page.evaluate(() => window.__lap!.look().passes), { timeout: 20_000 })
         .toEqual(["tone", "bloom", "grain", "vignette", "dof", "ca", "warp", "streaks", "dirt"]);
-    // The screens too: Sector 1's is in the shot.
+    // The screens too: Sector 1's is in the shot of what its tool does.
     await screensIn(page);
+    await toLocal(page, "f1-simulator", 0.5);
     await expect.poll(async () => (await screen(page, "f1-simulator"))?.drawn ?? 0, { timeout: 40_000 }).toBeGreaterThan(0);
     // With all its frames in: until then the nearest one that is stands in.
     await expect.poll(async () => { const s = await screen(page, "f1-simulator"); return !!s && s.loaded === s.frames; }, { timeout: 40_000 }).toBe(true);
@@ -614,7 +615,7 @@ test.describe("the running lap", () => {
       ext.loseContext();
     });
     await page.waitForTimeout(300);
-    await expect(page.getByRole("heading", { level: 2, name: chapters[0].headline })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 4, name: chapters[0].headline })).toBeVisible();
     await page.evaluate(() => (window as unknown as { __lose: WEBGL_lose_context }).__lose.restoreContext());
     await expect.poll(() => canvasSpread(page), { timeout: 20_000 }).toBeGreaterThan(20);
     // The same view as before the loss, give or take a little.
@@ -871,6 +872,71 @@ test.describe("the words over the scene", () => {
     expect(await read()).toEqual({ text: true, opacity: 1, hidden: false });
     await goTo(page, 1);
     expect(await read()).toEqual({ text: true, opacity: 0, hidden: false });
+  });
+});
+
+test.describe("the sectors", () => {
+  const f1 = (beat: number) => PANELS.find((p) => p.stop === "f1-simulator" && p.beat === beat)!.t;
+  const swing = (page: Page) => page.evaluate(() => window.__lap!.swing());
+
+  test("the camera swings to a project's part as the scroll gets there, its name goes with it, and back", async ({ page }) => {
+    test.slow();
+    await page.goto(LAP);
+    await running(page);
+    await goTo(page, f1(0));
+    expect(await swing(page)).toEqual({ zone: 0, busy: false });
+    await expect(page.locator(".panel[data-on] [data-name]")).toHaveText(chapters[0].name);
+    for (const [beat, zone] of [[1, 1], [2, 2], [1, 1], [0, 0]]) {
+      // Scrolled there, not put there: how many frames the swing takes, at most a tenth of a second each.
+      const frames = await page.evaluate(
+        async ([local, zone]) => {
+          const el = document.getElementById("f1-simulator")!;
+          const lap = window.__lap!;
+          scrollTo({ top: el.getBoundingClientRect().top + scrollY + local * el.offsetHeight, behavior: "instant" });
+          let n = 0;
+          let seen = false;
+          for (let i = 0; i < 400; i++) {
+            await new Promise((r) => requestAnimationFrame(r));
+            const s = lap.swing();
+            if (s.busy) (seen = true), n++;
+            if (seen && !s.busy && s.zone === zone) break;
+          }
+          return seen ? n : -1;
+        },
+        [chapterAt(f1(beat)).local, zone],
+      );
+      expect(frames, `to panel ${beat + 1}`).toBeGreaterThan(0);
+      await revealed(page);
+      expect((await swing(page)).zone).toBe(zone);
+      const on = page.locator(".panel[data-on]");
+      await expect(on).toHaveCount(1);
+      await expect(on.locator("[data-name]")).toHaveText(chapters[0].name);
+    }
+  });
+
+  test("a jump into the middle of one lands there, with no swing", async ({ page }) => {
+    await page.goto(LAP);
+    await running(page);
+    await goTo(page, f1(1));
+    expect(await swing(page)).toEqual({ zone: 1, busy: false });
+    await expect(page.locator(".panel[data-on]")).toHaveCount(1);
+  });
+
+  test("the header says which half of the lap this is: the projects, then the experience", async ({ page }) => {
+    await page.goto(LAP);
+    await running(page);
+    const acts = () => page.locator("[data-act]").evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.state ?? ""));
+    expect(await acts()).toEqual(["", ""]);
+    for (const { stop, beat, t } of PANELS) {
+      await goTo(page, t);
+      expect(await acts(), `${stop} ${beat + 1}`).toEqual(stop === "grid" || stop === "contact" ? ["", ""] : stop === "paddock" ? ["", "small"] : ["small", ""]);
+    }
+    if (isPhone(page)) return;
+    // Beside the name, clear of the links.
+    await goTo(page, f1(1));
+    const [act, name, links] = await page.evaluate(() => ['[data-act="f1-simulator"]', ".wordmark", ".hud nav, .sound-toggle"].map((q) => document.querySelector(q)!.getBoundingClientRect().toJSON() as DOMRect));
+    expect(act.left).toBeGreaterThan(name.right);
+    expect(act.right).toBeLessThan(links.left);
   });
 });
 
@@ -1135,7 +1201,7 @@ test.describe("the skills on the open car", () => {
     await page.locator('.skills [data-part="floor"] dd').hover();
     await expect.poll(() => y("floor"), { timeout: 60_000 }).toBeLessThan(was - 4);
     // On a tool, one line: why that part is out.
-    await goTo(page, PANELS[1].t);
+    await goTo(page, PANELS.find((p) => p.stop === "f1-simulator" && p.beat === 1)!.t);
     expect((await page.evaluate(() => window.__lap!.pins())).map((p) => p.name)).toEqual([lap.car.why["f1-simulator"].part]);
   });
 
@@ -1215,6 +1281,7 @@ test.describe("the sheets", () => {
   async function openFirst(page: Page) {
     await page.goto(`${LAP}&chapter=f1-simulator`);
     await running(page);
+    await goTo(page, PANELS.find((p) => p.stop === "f1-simulator" && p.beat === 1)!.t);
     const button = page.locator('[data-opens="f1-simulator-details"]');
     await button.click();
     const sheet = page.locator("dialog.sheet[open]");

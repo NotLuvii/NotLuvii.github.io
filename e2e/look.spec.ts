@@ -156,13 +156,18 @@ test.describe("the look", () => {
     }
   });
 
-  test("the car drives from each chapter to the next: flat out on every line, standing for every panel", async ({ page }) => {
+  test("the car drives from each chapter to the next: flat out on every line it moves over, standing for every panel", async ({ page }) => {
     test.slow();
     await open(page, "&q=low");
     for (let i = 1; i < lap.stops.length; i++) {
       await goTo(page, chapterStart(i));
       const l = await look(page);
       expect(l, lap.stops[i].id).toMatchObject({ from: lap.stops[i - 1].id, to: lap.stops[i].id });
+      // Between two sectors the car stays, and the camera goes through it, in the dark.
+      if (["lap-delta", "vehicle-counter"].includes(lap.stops[i].id)) {
+        expect(l.flood, lap.stops[i].id).toBe(0);
+        continue;
+      }
       expect(l.flood, lap.stops[i].id).toBeGreaterThan(0.99);
       // Something to see on the way: the road, the gantry and the lights going by, never a black gap.
       expect((await canvasStats(page)).mean / 765, lap.stops[i].id).toBeGreaterThan(0.05);

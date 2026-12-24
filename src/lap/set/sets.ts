@@ -126,10 +126,9 @@ export function mixLook(a: SetLook, b: SetLook, k: number): SetLook {
 /** How far down what hangs over the road is, 0–1, `into` screens past the chapter's start and `left` before its
     end: the car comes in under it, and leaves. */
 export const lowered = (into: number, left: number) => smooth(0.56, 0.94, into) * smooth(0.5, 0.86, left);
-
-/** The same for a tool's screen: there while what it does is read, the first `share` screens of its chapter, and
-    up out of the way as the words turn to its limits, which are read with the car alone. */
-export const beside = (into: number, share: number) => smooth(0.56, 0.94, into) * smooth(-0.14, 0.22, share - into);
+/** The same for a tool's screen: it comes down as the camera swings to the tool's part, `share` screens in, and is
+    out of the way while the whole car is shown. */
+export const beside = (into: number, left: number, share: number) => smooth(share - 0.32, share + 0.05, into) * smooth(0.5, 0.86, left);
 
 /** What the car does at a point of a chapter, besides the part that comes forward (choreography.ts). `open`: 0
     whole, 1 taken apart. `drive`: metres rolled. `squat`, `scan`: see car.ts. */
@@ -146,7 +145,7 @@ const SHUTS: [number, number] = [1 - 0.87 / SPANS.paddock, 1 - 0.6 / SPANS.paddo
 export function carAt(stop: StopId, local: number, time: number, launch?: Launch): CarPose {
   const rest: CarPose = { at: [0, 0, 0], turn: 0, open: 0, drive: 0, heat: 0, lamp: 0, squat: 0, scan: [0, 0] };
   // The bare hub, its brake still hot.
-  if (stop === "lap-delta") return { ...rest, heat: smooth(0.1, 0.3, local) * (1 - smooth(0.8, 0.95, local)) };
+  if (stop === "lap-delta") return { ...rest, heat: smooth(0.24, 0.36, local) * (1 - smooth(0.84, 0.92, local)) };
   if (stop === "paddock") return { ...rest, open: smooth(...OPENS, local) * (1 - smooth(...SHUTS, local)) };
   if (stop === "contact") {
     // The rain light flashes as it does on track.

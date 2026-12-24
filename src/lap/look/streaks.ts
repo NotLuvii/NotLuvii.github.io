@@ -19,7 +19,7 @@ const BRIGHT = /* glsl */ `
   varying vec2 vUv;
   void main() {
     vec3 c = vec3(0.0);
-    for (int i = 0; i < 4; i++) c += texture2D(tColor, vUv + vec2(0.0, (float(i) - 1.5) * uTexel.y)).rgb;
+    for (int i = 0; i < 4; i++) c += min(texture2D(tColor, vUv + vec2(0.0, (float(i) - 1.5) * uTexel.y)).rgb, vec3(24.0));
     c *= 0.25;
     float br = max(c.r, max(c.g, c.b));
     float soft = clamp(br - uThreshold + uKnee, 0.0, 2.0 * uKnee);

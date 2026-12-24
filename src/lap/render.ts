@@ -28,8 +28,10 @@ type Why = { part: string; name: string; text: string };
 const leaders = (n: number) => `<svg class="leaders" data-leaders aria-hidden="true">${'<path/><circle r="4"/>'.repeat(n)}</svg>`;
 
 /** The side of the screen a panel stands on: the one its shot leaves free. */
-export function sideOf(stop: StopId, beat: number): "left" | "right" | "whole" {
+export function sideOf(stop: StopId, beat: number): "left" | "right" | "whole" | "foot" {
   const { shift } = PATH(globalT(stopIndex(stop), (beat + 0.5) / BEATS[stop]));
+  // A tool's name stands along the foot, under the whole of the car.
+  if (beat === 0 && chapters.some((c) => c.id === stop)) return "foot";
   return shift > 0.3 ? "left" : shift < -0.3 ? "right" : "whole";
 }
 
@@ -98,22 +100,35 @@ const links = (p: Pick<PitProject, "links">) => (p.links ?? []).map((l) => link(
 /** The scam detector's checker; its code loads the first time it opens. */
 const checkerSheet = () => sheet("try", checkerCopy.title, checkerCard(), " try");
 
-function tool(c: Chapter) {
+/** Which of all the projects one is. */
+const nth = (i: number) => `<p class="which">${esc(lap.project)} ${i + 1} ${esc(lap.of)} ${chapters.length + pit.length}</p>`;
+
+/** A tool, in three: what it is; what it does, with the part of the car that does the same; and its limits. Its name
+    goes over from the first to the second (glide.ts). */
+function tool(c: Chapter, i: number) {
   const id = c.id as StopId;
   return stop(
     id,
     [
       {
+        html: `${i === 0 ? `
+      <h2 class="visually-hidden">${esc(lap.acts[0].label)}</h2>` : ""}
+      ${nth(i)}
+      <h3 id="${id}-title" class="title project" data-name>${esc(c.name)}</h3>
+      <p class="kind">${esc(join(c.kind, c.year))}</p>`,
+      },
+      {
         why: lap.car.why[id as keyof typeof lap.car.why],
         html: `
-      <p class="which">${esc(join(c.name, c.year))}</p>
-      <h2 id="${id}-title" class="title">${esc(c.headline)}</h2>
+      <p class="which" data-name>${esc(c.name)}</p>
+      <h4 class="title">${esc(c.headline)}</h4>
       <p class="lede">${esc(c.lede)}</p>
       <p class="actions">${opens(`${id}-details`, lap.details)}</p>`,
       },
       {
         html: `${c.sequence === "traffic" ? totals() : ""}
-      <h3 class="subtitle">${esc(lap.limits)}</h3>
+      ${c.sequence === "traffic" ? "" : `<p class="which" data-name>${esc(c.name)}</p>
+      `}<h4 class="subtitle">${esc(lap.limits)}</h4>
       <p class="lede">${esc(c.limitation)}</p>
       <p class="links">${links(c)}</p>`,
       },
@@ -127,10 +142,10 @@ function pitLane() {
   const beat = (p: PitProject, i: number): Beat => ({
     id: p.id,
     why: (lap.car.whyPit as Record<string, Why>)[p.id],
-    html: `${i === 0 ? `
-      <h2 id="pit-lane-title" class="which">${esc(labels.alsoBuilt)}</h2>` : ""}
-      <h3 class="title">${esc(p.title)}</h3>
-      <p class="meta">${esc(join(p.kind, p.year, p.note))}</p>
+    html: `
+      ${nth(chapters.length + i)}
+      <h3${i === 0 ? ` id="pit-lane-title"` : ""} class="title">${esc(p.title)}</h3>
+      <p class="kind">${esc(join(p.kind, p.year, p.note))}</p>
       <p class="lede">${esc(p.summary)}</p>
       <p class="actions">${p.tryIt ? opens("try", checkerCopy.title, "pill primary") : ""}${opens(`${p.id}-details`, lap.details)}</p>
       <p class="links">${links(p)}</p>`,
@@ -156,7 +171,7 @@ function paddock() {
   const job = (r: Role, i: number): Beat => ({
     id: i === 0 ? "experience" : undefined,
     html: `${i === 0 ? `
-      <h2 id="experience-title" class="which">${esc(labels.experience)}</h2>` : ""}
+      <h2 id="experience-title" class="visually-hidden">${esc(labels.experience)}</h2>` : ""}
       <h3 class="title">${esc(r.title)}, ${esc(r.organization)}</h3>
       <p class="meta">${esc(join(r.period, r.place))}</p>
       <p class="lede">${esc(r.points[r.headline])}</p>${i === 0 ? `
@@ -235,10 +250,17 @@ function finish() {
   ]);
 }
 
+/** The name over the strip's bars of the lap's projects, and of the experience. */
+function group(id: StopId): string {
+  const a = lap.acts.find((a) => a.at === id);
+  return a ? `<span class="map-group" style="--stops:${a.stops}" aria-hidden="true">${esc(a.label)}</span>` : "";
+}
+
 export function renderLapBody() {
   return `<header class="hud" data-hud>
   <a class="skip" href="basic.html">${esc(lap.skip)}</a>
   <a class="wordmark" href="#grid">${esc(site.name)}</a>
+  ${lap.acts.map((a) => `<p class="act" data-act="${a.at}" aria-hidden="true">${esc(a.label)}</p>`).join("")}
   <button type="button" class="hud-link sound-toggle" data-sound aria-pressed="false"><span class="sound-label">${esc(lap.sound.toggle)}</span></button>
   <a class="hud-link basic-link" href="basic.html">${esc(lap.basic)}</a>
   <a class="hud-link email" href="mailto:${esc(site.email)}">${esc(lap.emailMe)}</a>
@@ -248,7 +270,7 @@ export function renderLapBody() {
 </header>
 <div class="intro" aria-hidden="true"><div class="intro-run"><div class="intro-sheet"><span class="revs" data-revs></span><p class="intro-name">${esc(site.name)}</p><p class="intro-role">${esc(site.role)}<br>${esc(site.city)}, ${esc(site.region)}</p></div></div></div>
 <nav class="map" aria-label="${esc(lap.map)}">
-  <ol>${lap.stops.map((s, i) => `<li><a href="#${s.id}" data-stop-link="${i}"><span class="map-label">${esc(s.label)}</span></a></li>`).join("")}</ol>
+  <ol>${lap.stops.map((s, i) => `<li>${group(s.id)}<a href="#${s.id}" data-stop-link="${i}"><span class="map-label">${esc(s.label)}</span></a></li>`).join("")}</ol>
   <p class="speed" aria-hidden="true"><span class="speed-value" data-speed-value>0</span> <span class="speed-unit">${esc(lap.kmh)}</span></p>
 </nav>
 <canvas id="gl" aria-hidden="true"></canvas>

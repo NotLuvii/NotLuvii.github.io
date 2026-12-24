@@ -1,18 +1,22 @@
 import { chapterAt, screensAt, type StopId } from "../chapters";
 import { lap } from "../../content";
 
-/* How one section becomes the next. Into the sectors and the paddock the car drops: the floor opens under it,
-   it falls through the dark while the next colour comes up from below, and it lands on its tyres; in the paddock
-   there is no ground: it slows, and floats until it leaves. Into the pit
+/* How one section becomes the next. Into the first sector and the paddock the car drops: the floor opens under
+   it, it falls through the dark while the next colour comes up from below, and it lands on its tyres; in the
+   paddock there is no ground: it slows, and floats until it leaves. Through the three sectors the car stays where
+   it landed: the camera goes into it, and comes out of it in the next one's colour. Into the pit
    lane and out to the finish it drives, as a car does there: under a gantry on the chapter line, where the
    colour changes. The car stays at the middle of the world and the sets go by it. All of it follows the
    scroll, so it plays as slowly or as fast as the visitor goes, either way, and no set is ever swapped in sight. */
 
 const ids = lap.stops.map((s) => s.id) as StopId[];
 
-const DROPS = new Set<StopId>(["f1-simulator", "lap-delta", "vehicle-counter", "paddock"]);
-/** Whether the car drops into a stop; it drives into the others. */
+const DROPS = new Set<StopId>(["f1-simulator", "paddock"]);
+const STAYS = new Set<StopId>(["lap-delta", "vehicle-counter"]);
+/** Whether the car drops into a stop, or stays where it is while the stop changes round it; it drives into the others. */
 export const isDrop = (to: StopId) => DROPS.has(to);
+export const isStay = (to: StopId) => STAYS.has(to);
+const isDrive = (to: StopId) => !isDrop(to) && !isStay(to);
 
 /** Where the car doesn't land, as there is no ground: it floats. */
 export const FLOATS: StopId = "paddock";
@@ -71,6 +75,8 @@ export type Passage = {
   air: number;
   /** How far above its place the camera is, in metres: the car falls first, and the camera after it. */
   lag: number;
+  /** How far into the car the camera has gone, 0–1, between two sectors: there are no words then either. */
+  inside: number;
   /** Where the gantry is from the car, while it drives. */
   gate?: number;
   /** How solid the gantry is, 0–1: it comes out of the haze, and is lost in it again before the car stops. */
@@ -104,6 +110,8 @@ const braked = (v: number) => {
 const [CLEAR, LOST] = [13, 30];
 /** The gantry's shadow, its half-length on the road in metres; and the dark in a fall, in screens. */
 const [SHADOW, DARK] = [5, 0.16];
+/** How far either side of its line the colour changes in the car, in screens. */
+const TURNS = 0.1;
 /** How much of the light is left in the darkest of it. */
 const SHADE = 0.12;
 const dark = (x: number) => 1 - (1 - SHADE) * Math.exp(-(x ** 2));
@@ -124,7 +132,7 @@ function nearest(t: number): { line: number; x: number } {
 export function passageAt(t: number): Passage {
   const { index } = chapterAt(t);
   const { line, x } = nearest(t);
-  const still = { flood: 0, push: 0, turn: 0, shade: 1, ground: 1, hole: 0, floor: 0, free: 0, air: 0, lag: 0, solid: 0 };
+  const still = { flood: 0, push: 0, turn: 0, shade: 1, ground: 1, hole: 0, floor: 0, free: 0, air: 0, lag: 0, inside: 0, solid: 0 };
   if (line < 0 || Math.abs(x) >= REACH) {
     const id = ids[index];
     const up = id === FLOATS ? aloft(screensAt(t, index + 1)) : 0;
@@ -132,6 +140,18 @@ export function passageAt(t: number): Passage {
   }
   const [from, to] = [ids[line - 1], ids[line]];
   const turn = smooth(clamp01((x + 0.24) / 0.48));
+  if (isStay(to)) {
+    // All of it in the dark inside the car: the colour, and what stands round it.
+    return {
+      ...still,
+      turn: smooth(clamp01((x + TURNS) / (2 * TURNS))),
+      shade: dark(x / DARK),
+      inside: 1 - smooth(clamp01((Math.abs(x) - 0.1) / 0.35)),
+      from,
+      to,
+      sets: [{ id: x < 0 ? from : to, y: 0, z: 0 }],
+    };
+  }
   if (isDrop(to)) {
     const floats = to === FLOATS;
     const v = clamp01((x - GO) / ((floats ? HANGS : LAND) - GO));
@@ -184,23 +204,23 @@ export function passageAt(t: number): Passage {
 /** The speed the readout shows, km/h. */
 export const kmh = (p: Passage) => (isDrop(p.to) ? FALL_TOP : TOP) * p.flood;
 
-/** How far the car has the frame to itself, 0–1: while it drives or falls, there are no words. */
-export const alone = (p: Pick<Passage, "flood">) => smooth(clamp01(p.flood / 0.75));
+/** How far the car has the frame to itself, 0–1: while it drives or falls, or the camera is in it, there are no words. */
+export const alone = (p: Pick<Passage, "flood" | "inside">) => Math.max(p.inside, smooth(clamp01(p.flood / 0.75)));
 
 /** The drives and the drops before chapter line i. */
-const before = (i: number, drop: boolean) => ids.slice(1, i).filter((id) => isDrop(id) === drop).length;
+const before = (i: number, way: (to: StopId) => boolean) => ids.slice(1, i).filter(way).length;
 
 /** The road driven since the grid at lap progress t, in metres. */
 export function runAt(t: number): number {
   const { index } = chapterAt(t);
   const { line, x } = nearest(t);
-  if (line < 0 || Math.abs(x) >= REACH || isDrop(ids[line])) return APART * before(line === index + 1 ? line : index + 1, false);
-  return APART * (before(line, false) + driven((x / REACH + 1) / 2));
+  if (line < 0 || Math.abs(x) >= REACH || !isDrive(ids[line])) return APART * before(line === index + 1 ? line : index + 1, isDrive);
+  return APART * (before(line, isDrive) + driven((x / REACH + 1) / 2));
 }
 
-/** Where on its circuit each floor is, in metres: no two have their puddles in the same places. It changes on
+/** Where on its circuit each floor is, in metres: one the car drops to has its puddles in other places. It changes on
     the line, when there is no floor. */
-export const plotAt = (t: number) => 17.3 * before(chapterAt(t).index + 1, true);
+export const plotAt = (t: number) => 17.3 * before(chapterAt(t).index + 1, isDrop);
 
 /** The passage t is in, for what happens in it once, as the car lands: which chapter line's drop, and how far
     past the line. */

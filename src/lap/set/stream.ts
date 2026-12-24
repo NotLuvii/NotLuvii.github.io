@@ -91,7 +91,8 @@ export function buildStream(count: number): Stream {
       varying float vOver;
       ${VEIL}
       void main() {
-        float body = (1.0 - vAcross.y * vAcross.y) * smoothstep(1.0, 0.2, abs(vAcross.x));
+        // Never under nothing: past its edge a line would take light away.
+        float body = max(0.0, 1.0 - vAcross.y * vAcross.y) * smoothstep(1.0, 0.2, abs(vAcross.x));
         // Each turns to the new section's colour at its own moment, as the gantry goes by.
         vec3 hue = mix(uFrom, uTo, smoothstep(vKind * 0.5, vKind * 0.5 + 0.5, uTurn));
         vec3 c = hue + vec3(dot(hue, vec3(0.333))) * pow(max(body, 0.0), 3.0);

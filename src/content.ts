@@ -34,6 +34,8 @@ export type Chapter = {
   id: string;
   sequence: string;
   name: string;
+  /** What it is, in a few words. */
+  kind: string;
   year: string;
   headline: string;
   lede: string;
@@ -49,6 +51,7 @@ export const chapters: Chapter[] = [
     id: "f1-simulator",
     sequence: "f1",
     name: "F1 Driver Performance Indicator",
+    kind: "F1 race simulator",
     year: "2026",
     headline: "It runs the race a thousand times.",
     lede: "Puts any Formula 1 driver in any F1 car on any circuit and simulates the race thousands of times, with ratings learned from 1,155 Grands Prix (1950 to Singapore 2026).",
@@ -84,6 +87,7 @@ export const chapters: Chapter[] = [
     id: "lap-delta",
     sequence: "delta",
     name: "Lap Delta",
+    kind: "Qualifying lap comparison",
     year: "2026",
     headline: "It finds where the time went.",
     lede: "Pick two drivers from a 2026 qualifying session. It lines up their best laps and shows where one gains time on the other, corner by corner, and why.",
@@ -116,6 +120,7 @@ export const chapters: Chapter[] = [
     id: "vehicle-counter",
     sequence: "traffic",
     name: "Vehicle counter",
+    kind: "Counts traffic in video",
     year: "2025",
     headline: "It shows what it counted.",
     lede: "YOLOv8 finds the cars, buses and trucks in traffic video, DeepSORT follows each one from frame to frame, and a log lists every vehicle it counted, with a picture.",
@@ -428,6 +433,14 @@ export const lap = {
     { id: "paddock", label: "Paddock" },
     { id: "contact", label: "Finish" },
   ],
+  /** The lap's two halves, named large as the car falls into each, and over the strip along the foot. */
+  acts: [
+    { at: "f1-simulator", label: "Projects", stops: 4 },
+    { at: "paddock", label: "Experience", stops: 1 },
+  ],
+  /** Which of them all a project is: "Project 1 of 6". */
+  project: "Project",
+  of: "of",
   limits: "Track limits",
   intro: "Software engineer in Fredericton, New Brunswick.",
   again: "Another lap",
@@ -455,7 +468,7 @@ export const lap = {
     why: {
       "f1-simulator": { part: "tub", name: "Cockpit", text: "any driver from 1950 on can take the seat." },
       "lap-delta": { part: "wheel-front-left", name: "Front wheel", text: "brake a little later, and it shows." },
-      "vehicle-counter": { part: "cover", name: "The whole car", text: "found, boxed and followed." },
+      "vehicle-counter": { part: "onboard-camera", name: "Onboard camera", text: "watches the road, as the tool does." },
     },
     /** The same for each project in the pit lane. */
     whyPit: {

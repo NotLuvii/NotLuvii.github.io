@@ -60,9 +60,9 @@ const SHADE_COAT = /* glsl */ `
   #endif`;
 
 /** The sweep: a bright edge, and a glow that fades behind it. */
-const SWEEP = /* glsl */ `
+export const SWEEP = /* glsl */ `
   float past = uScan.x - vAcross;
-  totalEmissiveRadiance += uHue * uScan.y * (2.6 * exp(-past * past * 9000.0) + 0.16 * step(0.0, past) * exp(-past * 7.0));`;
+  totalEmissiveRadiance += uHue * uScan.y * (2.6 * exp(-past * past * 9000.0) + 0.16 * step(0.0, past) * exp(-max(past, 0.0) * 7.0));`;
 
 type Std = MeshStandardMaterial;
 function patch(m: Std, o: { body?: string; pars?: string; emissive?: string; place?: boolean; scan?: boolean }) {

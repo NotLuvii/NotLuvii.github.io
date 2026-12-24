@@ -10,6 +10,7 @@ import { shown } from "../src/lap/panels";
 import { PATH } from "../src/lap/path";
 import { away } from "../src/lap/set/car";
 import { partsAt } from "../src/lap/set/choreography";
+import { DRIFT } from "../src/lap/set/hover";
 import { beside, carAt } from "../src/lap/set/sets";
 
 /* What the paddock gets right, held to in the sectors too (docs/superpowers/specs/2026-12-23-drop-and-paddock-
@@ -51,7 +52,10 @@ function ends(stop: StopId, local: number, aspect: number): { from: number; to: 
     return b.corners.map((c) => {
       const p = c.clone();
       if (m) p.sub(b.middle).applyEuler(turn!).add(b.middle).add(new Vector3(...m.at));
-      return p.add(new Vector3(...away(b.name, open))).project(camera);
+      p.add(new Vector3(...away(b.name, open)));
+      // In the paddock it floats: as far down, and as far over, as it ever drifts.
+      if (stop === "paddock") p.applyEuler(new Euler(DRIFT.nose, 0, DRIFT.roll)).setY(p.y - DRIFT.rise);
+      return p.project(camera);
     });
   });
   const xs = at.map((p) => (p.x + aside + 1) / 2);

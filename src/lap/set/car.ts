@@ -1,6 +1,7 @@
 import { BufferAttribute, Color, Euler, Group, Matrix4, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, type Object3D, Quaternion, Vector2, Vector3 } from "three";
 import type { Vec3 } from "../keyframes";
 import type { Place } from "./choreography";
+import { type Hang, tilt } from "./hover";
 
 /* The car, in an original livery painted here (the model comes with no textures): bone white over black,
    split by a line of the chapter's colour. Its parts come away from it along the lines it really comes
@@ -137,15 +138,17 @@ function materials(): Record<string, Std> {
   };
 }
 
-/** In the air: how far the wheels hang down, in metres, and how far it noses down and leans, in radians. */
-const [DROOP, NOSE, LEAN] = [0.055, 0.07, 0.025];
+/** In the air: how far the wheels hang down, in metres. */
+const DROOP = 0.055;
+
+const GROUNDED: Hang = { level: 0, rise: 0, tip: [0, 0, 0] };
 
 export type Car = {
   group: Group;
   /** `apart`: the parts that stand away from their places (choreography.ts), besides how far it is all `open`.
       `squat`: how far its tail sits down, 0–1. `sink`: how far the body has sunk on its wheels, in metres.
-      `air`: how far it hangs in the air, 0–1. `scan`: where the sheet of light stands, and how bright. */
-  set(o: { at: Vec3; turn: number; open: number; apart: Record<string, Place>; squat: number; sink?: number; air?: number; roll: number; hue: Vec3; heat: number; lamp: number; scan: [x: number, power: number] }): void;
+      `air`: how far it hangs in the air, 0–1. `hang`: how it drifts there (hover.ts). `scan`: where the sheet of light stands, and how bright. */
+  set(o: { at: Vec3; turn: number; open: number; apart: Record<string, Place>; squat: number; sink?: number; air?: number; hang?: Hang; roll: number; hue: Vec3; heat: number; lamp: number; scan: [x: number, power: number] }): void;
   /** Where a part's middle is now, in the world. */
   where(part: string, into?: Vector3): Vector3;
 };
@@ -207,9 +210,10 @@ export function buildCar(model: Object3D): Car {
   return {
     group,
     set(o) {
-      const { sink = 0, air = 0 } = o;
-      group.position.set(o.at[0], o.at[1] - sink, o.at[2]);
-      group.rotation.set(-0.016 * o.squat + NOSE * air, o.turn, LEAN * air);
+      const { sink = 0, air = 0, hang = GROUNDED } = o;
+      const [nose, lean] = tilt(air, hang);
+      group.position.set(o.at[0], o.at[1] - sink + hang.rise, o.at[2]);
+      group.rotation.set(-0.016 * o.squat + nose, o.turn, lean);
       // The wheels stay on the road as the body sinks, and hang from it in the air.
       const travel = sink - DROOP * air;
       SCAN.value.set(...o.scan);

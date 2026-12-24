@@ -2,7 +2,7 @@ import { Color, Fog, Group, Mesh, MeshStandardMaterial, type Object3D, type Pers
 import { lap } from "../../content";
 import { chapterAt, screensAt, SPANS, type StopId } from "../chapters";
 import type { Vec3 } from "../keyframes";
-import { dropAt, passageAt, plotAt, runAt } from "../look/passage";
+import { dropAt, FLOATS, passageAt, plotAt, runAt } from "../look/passage";
 import { isLight, type Tier } from "../tier";
 import { AIR, dissolve } from "./air";
 import { buildGate, buildSet, type SetProps } from "./build";
@@ -12,6 +12,7 @@ import { buildDust } from "./dust";
 import { buildFloor, type Floor } from "./floor";
 import { buildHaze } from "./haze";
 import { createLaunch, heard, type Launch } from "./launch";
+import { hang } from "./hover";
 import { createLanding, type Landing } from "./landing";
 import { buildRig, createStudios } from "./rig";
 import { carAt, LOOKS, mixLook, type SetLook } from "./sets";
@@ -185,10 +186,10 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
         }
         open = p.open;
         apart = Object.keys(moved);
-        car.set({ at: p.at, turn: p.turn, open: p.open, apart: moved, squat: p.squat + way.push, sink: landing.sink, air: way.air, scan: p.scan, roll: (p.drive + run) / WHEEL, hue: line, heat: p.heat, lamp: p.lamp });
+        car.set({ at: p.at, turn: p.turn, open: p.open, apart: moved, squat: p.squat + way.push, sink: landing.sink, air: way.air, hang: hang(time, way.to === FLOATS || way.from === FLOATS ? way.air * way.ground : 0), scan: p.scan, roll: (p.drive + run) / WHEEL, hue: line, heat: p.heat, lamp: p.lamp });
         // Its shadow lies under it, and thins as its floor comes away.
         const spot = floor.mesh.userData.car as number[];
-        [spot[0], spot[1], spot[2], spot[3]] = [p.at[0], p.at[2], p.turn, (look.ink === "dark" ? 0.75 : 0.95) * (1 - 0.45 * p.open) * Math.max(0, 1 + way.floor / 2.5)];
+        [spot[0], spot[1], spot[2], spot[3]] = [p.at[0], p.at[2], p.turn, (look.ink === "dark" ? 0.85 : 0.95) * (1 - 0.3 * p.open) * Math.max(0, 1 + way.floor / 5)];
       }
     },
     before(r, s, c) {

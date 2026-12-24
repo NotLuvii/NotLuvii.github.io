@@ -374,7 +374,7 @@ test.describe("the lap's moments", () => {
     await driveToFinish(page, 1 / 8);
     // With time held still a lamp may light with the next, so at least one sounds (each by itself: tests/lap-sound-cues.test.ts).
     const { light, downshift, ...rest } = await cues(page);
-    expect(rest).toEqual({ lights: 1, sector: 6, verdict: 1, garage: pit.length, finish: 1, launch: 1, drop: 4 });
+    expect(rest).toEqual({ lights: 1, sector: 6, verdict: 1, garage: pit.length, finish: 1, launch: 1, drop: 3 });
     // Only ever a recording: one for each line the car drives over, when there is one.
     expect(downshift ?? 0).toBe(existsSync("src/lap/sound/files/v10-downshift.mp3") ? 2 : 0);
     expect(light).toBeGreaterThanOrEqual(1);

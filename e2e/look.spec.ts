@@ -187,6 +187,8 @@ test.describe("the look", () => {
     // finely (grain, not snow).
     await open(page, "&q=med");
     await frame(page, 1);
+    // Nor may a pass or a surface come in between the two.
+    await settled(page);
     const share = await page.evaluate(
       () =>
         new Promise<number>((resolve) => {

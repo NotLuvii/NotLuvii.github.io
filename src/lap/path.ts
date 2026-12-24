@@ -86,8 +86,8 @@ const shots: Record<StopId, Shot[]> = {
     { at: beat(1, n), pos: [8.4, 2.0, -0.6], look: [0, 0.65, 0.1], fov: 37, shift: 1 },
     { at: beat(roles.length - 1, n), pos: [6.8, 3.0, 7.6], look: [0, 0.8, 0.1], fov: 38, shift: 1 },
     { at: beat(roles.length, n), pos: [2.1, 2.7, 9.0], look: [0, 0.6, 0.2], fov: 38, shift: 1 },
-    { at: beat(roles.length + 1, n), pos: [-1.6, 2.1, 9.4], look: [0, 0.42, 0.2], fov: 38, shift: 1 },
-    { at: beat(roles.length + 1.4, n), pos: [-2.9, 2.4, 9.2], look: [0, 0.42, 0.2], fov: 39, shift: 1 },
+    { at: beat(roles.length + 1, n), pos: [-1.6, 2.1, 9.4], look: [0, 0.28, 0.2], fov: 38, shift: 1 },
+    { at: beat(roles.length + 1.4, n), pos: [-2.9, 2.4, 9.2], look: [0, 0.28, 0.2], fov: 39, shift: 1 },
     // Then the whole car open in the middle, the skills on its parts.
     { at: beat(roles.length + 1.82, n), pos: [-7.1, 4.0, 4.9], look: [0.1, 0.42, 0.56], fov: 43, shift: 0 },
     { at: beat(roles.length + 2, n), pos: [-7.2, 4.1, 4.6], look: [0.1, 0.4, 0.6], fov: 43, shift: 0 },

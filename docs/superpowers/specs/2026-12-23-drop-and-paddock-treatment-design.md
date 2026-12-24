@@ -46,6 +46,13 @@ Close to the lens, soft: a pit wall's edge, a stack of tyres, a catch fence's po
 the frame's edge away from the words, passed by as the camera walks. Not in the paddock, which is right as it
 is. Not on the low tier, which has no blur.
 
+## The paddock floats (asked for 2026-12-24)
+
+Luvneet: "i want the car to "float" mid air in the paddock section". It brakes as it falls and stops 0.85 m off
+the floor, level, its shadow under it; no bounce, spray or thud. It drifts slowly in its own time (5 cm, about 1.5
+degrees) while it is read and taken apart, and touches down as it pulls away. The car keeps its place and the
+floor stops short of it, so the camera, the words and the skills' lines stay as they were.
+
 ## Sound
 
 `Documents/Portfolio sounds` holds the originals under fixed names; a script makes the site's copies. A

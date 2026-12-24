@@ -1067,23 +1067,39 @@ test.describe("the finish", () => {
     await expect(page.locator("#gl")).toHaveCSS("opacity", "0");
     await expect(page.locator(".contact-email a")).toBeInViewport();
     await expect(page.locator(".panel:has(.contact-email)")).toHaveCSS("opacity", "1");
-    // They go to the middle of the screen, every one of them, and read as they did.
-    const off = () =>
-      page.evaluate(() =>
-        [...document.querySelectorAll(".stop-contact .words > *")].map((e) => {
-          const r = document.createRange();
-          r.selectNodeContents(e);
-          const b = r.getBoundingClientRect();
-          return Math.abs((b.left + b.right) / 2 - document.documentElement.clientWidth / 2);
-        }),
-      );
-    await expect.poll(async () => Math.max(...(await off())), { timeout: 30_000 }).toBeLessThan(12);
-    expect(await page.locator(".contact-line").innerText()).toBe(site.availability);
     await to(LIGHTS_AT + 2.5 * STEP);
     await expect.poll(async () => { const l = await finish(); return [l.lit, l.gone, l.black]; }, { timeout: 90_000 }).toEqual([3, 0, 0]);
     await expect(page.locator("#gl")).toHaveCSS("opacity", "1");
-    // And back to their side, with the car's return.
-    await expect(page.locator(".panel[data-middle]")).toHaveCount(0);
+  });
+
+  test("once it is black the words go to the middle, and back with the picture; ones taller than the screen stay", async ({ page }) => {
+    /** How far the furthest line of words is from the screen's middle, sideways. */
+    const off = () =>
+      page.evaluate(() =>
+        Math.max(
+          ...[...document.querySelectorAll(".stop-contact .words > *")].map((e) => {
+            const r = document.createRange();
+            r.selectNodeContents(e);
+            const b = r.getBoundingClientRect();
+            return Math.abs((b.left + b.right) / 2 - document.documentElement.clientWidth / 2);
+          }),
+        ),
+      );
+    await page.setViewportSize({ width: 960, height: 760 });
+    await page.goto(LAP);
+    await running(page);
+    const before = globalT(lap.stops.length - 1, 0.45);
+    await goTo(page, before);
+    expect(await off()).toBeGreaterThan(150);
+    await goTo(page, 1);
+    await expect.poll(off, { timeout: 30_000 }).toBeLessThan(12);
+    expect((await page.locator(".contact-line").innerText()).replace(/\s+/g, " ")).toBe(site.availability);
+    await goTo(page, before);
+    await expect.poll(off, { timeout: 30_000 }).toBeGreaterThan(150);
+    await page.setViewportSize(SMALL);
+    await goTo(page, 1);
+    await expect(page.locator("#gl")).toHaveCSS("opacity", "0");
+    expect(await off()).toBeGreaterThan(100);
   });
 });
 

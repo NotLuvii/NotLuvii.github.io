@@ -58,6 +58,15 @@ const POD: View = { pos: [-0.44, 0.38, -0.3], look: [-0.4, 0.42, -1.6], fov: 52,
 const ROUND = 0.62;
 
 const n = BEATS.paddock;
+/** A walk round the car in the paddock, from one place to the other (each: at which panel, degrees from its nose, how far
+    off, how high), setting off and stopping softly; `wide`: how far off it is half way, where the car is side on. */
+const walk = (a: number[], b: number[], wide: number): Shot[] =>
+  Array.from({ length: 11 }, (_, i) => {
+    const u = i / 10;
+    const k = u * u * (3 - 2 * u);
+    const [at, turn, far, high] = a.map((v, j) => v + (b[j] - v) * (j ? k : u));
+    return { at: beat(at, n), pos: round(turn, far + (wide - (a[2] + b[2]) / 2) * Math.sin(Math.PI * k), high), look: [0, 0.6 - 0.05 * k, 0], fov: 46 - 2 * k, shift: 1.15 };
+  });
 /** Each stop's shots. One stop's film ends where the next one's starts. */
 const shots: Record<StopId, Shot[]> = {
   grid: [
@@ -142,11 +151,8 @@ const shots: Record<StopId, Shot[]> = {
     { at: beat(-0.1, n), pos: round(158, 5.0, 0.9), look: [0, 0.55, 0], fov: 44, shift: 1.15 },
     { at: beat(0.25, n), pos: round(150, 4.8, 1.0), look: [0, 0.55, 0], fov: 46, shift: 1.15 },
     { at: beat(0.75, n), pos: round(146, 5.5, 1.5), look: [0, 0.55, 0], fov: 46, shift: 1.15 },
-    { at: beat(1.2, n), pos: round(138, 6.0, 1.6), look: [0, 0.6, 0], fov: 46, shift: 1.15 },
-    { at: beat(1.42, n), pos: round(112, 7.6, 1.5), look: [0, 0.6, 0], fov: 45, shift: 1.15 },
-    { at: beat(1.63, n), pos: round(58, 9.7, 1.4), look: [0, 0.6, 0], fov: 44, shift: 1.15 },
-    { at: beat(1.79, n), pos: round(14, 9.0, 1.2), look: [0, 0.55, 0], fov: 44, shift: 1.15 },
-    { at: beat(2, n), pos: round(-2, 7.4, 1.1), look: [0, 0.55, 0], fov: 44, shift: 1.15 },
+    ...walk([1.15, 138, 6.0, 1.6], [1.9, 2, 7.8, 1.1], 9.6),
+    { at: beat(2.1, n), pos: round(-3, 7.4, 1.1), look: [0, 0.55, 0], fov: 44, shift: 1.15 },
     { at: beat(2.35, n), pos: round(-12, 7.2, 1.05), look: [0, 0.55, 0], fov: 44, shift: 1.15 },
     { at: beat(2.75, n), pos: round(-32, 7.0, 0.95), look: [0, 0.5, 0], fov: 44, shift: 1.15 },
     { at: beat(3.3, n), pos: round(-41, 7.65, 0.95), look: [0, 0.5, 0], fov: 44, shift: 1.15 },

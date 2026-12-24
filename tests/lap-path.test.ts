@@ -62,9 +62,17 @@ describe("the camera path", () => {
       if (LINES.some((l) => l.at > ts[i - 1] && l.at <= ts[i])) continue;
       const [a, b] = [PATH(ts[i - 1]), PATH(ts[i])];
       // In the paddock it goes round the car further off, so the same turn is a longer way.
-      expect(len(sub(b.pos, a.pos)), `moves at t = ${ts[i]}`).toBeLessThan(leaping(ts[i]) ? 0.4 : stops[chapterAt(ts[i]).index] === "paddock" ? 0.19 : 0.16);
+      expect(len(sub(b.pos, a.pos)), `moves at t = ${ts[i]}`).toBeLessThan(leaping(ts[i]) ? 0.4 : stops[chapterAt(ts[i]).index] === "paddock" ? 0.24 : 0.16);
       expect(degrees(sub(a.look, a.pos), sub(b.look, b.pos)), `turns at t = ${ts[i]}`).toBeLessThan(diving(ts[i], 0.9) ? 4.5 : leaping(ts[i]) ? 2.8 : 2.1);
     }
+  });
+
+  it("walks round the car in the paddock in one smooth move: faster to the middle of it, then slower, and never jerks", () => {
+    const i = stops.indexOf("paddock");
+    const speed = (b: number) => len(sub(PATH(globalT(i, (b + 0.51) / BEATS.paddock)).pos, PATH(globalT(i, (b + 0.49) / BEATS.paddock)).pos));
+    const steps = Array.from({ length: 36 }, (_, k) => speed(1.15 + 0.02 * k));
+    const top = Math.max(...steps);
+    steps.slice(1).forEach((v, k) => expect(Math.abs(v - steps[k]) / top, `${(1.17 + 0.02 * k).toFixed(2)}`).toBeLessThan(0.3));
   });
 
   it("keeps the car in the middle of the frame as it drives from one section to the next", () => {

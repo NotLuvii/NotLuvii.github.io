@@ -61,13 +61,18 @@ const shots: Record<StopId, Shot[]> = {
   paddock: [
     // Behind it now, chasing it into the white.
     { at: 0, pos: [1.5, 1.2, -6.7], look: [0, 0.5, -0.2], fov: 50, shift: 0 },
-    // A role each, walking round the car as it comes apart; then the degree.
-    { at: beat(0, n), pos: [4.9, 1.3, -4.4], look: [0, 0.6, -0.4], fov: 36, shift: 1 },
-    { at: beat(1, n), pos: [6.4, 1.8, 0.4], look: [0, 0.65, 0], fov: 37, shift: -1 },
-    { at: beat(roles.length - 1, n), pos: [5.2, 2.6, 6.1], look: [0, 0.8, 0.2], fov: 38, shift: 1 },
-    { at: beat(roles.length, n), pos: [0.4, 3.2, 8.8], look: [0, 0.8, 0.2], fov: 38, shift: -1 },
-    // How it is done, then the whole car open, the skills on its parts.
-    { at: beat(roles.length + 1, n), pos: [-4.9, 3.2, 7.4], look: [0, 0.8, 0.1], fov: 38, shift: 1 },
+    // A role each, walking round the car as it comes apart; then the degree, and how it is done. The words keep
+    // to one side and the car whole in the other: in a white room nothing dark sets them off from it
+    // (tests/lap-clear.test.ts).
+    { at: beat(-0.14, n), pos: [2.8, 1.3, -6.4], look: [0, 0.6, -0.3], fov: 38, shift: 1 },
+    { at: beat(0.25, n), pos: [5.5, 1.55, -5.7], look: [0, 0.62, -0.2], fov: 37, shift: 1 },
+    { at: beat(1, n), pos: [8.4, 2.0, -0.6], look: [0, 0.65, 0.1], fov: 37, shift: 1 },
+    { at: beat(roles.length - 1, n), pos: [6.8, 3.0, 7.6], look: [0, 0.8, 0.1], fov: 38, shift: 1 },
+    { at: beat(roles.length, n), pos: [2.1, 2.7, 9.0], look: [0, 0.6, 0.2], fov: 38, shift: 1 },
+    { at: beat(roles.length + 1, n), pos: [-1.6, 2.1, 9.4], look: [0, 0.42, 0.2], fov: 38, shift: 1 },
+    { at: beat(roles.length + 1.4, n), pos: [-2.9, 2.4, 9.2], look: [0, 0.42, 0.2], fov: 39, shift: 1 },
+    // Then the whole car open in the middle, the skills on its parts.
+    { at: beat(roles.length + 1.82, n), pos: [-7.1, 4.0, 4.9], look: [0.1, 0.42, 0.56], fov: 43, shift: 0 },
     { at: beat(roles.length + 2, n), pos: [-7.2, 4.1, 4.6], look: [0.1, 0.4, 0.6], fov: 43, shift: 0 },
   ],
   // The camera arrives as the car stops under the lights, and does not move again: the car leaves it.

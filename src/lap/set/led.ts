@@ -2,7 +2,7 @@ import { BoxGeometry, CanvasTexture, Color, Group, LinearFilter, LinearMipmapLin
 import { AIR, dissolve, VEIL } from "./air";
 
 /* An LED wall, as stands beside a track: lamps in rows, seen when close, that turn into a picture when not.
-   It burns brighter than white, so it lights the haze and shows in the floor. */
+   It burns brighter than white, so it glows, and shows in the floor. */
 
 const VERT = /* glsl */ `
   varying vec2 vUv;

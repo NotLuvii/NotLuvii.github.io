@@ -1,4 +1,5 @@
-import { BEATS, chapterAt, globalT } from "../chapters";
+import { pit } from "../../content";
+import { chapterAt, globalT } from "../chapters";
 import { isCut } from "../look/warp";
 import { projectAt } from "../projects";
 import { PIT_READ } from "../screens";
@@ -22,7 +23,7 @@ export const landingCue = (from: { t: number; since: number }, to: { t: number; 
     result.scam.at), of the 23 of its moment. */
 const VERDICT: [number, number] = [11, 23];
 /** Where that is, in the pit lane's local progress. */
-export const VERDICT_LOCAL = (PIT_READ[0] + ((VERDICT[0] - 0.5) / (VERDICT[1] - 1)) * (PIT_READ[1] - PIT_READ[0])) / BEATS["pit-lane"];
+export const VERDICT_LOCAL = (PIT_READ[0] + ((VERDICT[0] - 0.5) / (VERDICT[1] - 1)) * (PIT_READ[1] - PIT_READ[0])) / pit.length;
 
 const PIT = STOP_IDS.indexOf("pit-lane");
 const LAST = STOP_IDS.length - 1;

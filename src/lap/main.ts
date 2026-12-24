@@ -409,7 +409,7 @@ function boot() {
   let first = true;
   // The chapter the loading last ordered itself from.
   let focused = -1;
-  // At rest the lap still draws, at most 30 frames a second (the grain, the dust, the haze, the breathing);
+  // At rest the lap still draws, at most 30 frames a second (the grain, the dust, the breathing);
   // while something moves, every frame the screen gives (the low tier: 30 at most). Nothing with ?still,
   // and nothing at all in a hidden tab.
   let gate = frameGate(tier);

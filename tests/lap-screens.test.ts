@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { lap } from "../src/content";
-import { BEATS, globalT } from "../src/lap/chapters";
+import { lap, pit } from "../src/content";
+import { globalT } from "../src/lap/chapters";
 import { passageAt } from "../src/lap/look/passage";
 import { canvasSize, coverRect, frameAt, PIT_READ, READING, screenFrame, type ToolStop } from "../src/lap/screens";
 import { ROW, ROWS, rowSize, rowsLit, towerRows } from "../src/lap/set/tower";
@@ -22,7 +22,7 @@ describe("the screens", () => {
   });
 
   it("every recording starts once the car has stopped, and is done before it leaves", () => {
-    const n = BEATS["pit-lane"];
+    const n = pit.length;
     const all = [...Object.entries(READING), ["pit-lane", [PIT_READ[0] / n, (n - 1 + PIT_READ[1]) / n]]] as [ToolStop, [number, number]][];
     for (const [stop, [from, to]] of all) {
       const i = stops.indexOf(stop);
@@ -34,7 +34,7 @@ describe("the screens", () => {
 
   it("the pit lane's screen plays each project's own moment during its panel, and never another's", () => {
     const form = read("pit").desktop;
-    const n = BEATS["pit-lane"];
+    const n = pit.length;
     for (let k = 0; k < n; k++) {
       const [a, b] = form.moments[k];
       expect(screenFrame("pit-lane", (k + PIT_READ[0]) / n, form)).toBe(a);

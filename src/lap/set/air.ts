@@ -5,9 +5,8 @@ import { Color, type MeshBasicMaterial, type MeshStandardMaterial, Vector2 } fro
 
 export const AIR = { uAir: { value: new Vector2(7, 30) }, uAirColor: { value: new Color(0, 0, 0) } };
 
-/** Makes a set's own material go into the haze with distance. three.js would paint it the fog's one flat colour
-    instead, and since the haze behind is brighter where light passes through it, the thing would stand there
-    as a dark shape until its set went, and then vanish. */
+/** Makes a set's own material go into the dark with distance, by letting what is behind it through. three.js would
+    paint it the fog's flat black instead, over the lines of light that pass behind it. */
 export function dissolve<M extends MeshBasicMaterial | MeshStandardMaterial>(material: M): M {
   material.transparent = true;
   // Else three.js draws a two-sided one twice, back and front, now that it is see-through.
@@ -20,7 +19,7 @@ const thin: MeshStandardMaterial["onBeforeCompile"] = (s) => {
   s.fragmentShader = s.fragmentShader.replace("#include <fog_fragment>", "gl_FragColor.a *= 1.0 - smoothstep(fogNear, fogFar, vFogDepth);");
 };
 
-/** `veil(d)`: how much of a thing `d` metres off is lost in the haze, 0–1. */
+/** `veil(d)`: how much of a thing `d` metres off is lost in the dark, 0–1. */
 export const VEIL = /* glsl */ `
   uniform vec2 uAir;
   uniform vec3 uAirColor;

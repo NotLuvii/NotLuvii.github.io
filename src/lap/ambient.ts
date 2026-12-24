@@ -1,7 +1,7 @@
 import { isLight, type Tier } from "./tier";
 
 /* The lap's life at rest: how often it draws when nothing scrolls, and the camera's breathing. A reader
-   parked on a chapter still sees the grain, the dust and the haze move, at a film's pace rather than the
+   parked on a chapter still sees the grain and the dust move, at a film's pace rather than the
    screen's, so resting costs a quarter of a 120 Hz screen's frames. */
 
 /** Frames a second when nothing moves, on every tier; and the light tiers' cap on every frame. */

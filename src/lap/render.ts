@@ -1,6 +1,6 @@
 import { about, atWork, chapters, checkerCopy, education, greeting, labels, lap, pit, pitRecorded, roles, site, type Chapter, type PitProject, type Role } from "../content";
 import { checkerCard, entry, esc, link, pitStill, renderHead, stillSize, totals } from "../render";
-import { BEATS, globalT, SPANS, type StopId } from "./chapters";
+import { BEATS, globalT, isName, SPANS, type StopId } from "./chapters";
 import { PATH } from "./path";
 
 /* The 3D lap's HTML, written from src/content.ts at build time. Every word and figure is real text in the
@@ -27,11 +27,12 @@ type Why = { part: string; name: string; text: string };
 /** The lines from a panel's labels to the car (pins.ts draws them), one for each. */
 const leaders = (n: number) => `<svg class="leaders" data-leaders aria-hidden="true">${'<path/><circle r="4"/>'.repeat(n)}</svg>`;
 
-/** The side of the screen a panel stands on: the one its shot leaves free. */
-export function sideOf(stop: StopId, beat: number): "left" | "right" | "whole" | "foot" {
+/** The side of the screen a panel stands on. A project's name stands along the foot, under the whole of the car, and
+    what is said about it at the left of the part, which has the middle; elsewhere, the side its shot leaves free. */
+export function sideOf(stop: StopId, beat: number): "left" | "right" | "whole" | "foot" | "beside" {
+  if (isName(stop, beat)) return "foot";
+  if (stop === "pit-lane" || chapters.some((c) => c.id === stop)) return "beside";
   const { shift } = PATH(globalT(stopIndex(stop), (beat + 0.5) / BEATS[stop]));
-  // A tool's name stands along the foot, under the whole of the car.
-  if (beat === 0 && chapters.some((c) => c.id === stop)) return "foot";
   return shift > 0.3 ? "left" : shift < -0.3 ? "right" : "whole";
 }
 
@@ -137,19 +138,26 @@ function tool(c: Chapter, i: number) {
   );
 }
 
-/** The pit lane: a project at a time, each running on the big screen. */
+/** The pit lane: a project at a time, in two: what it is, and what it does, with the part of the car that does the
+    same and the project running beside it. */
 function pitLane() {
-  const beat = (p: PitProject, i: number): Beat => ({
-    id: p.id,
-    why: (lap.car.whyPit as Record<string, Why>)[p.id],
-    html: `
+  const beats = (p: PitProject, i: number): Beat[] => [
+    {
+      id: p.id,
+      html: `
       ${nth(chapters.length + i)}
-      <h3${i === 0 ? ` id="pit-lane-title"` : ""} class="title">${esc(p.title)}</h3>
-      <p class="kind">${esc(join(p.kind, p.year, p.note))}</p>
+      <h3${i === 0 ? ` id="pit-lane-title"` : ""} class="title project" data-name>${esc(p.title)}</h3>
+      <p class="kind">${esc(join(p.kind, p.year, p.note))}</p>`,
+    },
+    {
+      why: (lap.car.whyPit as Record<string, Why>)[p.id],
+      html: `
+      <p class="which" data-name>${esc(p.title)}</p>
       <p class="lede">${esc(p.summary)}</p>
       <p class="actions">${p.tryIt ? opens("try", checkerCopy.title, "pill primary") : ""}${opens(`${p.id}-details`, lap.details)}</p>
       <p class="links">${links(p)}</p>`,
-  });
+    },
+  ];
   const details = (p: PitProject, i: number) =>
     sheet(
       `${p.id}-details`,
@@ -162,7 +170,7 @@ function pitLane() {
       <p class="links">${links(p)}</p>`,
       " wide"
     );
-  return stop("pit-lane", pit.map(beat), checkerSheet() + pit.map(details).join(""));
+  return stop("pit-lane", pit.flatMap(beats), checkerSheet() + pit.map(details).join(""));
 }
 
 /** The paddock: a job at a time while the car comes apart, the degree, how they work, and the skills on
@@ -280,4 +288,4 @@ export function renderLapBody() {
 </main>`;
 }
 
-export const renderLapHead = () => renderHead().replace('<meta name="theme-color" content="#000000">', '<meta name="theme-color" content="#0a0203">');
+export const renderLapHead = () => renderHead().replace('<meta name="theme-color" content="#000000">', '<meta name="theme-color" content="#000000">');

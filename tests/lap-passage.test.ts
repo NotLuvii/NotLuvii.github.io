@@ -160,12 +160,9 @@ describe("the drive from one section to the next", () => {
       expect(kmh(passageAt(0))).toBe(0);
     });
 
-    it("the colour comes up from below, for long enough to be seen, and has filled the air before the floor is there", () => {
-      const at = (x: number) => passageAt(past(drops[0], x)).rises!;
-      expect([at(-0.45), at(0.25)]).toEqual([0, 1]);
-      // Between a fifth and four fifths of the way up for a quarter of a screen of scroll.
-      expect([at(-0.2) > 0.2, at(0.05) < 0.8]).toEqual([true, true]);
-      expect(passageAt(chapterStart(drives[0])).rises).toBeUndefined();
+    it("the lights go up past the car, and along the road where it drives", () => {
+      for (const x of [-0.6, 0, 0.25]) expect(passageAt(past(drops[0], x)).falls, `${x}`).toBe(true);
+      expect(passageAt(chapterStart(drives[0])).falls).toBe(false);
     });
   });
 

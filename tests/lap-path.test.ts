@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { lap, pit } from "../src/content";
-import { BEATS, chapterAt, chapterStart, globalT, TOTAL_SPAN, type StopId } from "../src/lap/chapters";
+import { BEATS, chapterAt, chapterStart, globalT, isName, TOTAL_SPAN, type StopId } from "../src/lap/chapters";
 import type { Vec3 } from "../src/lap/keyframes";
 import { isStay } from "../src/lap/look/passage";
 import { KEYFRAMES, LINES, PATH, PIT } from "../src/lap/path";
@@ -43,6 +43,8 @@ describe("the camera path", () => {
       const { index, local } = chapterAt(t);
       const car = carAt(stops[index], local, 0);
       const [x, y, z] = sub(PATH(t).pos, car.at);
+      // The first sector's part is the cockpit: there the camera has the driver's own eyes.
+      if (stops[index] === "f1-simulator" && local >= 1 / 3 && local < 2 / 3) continue;
       const inside = car.open < 0.05 && Math.abs(x) < 0.95 && Math.abs(z) < 2.3 && y < (z > 1 ? 0.7 : 1);
       expect(inside, `${stops[index]} at ${local.toFixed(3)}`).toBe(false);
     }
@@ -53,7 +55,7 @@ describe("the camera path", () => {
       if (LINES.some((l) => l.at > ts[i - 1] && l.at <= ts[i])) continue;
       const [a, b] = [PATH(ts[i - 1]), PATH(ts[i])];
       expect(len(sub(b.pos, a.pos)), `moves at t = ${ts[i]}`).toBeLessThan(0.16);
-      expect(degrees(sub(a.look, a.pos), sub(b.look, b.pos)), `turns at t = ${ts[i]}`).toBeLessThan(diving(ts[i]) ? 3.5 : 2.1);
+      expect(degrees(sub(a.look, a.pos), sub(b.look, b.pos)), `turns at t = ${ts[i]}`).toBeLessThan(diving(ts[i], 0.9) ? 4.5 : 2.1);
     }
   });
 
@@ -65,6 +67,29 @@ describe("the camera path", () => {
     }
   });
 
+  it("has the car face the start lights: it is seen from behind them on the grid and at the finish, and goes away from the words", () => {
+    for (const t of [0, 0.02, 1]) {
+      const { pos, look } = PATH(t);
+      expect(pos[2], `${t}`).toBeLessThan(-3);
+      expect(look[2], `${t}`).toBeGreaterThan(0);
+      // Forwards is to the right in the picture: the camera stands to the car's right.
+      expect(pos[0], `${t}`).toBeLessThan(-2);
+    }
+  });
+
+  it("goes in by the side pod's inlet, and out where the exhaust goes, then round to the whole car", () => {
+    const at = (x: number) => PATH(chapterStart(stops.indexOf("vehicle-counter")) + x / (TOTAL_SPAN - 1));
+    const [before, middle, out, back] = [at(-0.23), at(0), at(0.14), at(0.86)];
+    // In front of the inlet, inside the pod, and out over its top, each further back along the car than the last.
+    expect(before.pos[2]).toBeGreaterThan(0.42);
+    expect(middle.pos[2]).toBeLessThan(0);
+    expect(out.pos[2]).toBeLessThan(-0.9);
+    for (let x = -0.3; x < 0.28; x += 0.02) expect(at(x + 0.02).pos[2], `${x}`).toBeLessThan(at(x).pos[2]);
+    // It never backs out: until it is clear of the car it looks the way it goes.
+    for (let x = -0.3; x < 0.28; x += 0.02) expect(at(x).look[2], `${x}`).toBeLessThan(at(x).pos[2]);
+    expect(degrees(sub(back.look, back.pos), sub([0, 0.3, 0], back.pos))).toBeLessThan(4);
+  });
+
   it("stands still while the finish counts its lights and the car leaves", () => {
     const at = PATH(chapterStart(6) + LIGHTS_AT / (TOTAL_SPAN - 1));
     for (const t of ts.filter((t) => t > chapterStart(6) + LIGHTS_AT / (TOTAL_SPAN - 1))) {
@@ -73,13 +98,14 @@ describe("the camera path", () => {
     }
   });
 
-  it("leaves a side of the frame for every panel's words, and the middle for the skills", () => {
+  it("keeps the car in the middle for the projects, and leaves a side of the frame for the words elsewhere", () => {
     stops.forEach((id, i) => {
       for (let b = 0; b < BEATS[id]; b++) {
         const { shift } = PATH(globalT(i, (b + 0.5) / BEATS[id]));
         if (id === "paddock" && b === BEATS[id] - 1) expect(Math.abs(shift), "skills").toBeLessThan(0.1);
-        // A tool's name is under the whole of the car.
-        else if (b === 0 && LINES.some((l) => l.stop === i)) expect(Math.abs(shift), id).toBeLessThan(0.1);
+        // A project's name is under the whole of the car, and its part has the middle of the picture, or nearly.
+        else if (isName(id, b)) expect(Math.abs(shift), id).toBeLessThan(0.1);
+        else if (LINES.some((l) => l.stop === i)) expect(shift, `${id} ${b}`).toBeGreaterThan(0.1);
         else expect(Math.abs(shift), `${id} ${b}`).toBeGreaterThan(0.6);
       }
     });

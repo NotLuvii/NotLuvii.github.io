@@ -2,15 +2,13 @@ import { type BufferAttribute, Color, Fog, Group, Mesh, MeshStandardMaterial, ty
 import { lap } from "../../content";
 import { chapterAt, screensAt, SPANS, type StopId } from "../chapters";
 import type { Vec3 } from "../keyframes";
-import { dropAt, passageAt, plotAt, runAt } from "../look/passage";
+import { dropAt, isStay, passageAt, plotAt, runAt } from "../look/passage";
 import { isLight, type Tier } from "../tier";
 import { AIR, dissolve } from "./air";
 import { buildGate, buildSet, CCTV, type SetProps } from "./build";
-import { buildCar, type Car } from "./car";
-import { partsAt } from "./choreography";
+import { buildCar, type Car, type Place } from "./car";
 import { buildDust } from "./dust";
 import { buildFloor, type Floor } from "./floor";
-import { buildHaze } from "./haze";
 import { createLaunch, heard, type Launch } from "./launch";
 import { hang, steer } from "./hover";
 import { createLanding, type Landing } from "./landing";
@@ -18,9 +16,10 @@ import { buildRig, createStudios } from "./rig";
 import { carAt, LOOKS, mixLook, type SetLook } from "./sets";
 import { buildSpray } from "./spray";
 import { buildStream } from "./stream";
+import { buildThrough } from "./through";
 
 /* The lap's world: seven sets, along a road or one below the other. The car stays at the middle and they go by
-   it (look/passage.ts). The haze, the floor, the lamps, the dust and the car are always there and only change;
+   it (look/passage.ts). The floor, the lamps, the dust and the car are always there and only change;
    what else stands on a set comes and goes with it. */
 
 export type World = {
@@ -122,7 +121,6 @@ function lookDown(model: Object3D): void {
 export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): World {
   const group = new Group();
   group.name = "world";
-  const haze = buildHaze();
   const floor = buildFloor(tier);
   const rig = buildRig();
   const dust = buildDust(isLight(tier) ? 160 : 420);
@@ -130,18 +128,20 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
   const spray = buildSpray(isLight(tier) ? 160 : 420);
   const gate = buildGate();
   void document.fonts?.load(`800 40px "Archivo Variable"`).then(gate.paint);
-  group.add(haze.mesh, floor.mesh, rig.group, dust.points, stream.mesh, spray.points, gate.group);
+  group.add(floor.mesh, rig.group, dust.points, stream.mesh, spray.points, gate.group);
   const sets = new Map<StopId, SetProps>(ids.map((id) => [id, buildSet(id)]));
   for (const [id, s] of sets) {
     s.group.name = `set:${id}`;
     s.group.visible = false;
     group.add(s.group);
   }
+  const throughs = ids.flatMap((id, i) => (isStay(id) ? [[i, buildThrough(i)] as const] : []));
+  for (const [, w] of throughs) group.add(w.mesh);
   let wide = true;
   const studios = createStudios(renderer, isLight(tier) ? 128 : 256);
   const fog = new Fog(0, 8, 30);
   scene.fog = fog;
-  const background = scene.background as Color;
+  (scene.background as Color).set(0);
 
   let car: Car | undefined;
   let showing: StopId = "grid";
@@ -183,8 +183,6 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       const finishing = way.from !== way.to && way.to === ids[FINISH] ? way.turn : index === FINISH ? 1 : 0;
       const lit = 1 + (0.16 + 0.168 * launch.lit - 1) * finishing;
       const seen = way.shade;
-      if (way.rises !== undefined) haze.set(LOOKS[way.from].haze, time, camera, { haze: LOOKS[way.to].haze, up: way.rises, light: 0.3 + 0.7 * seen });
-      else haze.set(finishing > 0 ? { ...look.haze, glow: look.haze.glow.map((c) => c * lit) as unknown as Vec3 } : look.haze, time, camera);
       const hues = [LOOKS[way.from].hue, LOOKS[way.to].hue] as const;
       const { since } = landing;
       floor.set(look.floor, run + plotAt(t), {
@@ -197,14 +195,12 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       rig.set(look.rig, seen, lit);
       scene.environment = studios.of(look.studio);
       scene.environmentIntensity = look.shine * seen;
-      fog.color.setRGB(...look.haze.haze);
       [fog.near, fog.far] = look.fog;
       AIR.uAir.value.set(...look.fog);
-      AIR.uAirColor.value.setRGB(...look.haze.haze);
-      background.setRGB(...look.haze.haze);
       dust.set({ ...look.dust, time, camera, height: renderer.domElement.height, run });
       for (const gone of shown) if (!way.sets.some((s) => s.id === gone)) sets.get(gone)!.group.visible = false;
       shown = way.sets.map((s) => s.id);
+      let heat = 0;
       for (const { id: which, y, z } of way.sets) {
         const set = sets.get(which)!;
         // One the fog hides whole isn't drawn (nor in the wet floor, which draws everything twice).
@@ -213,29 +209,30 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
         const into = screensAt(t, ids.indexOf(which));
         const left = SPANS[which] - into;
         const at = Math.min(1, Math.max(0, into / SPANS[which]));
-        set.update({ local: at, into, left, time, started: time - started, lit: launch.lit });
+        const moment = { local: at, into, left, time, started: time - started, lit: launch.lit, wide };
+        set.update(moment);
+        if (which === id) heat = set.heat?.(moment) ?? 0;
         set.trails?.set({ color: LOOKS[which].hue, head: Math.min(1, 0.25 + at * 1.4), time, power: LOOKS[which].trails });
       }
-      stream.set({ from: hues[0], to: hues[1], turn: way.turn, speed: way.flood, run, ...(way.rises === undefined ? {} : { fall: way.sets[0].y, floor: [way.floor, way.floor < 0 || way.sets[1].y === 0 ? way.ground : 0] }) });
-      const dry = LOOKS[way.to].ink === "dark";
-      spray.set({ since, dry, color: dry ? [0.42, 0.42, 0.43] : (hues[1].map((c) => 0.35 + 0.65 * c) as unknown as Vec3), height: renderer.domElement.height });
+      stream.set({ from: hues[0], to: hues[1], turn: way.turn, speed: way.flood, run, ...(!way.falls ? {} : { fall: way.sets[0].y, floor: [way.floor, way.floor < 0 || way.sets[1].y === 0 ? way.ground : 0] }) });
+      spray.set({ since, color: hues[1].map((c) => 0.35 + 0.65 * c) as unknown as Vec3, height: renderer.domElement.height });
+      for (const [i, w] of throughs) w.set(screensAt(t, i), ...hues);
       gate.set({ z: way.gate, solid: way.solid, to: way.to, turn: way.turn, from: hues[0], hue: hues[1] });
       if (car) {
         const p = carAt(id, local, time, launch);
-        const moved = partsAt(t);
-        // In the white garage its line is the grid's red again.
+        const moved: Record<string, Place> = {};
+        // In the paddock its line is the grid's red again.
         const of = (stop: StopId) => LOOKS[stop === "paddock" ? "grid" : stop].hue;
         const line = of(way.from).map((c, i) => c + (of(way.to)[i] - c) * way.turn) as unknown as Vec3;
         for (const [part, k] of Object.entries(raised)) {
-          const p = moved[part] ?? { at: [0, 0, 0], turn: [0, 0, 0] };
-          moved[part] = { ...p, at: [p.at[0], p.at[1] + 0.2 * k, p.at[2]] };
+          moved[part] = { at: [0, 0.2 * k, 0], turn: [0, 0, 0] };
         }
         open = p.open;
         apart = Object.keys(moved);
-        car.set({ at: p.at, turn: p.turn, open: p.open, apart: moved, squat: p.squat + way.push, sink: landing.sink, air: way.air, hang: hang(time, way.free, p.open, face, wide ? 1 : 0.5), eye: camera, time, steer: steer(face[0], camera) * (1 - way.flood) * Math.max(0, 1 - launch.gone), scan: p.scan, roll: (p.drive + run) / WHEEL, hue: line, heat: p.heat, lamp: p.lamp });
+        car.set({ at: p.at, turn: p.turn, open: p.open, apart: moved, squat: p.squat + way.push, sink: landing.sink, air: way.air, hang: hang(time, way.free, p.open, face, wide ? 1 : 0.5), eye: camera, time, steer: steer(face[0], camera) * (1 - way.flood) * Math.max(0, 1 - launch.gone), scan: p.scan, roll: (p.drive + run) / WHEEL, hue: line, heat, lamp: p.lamp });
         // Its shadow lies under it, and thins as its floor comes away.
         const spot = floor.mesh.userData.car as number[];
-        [spot[0], spot[1], spot[2], spot[3]] = [p.at[0], p.at[2], p.turn, (look.ink === "dark" ? 0.85 : 0.95) * (1 - 0.3 * p.open) * Math.max(0, 1 + way.floor / 5)];
+        [spot[0], spot[1], spot[2], spot[3]] = [p.at[0], p.at[2], p.turn, 0.95 * (1 - 0.3 * p.open) * Math.max(0, 1 + way.floor / 5)];
       }
     },
     before(r, s, c) {

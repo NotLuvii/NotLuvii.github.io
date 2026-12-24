@@ -79,13 +79,14 @@ describe("the lap page as written at build time", () => {
     }
   });
 
-  it("the pit lane gives each project a panel with its words and links, and a place to link to", () => {
-    panels("pit-lane").forEach((html, i) => {
-      const p = pit[i];
-      for (const w of [p.title, p.summary, p.kind, p.year, p.note].filter((w): w is string => !!w)) expect(html, `${p.title}: ${w}`).toContain(esc(w));
-      for (const l of p.links ?? []) expect(html).toContain(`href="${esc(l.href)}"`);
+  it("the pit lane gives each project its name, then a panel with its words and links, and a place to link to", () => {
+    pit.forEach((p, i) => {
+      const [name, details] = panels("pit-lane").slice(2 * i, 2 * i + 2);
+      for (const w of [p.title, p.kind, p.year, p.note].filter((w): w is string => !!w)) expect(name, `${p.title}: ${w}`).toContain(esc(w));
+      for (const w of [p.title, p.summary]) expect(details, `${p.title}: ${w}`).toContain(esc(w));
+      for (const l of p.links ?? []) expect(details).toContain(`href="${esc(l.href)}"`);
     });
-    expect(panels("pit-lane")).toHaveLength(pit.length);
+    expect(panels("pit-lane")).toHaveLength(2 * pit.length);
     for (const p of pit) expect(section("pit-lane")).toContain(`<div class="stick" id="${p.id}">`);
   });
 
@@ -136,7 +137,7 @@ describe("the lap page as written at build time", () => {
 
   it("the checker is a sheet in the pit lane, opened by a button in its panel", () => {
     const sector = section("pit-lane");
-    expect(panels("pit-lane")[0]).toContain(`<button type="button" class="pill primary" data-opens="try" aria-haspopup="dialog">${esc(checkerCopy.title)}</button>`);
+    expect(panels("pit-lane")[1]).toContain(`<button type="button" class="pill primary" data-opens="try" aria-haspopup="dialog">${esc(checkerCopy.title)}</button>`);
     const sheet = sector.match(/<dialog class="sheet try" id="try" aria-labelledby="try-title">([\s\S]*?)<\/dialog>/)!;
     expect(sheet).not.toBeNull();
     expect(sheet[1]).toContain(`<h2 id="try-title" class="title" tabindex="-1">${esc(checkerCopy.title)}</h2>`);
@@ -155,13 +156,14 @@ describe("the lap page as written at build time", () => {
   });
 
   it("says of every project which one it is, its name and what kind of thing, before anything else", () => {
-    const first = [...chapters.map((c) => [panels(c.id)[0], c.name, c.kind, c.year]), ...pit.map((p, i) => [panels("pit-lane")[i], p.title, p.kind, p.year])];
+    const first = [...chapters.map((c) => [panels(c.id)[0], c.name, c.kind, c.year]), ...pit.map((p, i) => [panels("pit-lane")[2 * i], p.title, p.kind, p.year])];
     first.forEach(([html, name, kind, year], i) => {
       const said = html!.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
       expect(said).toContain(`${esc(lap.project)} ${i + 1} ${esc(lap.of)} ${first.length} ${esc(name!)} ${esc(kind!)}`);
       if (year) expect(said, name).toContain(year);
     });
     // And the name goes along with what is said next (glide.ts).
+    pit.forEach((p, i) => { for (const b of [0, 1]) expect(panels("pit-lane")[2 * i + b]).toMatch(new RegExp(`data-name>${esc(p.title)}<`)); });
     for (const c of chapters) for (const b of [0, 1]) expect(panels(c.id)[b]).toMatch(new RegExp(`data-name>${esc(c.name)}<`));
   });
 
@@ -205,7 +207,7 @@ describe("the lap page as written at build time", () => {
     const head = renderLapHead();
     expect(head).toContain("<title>Luvneet Bamrah: Software that shows its work</title>");
     expect(head).toContain(esc(site.description));
-    expect(head).toContain('<meta name="theme-color" content="#0a0203">');
+    expect(head).toContain('<meta name="theme-color" content="#000000">');
   });
 
   it("has the sound toggle in the header, off, before the basic portfolio", () => {

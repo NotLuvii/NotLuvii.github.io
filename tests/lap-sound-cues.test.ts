@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { BEATS, globalT } from "../src/lap/chapters";
+import { pit } from "../src/content";
+import { globalT } from "../src/lap/chapters";
 import { screenFrame } from "../src/lap/screens";
 import { cuesBetween, finishCues, landingCue, VERDICT_LOCAL, type Cue } from "../src/lap/sound/cues";
 
-const PROJECTS = BEATS["pit-lane"];
+const PROJECTS = pit.length;
 /** The cues heard on a steady drive from `a` to `b` in `steps` frames, counted by name. */
 function drive(a: number, b: number, steps = 4000) {
   const n: Partial<Record<Cue, number>> = {};

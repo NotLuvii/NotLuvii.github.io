@@ -8,15 +8,13 @@ import { LINES } from "./path";
 /** In screens of scroll: how long a panel takes to come or go, and how far it keeps from a chapter line. */
 export const FADE = 0.16;
 export const CLEAR = 0.5;
-/** And from its neighbour in the pit lane, where the camera goes round to the next project between the two. */
-export const TURN = 0.22;
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 
 /** `comes`, `goes`: with one of the camera's swings (swings.ts), all at once, in its own time (glide.ts). */
-type Edge = { first?: boolean; last?: boolean; opens?: boolean; ends?: boolean; turns?: boolean; comes?: boolean; goes?: boolean };
+type Edge = { first?: boolean; last?: boolean; opens?: boolean; ends?: boolean; comes?: boolean; goes?: boolean };
 /** Where in its share a panel begins to come, and has gone. */
-const between = (length: number, o: Edge): [number, number] => [o.opens ? CLEAR : o.turns ? TURN : 0, length - (o.ends ? CLEAR : o.turns ? TURN : 0)];
+const between = (length: number, o: Edge): [number, number] => [o.opens ? CLEAR : 0, length - (o.ends ? CLEAR : 0)];
 
 /** How strongly a panel shows `s` screens into its share of `length` screens. The lap's first panel is there
     from the start, and its last stays. */
@@ -52,7 +50,7 @@ export function createPanels(track: HTMLElement, arrive: (elsewhere: boolean) =>
     const [first, last] = [i === 0, i === all.length - 1];
     const swings = LINES.some((l) => l.stop === Number(stop.dataset.stop));
     const el = stick.querySelector<HTMLElement>(".panel")!;
-    return { el, words: el.querySelector<HTMLElement>(".words")!, top: 0, length: 1, over: 0, at: NaN, roll: NaN, edge: { first, last, opens: mine[0] === stick, ends: mine[mine.length - 1] === stick, turns: stop.id === "pit-lane", comes: swings && mine[0] !== stick, goes: swings && mine[mine.length - 1] !== stick } };
+    return { el, words: el.querySelector<HTMLElement>(".words")!, top: 0, length: 1, over: 0, at: NaN, roll: NaN, edge: { first, last, opens: mine[0] === stick, ends: mine[mine.length - 1] === stick, comes: swings && mine[0] !== stick, goes: swings && mine[mine.length - 1] !== stick } };
   });
   let vh = 1;
   html.dataset.live = "";

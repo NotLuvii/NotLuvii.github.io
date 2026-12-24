@@ -34,18 +34,21 @@ There are two pages, and each links to the other:
 - **The car stays, the camera swings.** Through the three sectors the car stands where it landed. Each opens on the
   whole of it over the project's name; one scroll on, the camera swings round it in under half a second, however fast
   the page is scrolled, to the part that does what the project does, close up (`src/lap/swings.ts`). The name
-  travels along, word by word (`src/lap/glide.ts`). From one sector to the next the camera goes into the car, down the
-  cockpit or into a side pod, and comes out in the next one's colour.
-- **A part for each chapter.** The camera never cuts: it is one shot round one car. The engine cover comes off
-  over the cockpit for the race simulator, a front wheel leaves its hub for Lap Delta, the onboard camera watches
-  for the vehicle counter, which has boxed the car, and each pit-lane project lifts out a part of its own (`src/lap/set/choreography.ts`). A line of words
-  says why, with a line drawn to the part (`src/lap/pins.ts`).
-- **Seven sets, one car.** `src/lap/set/sets.ts` gives each chapter its hue, haze, floor, lamps and what the
-  car does; `src/lap/set/` builds them. There is no scenery and no horizon: behind every set is lit haze. The
-  hues are the ones a race is read by: the start lights' red, caution's yellow, the pit wall's blue, go's
-  green, the fastest lap's purple and the garage's white, all a little muted, with embers at the finish.
+  travels along, word by word (`src/lap/glide.ts`). From one sector to the next the camera goes through the car, in at
+  the cockpit and out of the nose, or in at a side pod and out of the exhaust, inside a tunnel of light that changes to
+  the next one's colour (`src/lap/set/through.ts`), then circles back round. The pit lane's projects swing the same way.
+- **A part for each project, still on the car.** The camera never cuts: it is one shot round one car. What a project
+  does is drawn in light on the part that stands for it (`src/lap/set/evidence.ts`): Lap Delta's two laps into turn 1
+  over the front wheel, from real telemetry (`src/lap/set/braking.ts`); what the onboard camera sees, for the vehicle
+  counter; a lamp on the front wing for each warning sign the scam detector found; the template a nose has to fit, for
+  the resume; the air leaving the rear wing many ways, for the price guess. A line of words says why, with a line drawn
+  to the part (`src/lap/pins.ts`).
+- **Seven sets, one car, on black.** `src/lap/set/sets.ts` gives each chapter its hue, floor, lamps and what the
+  car does; `src/lap/set/` builds them. There is no scenery and no horizon: every background is black, and a chapter's
+  colour is only in its lights. The hues are the ones a race is read by: the start lights' red, caution's yellow, the pit
+  wall's blue, go's green, the fastest lap's purple and the garage's white, all a little muted, with embers at the finish.
 - **The car drops, or drives, between chapters.** Into the first sector and the paddock the floor opens and it
-  falls, light streaming up past it, while the next colour rises from below; it lands on its tyres, sinks on its
+  falls, light streaming up past it; it lands on its tyres, sinks on its
   suspension and throws up spray, in real time (`src/lap/set/landing.ts`). In the paddock there is no ground: it
   floats, turns to the mouse and drifts, its loose parts each on their own (`src/lap/set/hover.ts`), until the ground
   comes up to its wheels as it pulls away. Where it stands, its front wheels steer to the mouse. Into the pit lane and out to the finish
@@ -53,10 +56,10 @@ There are two pages, and each links to the other:
   scroll, so they play both ways, at any speed. The car stays at the middle of the world and the sets move past
   it (`src/lap/look/passage.ts`, `src/lap/set/world.ts`, `src/lap/set/stream.ts`).
 - **One thing to look at.** While there are words to read, the camera is never quite still, in neutral light that
-  shows the car's shape; the chapter's colour stays in the haze, the floor and the lines. The car and the words keep to
+  shows the car's shape; the chapter's colour stays in the lights and the lines. The car and the words keep to
   their own sides of the frame
   (`src/lap/path.ts`, held to it by `tests/lap-clear.test.ts`).
-- **Five lights, then go.** At the finish the camera locks. Each step of the scroll, about one notch of a
+- **Five lights, then go.** At the finish the car faces the lights and the camera locks. Each step of the scroll, about one notch of a
   wheel, lights a column of lamps; the sixth puts them out and the car launches in real time, out of the frame
   and into black (`src/lap/set/launch.ts`). With the picture gone, the words move to the middle of the screen
   (`src/lap/finale.ts`). Scrolling back undoes it all.
@@ -94,7 +97,7 @@ Add these to the lap's address, for example `/?chapter=pit-lane&perf`.
 | `?perf` | Shows frames a second (the screen's refreshes, not the lap's drawn frames), and logs the start-up times |
 | `?fx=tone,bloom` or `?fx=none` | Draws with only these passes (`tone`, `bloom`, `grain`, `vignette`, `dof`, `ca`, `warp`, `streaks`, `dirt`), or none |
 | `?grade=none` | Leaves each chapter's finish (contrast, colour, bloom) neutral |
-| `?still` | Stops time: no grain, dust, haze or breathing between frames |
+| `?still` | Stops time: no grain, dust or breathing between frames |
 | `?time=<seconds>` | Starts the clock at a later moment (with `?still`, it stays there) |
 | `?watchdog` or `?watchdog=<ms>` | Watches for slow frames even with a tier set; with a number, takes every moving frame as that slow |
 | `?force3d` | Skips the WebGL checks. Reduced motion still goes to the basic portfolio |
@@ -225,6 +228,7 @@ node tools/record-apps.mjs traffic ../Traffic-Detection/report
 | `public/sequences/traffic/` | A recording of the vehicle counter's report on a third-party clip (below) | Thomas1313's video, with Luvneet Bamrah's own project around it | CC BY-SA 4.0 |
 | `public/sequences/f1/` | A recording of the F1 race simulator: the odds, a race and the view on board | Luvneet Bamrah's own project | Luvneet's own |
 | `public/sequences/delta/` | A recording of Lap Delta comparing two qualifying laps; the telemetry is from [OpenF1](https://openf1.org), the corner numbers from MultiViewer | Luvneet Bamrah's own project, showing OpenF1's data | CC BY-NC-SA 4.0, as OpenF1's data is |
+| `src/lap/set/braking.ts` | Two drivers' speeds and times into one corner, resampled for the lines over the front wheel; the telemetry is from [OpenF1](https://openf1.org) | OpenF1's data | CC BY-NC-SA 4.0 |
 | `public/models/`: `car.glb`, `car-light.glb` and `car-shadow.webp` | The race car: every texture, sponsor and maker's mark removed, repainted, cut into parts that come apart, and compressed by `art/car.py` | "2004 Ferrari F2004" by Dave Love SketchFab (below) | CC BY 4.0 |
 | `public/models/`: `camera.glb` | The vehicle counter's camera, "Security Camera 01", trimmed and compressed by `art/camera.py` | Alexander Otterbeck and Yann Kervran, [Poly Haven](https://polyhaven.com/a/security_camera_01) | CC0 |
 | `public/textures/` | The asphalt's grain (`asphalt_track`: normal and roughness), resized and compressed by `npm run textures` | Dimitrios Savva, [Poly Haven](https://polyhaven.com/a/asphalt_track) | CC0 |

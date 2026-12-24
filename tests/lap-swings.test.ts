@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lap } from "../src/content";
+import { lap, pit } from "../src/content";
 import { BEATS, chapterStart, globalT, TOTAL_SPAN, type StopId } from "../src/lap/chapters";
 import type { Vec3 } from "../src/lap/keyframes";
 import { isDrop, isStay, passageAt } from "../src/lap/look/passage";
@@ -7,6 +7,7 @@ import { LINES, PATH } from "../src/lap/path";
 import { blend, createSwings, SWING, turnBetween } from "../src/lap/swings";
 
 const ids = lap.stops.map((s) => s.id) as StopId[];
+const LANE = ids.indexOf("pit-lane");
 const SECTORS: StopId[] = ["f1-simulator", "lap-delta", "vehicle-counter"];
 const at = (id: StopId, screens: number) => chapterStart(ids.indexOf(id)) + screens / (TOTAL_SPAN - 1);
 const line = (id: StopId, b: number) => globalT(ids.indexOf(id), b / BEATS[id]);
@@ -40,13 +41,20 @@ describe("the car stays where it landed, through the sectors", () => {
 
 describe("the camera's swings", () => {
   it("has one at each step of a sector: round the car to its part, then along it", () => {
-    expect(LINES).toHaveLength(6);
+    // And in the pit lane from each project's name to its part, and on to the next.
+    expect(LINES.filter((l) => l.stop !== LANE)).toHaveLength(6);
+    expect(LINES.filter((l) => l.stop === LANE)).toHaveLength(2 * pit.length - 1);
+    pit.forEach((_, k) => {
+      const [a, b] = [-1e-6, 1e-6].map((d) => PATH(line("pit-lane", 2 * k + 1) + d));
+      expect(Math.abs(turnBetween(a.pos, b.pos)), pit[k].title).toBeGreaterThan(35);
+      expect(sub(b.pos, b.look)).toBeLessThan(0.55 * sub(a.pos, a.look));
+    });
     SECTORS.forEach((id, i) => {
       expect(LINES[2 * i].at).toBeCloseTo(line(id, 1), 9);
       expect(LINES[2 * i + 1].at).toBeCloseTo(line(id, 2), 9);
       // The first goes a good way round the car, and comes much closer.
       const [a, b] = [PATH(line(id, 1) - 1e-6), PATH(line(id, 1) + 1e-6)];
-      expect(Math.abs(turnBetween(a.pos, b.pos)), id).toBeGreaterThan(110);
+      expect(Math.abs(turnBetween(a.pos, b.pos)), id).toBeGreaterThan(70);
       expect(sub(b.pos, b.look)).toBeLessThan(0.55 * sub(a.pos, a.look));
     });
   });
@@ -111,6 +119,8 @@ describe("the camera's swings", () => {
       for (const [a, b] of [[t - 1e-6, t + 1e-6], [t + 1e-6, t - 1e-6]])
         for (let k = 0; k <= 1; k += 0.02) {
           const [x, y, z] = blend(PATH(a), PATH(b), k).pos;
+          // The first part is the cockpit: the camera ends in its seat, having come down into it over the nose.
+          if (Math.abs(x) < 0.24 && y > 0.6 && z > -0.13 && z < 1.4) continue;
           // The tub and its pods, the airbox, the wings, the wheels.
           const inside =
             (Math.abs(x) < 0.69 && y < 0.66 && z > -1.5 && z < 1.9) || (Math.abs(x) < 0.27 && y < 0.95 && z > -1.66 && z < -0.13) || (Math.abs(x) < 0.5 && y < 0.83 && z < -1.5 && z > -2.1) || (Math.abs(x) < 0.88 && y < 0.62 && Math.abs(Math.abs(z) - 1.55) < 0.32);

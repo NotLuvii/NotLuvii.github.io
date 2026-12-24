@@ -4,30 +4,37 @@ import { lap, pit, roles } from "../content";
 export type StopId = (typeof lap.stops)[number]["id"];
 
 /** The panels each stop shows, one at a time, each for an equal share of the stop: for a tool, its name with the
-    whole car, what it does with the part of the car that does the same, and its limits; a project or a role each. */
+    whole car, what it does with the part of the car that does the same, and its limits; the first two for each
+    project in the pit lane; and a role each. */
 export const BEATS: Record<StopId, number> = {
   grid: 1,
   "f1-simulator": 3,
   "lap-delta": 3,
   "vehicle-counter": 3,
-  "pit-lane": pit.length,
+  "pit-lane": 2 * pit.length,
   paddock: roles.length + 3,
   contact: 1,
 };
 
+/** A project's panel, in viewport heights of scrolling. */
+export const PANEL = 1.4;
+
 /** How long each stop lasts, in viewport heights of scrolling: about a turn of the wheel a panel for the
-    tools, whose camera moves on in its own time (swings.ts), and more for the projects and the roles; the drive to the next takes some of it (look/passage.ts). Its
+    tools, whose camera moves on in its own time (swings.ts), and more for the roles; the drive to the next takes some of it (look/passage.ts). Its
     section is this tall, so the text and the camera stay together. */
 export const SPANS: Record<StopId, number> = {
   grid: 2.4,
-  "f1-simulator": 4.2,
-  "lap-delta": 4.2,
-  "vehicle-counter": 4.2,
-  "pit-lane": 2 * pit.length,
+  "f1-simulator": 3 * PANEL,
+  "lap-delta": 3 * PANEL,
+  "vehicle-counter": 3 * PANEL,
+  "pit-lane": 2 * pit.length * PANEL,
   // Long enough for the skills to be read before the car comes together again.
   paddock: 1.75 * (roles.length + 3),
   contact: 2.5,
 };
+
+/** Whether panel `beat` of a stop is a project's name, over the whole car. */
+export const isName = (stop: StopId, beat: number) => (stop === "pit-lane" ? beat % 2 === 0 : beat === 0 && ["f1-simulator", "lap-delta", "vehicle-counter"].includes(stop));
 
 const ids: StopId[] = lap.stops.map((s) => s.id);
 const starts = ids.map((_, i) => ids.slice(0, i).reduce((a, id) => a + SPANS[id], 0));

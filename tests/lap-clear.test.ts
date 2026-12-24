@@ -1,16 +1,15 @@
 import { NodeIO, getBounds } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { MeshoptDecoder } from "meshoptimizer";
-import { Euler, MathUtils, PerspectiveCamera, Quaternion, Vector3 } from "three";
+import { MathUtils, PerspectiveCamera, Quaternion, Vector3 } from "three";
 import { beforeAll, describe, expect, it } from "vitest";
-import { lap } from "../src/content";
-import { BEATS, globalT, SPANS, type StopId } from "../src/lap/chapters";
+import { lap, pit } from "../src/content";
+import { BEATS, globalT, PANEL, SPANS, type StopId } from "../src/lap/chapters";
 import { frameFov, frameShift, PHI } from "../src/lap/framing";
 import type { Vec3 } from "../src/lap/keyframes";
 import { shown } from "../src/lap/panels";
 import { PATH } from "../src/lap/path";
 import { away, SPOTS } from "../src/lap/set/car";
-import { partsAt } from "../src/lap/set/choreography";
 import { float, hang } from "../src/lap/set/hover";
 import { beside, carAt } from "../src/lap/set/sets";
 
@@ -22,6 +21,13 @@ import { beside, carAt } from "../src/lap/set/sets";
 /** The most of the screen's width the words take. */
 const WORDS = 1 / PHI ** 2;
 const SECTORS: StopId[] = ["f1-simulator", "lap-delta", "vehicle-counter"];
+/** Every project: its stop, how many screens in it starts, and the part of the car it is about. */
+const PROJECTS: { stop: StopId; from: number; opens: number; part: string }[] = [
+  ...SECTORS.map((stop) => ({ stop, from: 0, opens: 0.8, part: lap.car.why[stop as keyof typeof lap.car.why].part })),
+  ...pit.map((p, k) => ({ stop: "pit-lane" as const, from: 2 * PANEL * k, opens: k ? 0.05 : 0.7, part: lap.car.whyPit[p.id as keyof typeof lap.car.whyPit].part })),
+];
+/** The words beside a part take no more than this of the screen (--words in lap.css, at its widest share). */
+const BESIDE = 0.33;
 const order = lap.stops.map((s) => s.id) as StopId[];
 
 /** Each part of the car as a box, in metres, from the model the site ships. */
@@ -39,7 +45,6 @@ beforeAll(async () => {
 function ends(stop: StopId, local: number, aspect: number, floats?: { time: number; pointer: Vec3; calm: number }): { from: number; to: number; foot: number } {
   const t = globalT(order.indexOf(stop), local);
   const pose = PATH(t);
-  const moved = partsAt(t);
   const { open } = carAt(stop, local, 0);
   const camera = new PerspectiveCamera(frameFov(pose.fov, aspect), aspect, 0.1, 1000);
   camera.position.set(...pose.pos);
@@ -49,16 +54,7 @@ function ends(stop: StopId, local: number, aspect: number, floats?: { time: numb
   const [aside, up] = frameShift(pose.shift, aspect, 0);
   const [shift, turned] = [new Vector3(), new Quaternion()];
   if (floats) float(hang(floats.time, 1, open, floats.pointer, floats.calm), pose.pos, shift, turned);
-  const at = boxes.flatMap((b) => {
-    const m = moved[b.name];
-    const turn = m && new Euler(...m.turn, "YXZ");
-    return b.corners.map((c) => {
-      const p = c.clone();
-      if (m) p.sub(b.middle).applyEuler(turn!).add(b.middle).add(new Vector3(...m.at));
-      p.add(new Vector3(...away(b.name, open)));
-      return p.applyQuaternion(turned).add(shift).project(camera);
-    });
-  });
+  const at = boxes.flatMap((b) => b.corners.map((c) => c.clone().add(new Vector3(...away(b.name, open))).applyQuaternion(turned).add(shift).project(camera)));
   const xs = at.map((p) => (p.x + aside + 1) / 2);
   return { from: Math.min(...xs), to: Math.max(...xs), foot: Math.max(...at.map((p) => (1 - p.y - up) / 2)) };
 }
@@ -71,55 +67,35 @@ const SCREENS: [string, number][] = [
   ["ultrawide", 2560 / 1080],
 ];
 
-describe("a sector, as the paddock does it", () => {
-  /** Every place in a stop where a panel can be read, a twentieth of a screen apart: its panel, how far into it, and where in the stop. */
-  const reading = (stop: StopId) => {
-    const n = BEATS[stop];
-    const length = SPANS[stop] / n;
-    return Array.from({ length: n }, (_, b) => b).flatMap((b) =>
-      Array.from({ length: Math.round(length / 0.05) }, (_, k) => k * 0.05)
-        .filter((s) => shown(s, length, { opens: b === 0, ends: b === n - 1, turns: stop === "pit-lane" }) >= 0.5)
-        .map((s) => ({ b, s, local: (b + s / length) / n })),
-    );
-  };
-
-  it.each(SECTORS.flatMap((stop) => SCREENS.map(([name, aspect]) => [stop, name, aspect] as const)))("%s, on a %s screen: the whole car, large, over the project's name", (stop, _, aspect) => {
-    for (let s = 0.75; s <= 1.4; s += 0.05) {
-      const { from, to, foot } = ends(stop, s / SPANS[stop], aspect);
+describe("a project", () => {
+  const all = PROJECTS.flatMap((p) => SCREENS.map(([name, aspect]) => [`${p.stop} at ${p.from.toFixed(1)}`, name, aspect, p] as const));
+  it.each(all)("%s, on a %s screen: the whole car, large, in the middle, over its name", (_, __, aspect, { stop, from: start, opens }) => {
+    for (let s = opens; s < PANEL; s += 0.05) {
+      const { from, to, foot } = ends(stop, (start + s) / SPANS[stop], aspect);
       const where = `${s.toFixed(2)} screens in: ${from.toFixed(3)}–${to.toFixed(3)}, down to ${foot.toFixed(3)}`;
       expect(from, where).toBeGreaterThan(0);
       expect(to, where).toBeLessThan(1);
-      expect(to - from, where).toBeGreaterThan(aspect > 2 ? 0.45 : 0.55);
+      expect(Math.abs((from + to) / 2 - 0.5), where).toBeLessThan(0.09);
+      expect(to - from, where).toBeGreaterThan(aspect > 2 ? 0.4 : 0.5);
       // The names' two lines, at their longest, start a third of the way up (e2e/lap.spec.ts measures them).
       expect(foot, where).toBeLessThan(0.67);
     }
   });
 
-  it.each(SECTORS.flatMap((stop) => SCREENS.map(([name, aspect]) => [stop, name, aspect] as const)))("%s, on a %s screen: the part it is about is large, beside its words", (stop, _, aspect) => {
-    const { part } = lap.car.why[stop as keyof typeof lap.car.why];
-    for (let s = 1.45; s < 2.75; s += 0.05) {
-      const t = globalT(order.indexOf(stop), s / SPANS[stop]);
-      const pose = PATH(t);
+  it.each(all)("%s, on a %s screen: its part, close up, right by the middle and clear of the words", (_, __, aspect, { stop, from: start, part }) => {
+    for (let s = PANEL + 0.05; s < 1.5 * PANEL; s += 0.05) {
+      const pose = PATH(globalT(order.indexOf(stop), (start + s) / SPANS[stop]));
       const camera = new PerspectiveCamera(frameFov(pose.fov, aspect), aspect, 0.1, 1000);
       camera.position.set(...pose.pos);
       camera.lookAt(...pose.look);
       camera.updateMatrixWorld();
-      const at = new Vector3(...(SPOTS[part]?.at ?? boxes.find((b) => b.name === part)!.middle.toArray())).add(new Vector3(...(partsAt(t)[SPOTS[part]?.part ?? part]?.at ?? [0, 0, 0])));
-      expect(at.distanceTo(camera.position), `${s.toFixed(2)}`).toBeLessThan(2.6);
+      const at = new Vector3(...(SPOTS[part]?.at ?? boxes.find((b) => b.name === part)!.middle.toArray()));
+      expect(at.distanceTo(camera.position), `${s.toFixed(2)}`).toBeLessThan(3.4);
       const p = at.project(camera);
       const x = (p.x + frameShift(pose.shift, aspect, 0)[0] + 1) / 2;
-      const [low, high] = pose.shift > 0 ? [WORDS, 1] : [0, 1 - WORDS];
-      expect(x, `${s.toFixed(2)}`).toBeGreaterThan(low);
-      expect(x, `${s.toFixed(2)}`).toBeLessThan(high);
-    }
-  });
-
-  it.each(SCREENS)("the pit lane, on a %s screen: no part of the car is behind the words, nor while one project gives way to the next", (_, aspect) => {
-    for (const { b, s, local } of reading("pit-lane")) {
-      const right = PATH(globalT(order.indexOf("pit-lane"), local)).shift < 0;
-      expect(right, `panel ${b + 1}, ${s.toFixed(2)} screens in: the words' side`).toBe(b % 2 === 0);
-      const { from, to } = ends("pit-lane", local, aspect);
-      expect(right ? 1 - WORDS - to : from - WORDS, `panel ${b + 1}, ${s.toFixed(2)} screens in: the car is at ${from.toFixed(3)}–${to.toFixed(3)}`).toBeGreaterThanOrEqual(-0.015);
+      expect(x, `${s.toFixed(2)}`).toBeGreaterThan(BESIDE);
+      expect(x, `${s.toFixed(2)}`).toBeLessThan(0.75);
+      expect(Math.abs(p.y), `${s.toFixed(2)}`).toBeLessThan(1);
     }
   });
 

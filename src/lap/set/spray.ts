@@ -2,7 +2,7 @@ import { BufferAttribute, BufferGeometry, Color, Points, ShaderMaterial } from "
 import type { Vec3 } from "../keyframes";
 import { AIR, VEIL } from "./air";
 
-/* What the car throws up as it lands: spray off the wet road, or dust in the dry white garage. Each drop
+/* What the car throws up as it lands: spray off the wet road. Each drop
    leaves a tyre at its own speed and falls back under its own weight, so where it is only depends on how long
    ago the car touched down. */
 
@@ -15,7 +15,7 @@ function random(seed: number) {
   return () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
 }
 
-export type Spray = { points: Points; set(o: { since: number; color: Vec3; dry: boolean; height: number }): void };
+export type Spray = { points: Points; set(o: { since: number; color: Vec3; height: number }): void };
 
 export function buildSpray(count: number): Spray {
   const next = random(41);
@@ -39,26 +39,25 @@ export function buildSpray(count: number): Spray {
     name: "set:spray",
     transparent: true,
     depthWrite: false,
-    uniforms: { ...AIR, uColor: { value: new Color() }, uSince: { value: 0 }, uDry: { value: 0 }, uHeight: { value: 900 } },
+    uniforms: { ...AIR, uColor: { value: new Color() }, uSince: { value: 0 }, uHeight: { value: 900 } },
     vertexShader: /* glsl */ `
       attribute vec3 speed;
       attribute float kind;
-      uniform float uSince, uDry, uHeight;
+      uniform float uSince, uHeight;
       varying float vLight;
       varying float vFar;
       void main() {
-        // Water flies and falls; dust is stopped by the air, and hangs.
-        float slow = mix(1.4, 4.5, uDry);
+        const float slow = 1.4;
         float gone = (1.0 - exp(-slow * uSince)) / slow;
-        vec3 p = position + speed * vec3(gone, gone * mix(1.0, 0.7, uDry), gone);
-        p.y -= mix(4.9, 0.12, uDry) * uSince * uSince;
+        vec3 p = position + speed * gone;
+        p.y -= 4.9 * uSince * uSince;
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         float d = max(-mv.z, 0.05);
-        float size = mix(mix(0.008, 0.03, kind * kind), 0.12 + 0.5 * kind * min(uSince * 1.6, 1.0), uDry);
+        float size = mix(0.008, 0.03, kind * kind);
         gl_PointSize = clamp(size * projectionMatrix[1][1] * uHeight * 0.5 / d, 1.0, 160.0);
-        float life = mix(0.55 + 0.5 * kind, 0.9 + 0.55 * kind, uDry);
+        float life = 0.55 + 0.5 * kind;
         vLight = smoothstep(0.0, 0.03, uSince) * (1.0 - smoothstep(0.35 * life, life, uSince)) * step(0.0, p.y) * smoothstep(0.2, 0.9, d);
-        vLight *= mix(0.85, 0.16, uDry);
+        vLight *= 0.85;
         vFar = d;
         gl_Position = projectionMatrix * mv;
       }`,
@@ -86,7 +85,6 @@ export function buildSpray(count: number): Spray {
       if (!points.visible) return;
       u.uSince.value = o.since;
       u.uColor.value.setRGB(...o.color);
-      u.uDry.value = o.dry ? 1 : 0;
       u.uHeight.value = o.height;
     },
   };

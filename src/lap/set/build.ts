@@ -1,22 +1,27 @@
-import { BoxGeometry, type CanvasTexture, Color, CylinderGeometry, EdgesGeometry, Group, InstancedMesh, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, Quaternion, ShaderMaterial, TorusGeometry, Vector3 } from "three";
+import { BoxGeometry, type CanvasTexture, Color, CylinderGeometry, EdgesGeometry, Group, InstancedMesh, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, Quaternion, ShaderMaterial, Vector3 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { lap } from "../../content";
-import { BEATS, SPANS, type StopId } from "../chapters";
+import { PANEL, type StopId } from "../chapters";
+import { pit } from "../../content";
 import { dissolve } from "./air";
-import { projectAt } from "../projects";
 import type { Vec3 } from "../keyframes";
-import { PIT } from "../path";
+import { PARTS, PIT } from "../path";
+import { projectAt } from "../projects";
+import { READING, PIT_READ } from "../screens";
+import { braking, type Drawing, signs, template, view, ways } from "./evidence";
 import { ledPanel, panelTexture } from "./led";
 import { buildTrails, type Trails } from "./trails";
-import { beside, HUES, lightsLit, lowered, screenUp } from "./sets";
+import { beside, during, HUES, lightsLit, lowered } from "./sets";
 import { ROW, ROWS } from "./tower";
 
 /* What stands on each set besides the car. Everything is close, and lit; nothing is there to fill space. */
 
 /** Where a set is in its chapter: `into` screens past its start, `left` before its end (either is below 0 while
-    the car is still on its way there, or gone). `lit`: the finish's lamps, 0–5 (launch.ts). */
-export type Moment = { local: number; into: number; left: number; time: number; started: number; lit: number };
-export type SetProps = { group: Group; trails?: Trails; update(m: Moment): void };
+    the car is still on its way there, or gone). `lit`: the finish's lamps, 0–5 (launch.ts). `wide`: whether the
+    screen is wide enough for a set's own screen to stand beside the part, not behind it. */
+export type Moment = { local: number; into: number; left: number; time: number; started: number; lit: number; wide: boolean };
+/** `heat`: how hot the front brakes are there, 0–1. */
+export type SetProps = { group: Group; trails?: Trails; heat?(m: Moment): number; update(m: Moment): void };
 
 const METAL = new MeshStandardMaterial({ name: "set:metal", color: 0x17171a, roughness: 0.42, metalness: 0.7 });
 /** Painted matt: what stands by a strong lamp, and would only catch it as a smear. */
@@ -82,45 +87,52 @@ function lampFace(): CanvasTexture {
 }
 
 /** The five start lights on their gantry: each a black box of four lamps in two rows. `light` sets how many are on.
-    `across`: the middle one's place, and `step`, from one to the next. */
-function startLights(group: Group, across = 0, step = 0.78): (n: number) => void {
-  const Z = -1.75;
+    They stand ahead of the car, and face it. */
+function startLights(into: Group, Z: number, across: number, step = 0.78): (n: number) => void {
+  // Built facing +z, and turned about to look back at the car.
+  const group = new Group();
+  group.rotation.y = Math.PI;
+  into.add(group);
   const lens = new CylinderGeometry(0.115, 0.115, 0.05, 32).rotateX(Math.PI / 2);
   const hood = new CylinderGeometry(0.135, 0.135, 0.16, 32, 1, true, -Math.PI / 2 - 0.35, Math.PI + 0.7).rotateX(Math.PI / 2);
   const hoods = MATT.clone();
   const face = lampFace();
   hoods.side = 2;
   const lamps: MeshBasicMaterial[] = [];
+  const HIGH = 2.35;
   for (let i = 0; i < 5; i++) {
-    const x = across + (i - 2) * step;
-    group.add(box([0.62, 1.12, 0.16], [x, 1.98, Z], MATT));
+    const x = (i - 2) * step;
+    group.add(box([0.62, 1.12, 0.16], [x, HIGH, 0], MATT));
     const m = new MeshBasicMaterial({ name: "set:lamp", map: face });
     lamps.push(m);
     for (const [dx, dy] of [[-0.14, 0.3], [0.14, 0.3], [-0.14, -0.1], [0.14, -0.1]]) {
       const l = new Mesh(lens, m);
-      l.position.set(x + dx, 1.98 + dy, Z + 0.09);
+      l.position.set(x + dx, HIGH + dy, 0.09);
       const h = new Mesh(hood, hoods);
-      h.position.set(x + dx, 1.98 + dy, Z + 0.15);
+      h.position.set(x + dx, HIGH + dy, 0.15);
       group.add(l, h);
     }
   }
   // The gantry they hang from.
-  for (const y of [2.72, 2.98]) for (const z of [Z - 0.12, Z + 0.12]) group.add(pole([-3.4, y, z], [3.4, y, z], 0.025));
+  for (const y of [HIGH + 0.74, HIGH + 1]) for (const z of [-0.12, 0.12]) group.add(pole([-3.4, y, z], [3.4, y, z], 0.025));
   for (let i = 0; i <= 16; i++) {
     const x = -3.4 + i * 0.425;
-    for (const z of [Z - 0.12, Z + 0.12]) group.add(pole([x, 2.72, z], [x + (i % 2 ? -0.425 : 0.425) * (i === 16 ? 0 : 1), 2.98, z], 0.012));
+    for (const z of [-0.12, 0.12]) group.add(pole([x, HIGH + 0.74, z], [x + (i % 2 ? -0.425 : 0.425) * (i === 16 ? 0 : 1), HIGH + 1, z], 0.012));
   }
-  for (const x of [-3.4, 3.4]) group.add(box([0.16, 3, 0.3], [x, 1.5, Z]));
+  for (const x of [-3.4, 3.4]) group.add(box([0.16, HIGH + 1.02, 0.3], [x, HIGH / 2 + 0.51, 0]));
+  fuse(group);
+  group.position.set(-across, 0, Z);
   const lit = new Color(8, 0.42, 0.07);
   const off = new Color(0.05, 0.004, 0.003);
+  // From the car's side the first is the leftmost: turned about, the last built.
   return (n) => lamps.forEach((m, i) => m.color.copy(i < n ? lit : off));
 }
 
 /** The grid: the car under the start lights. */
 function grid(): SetProps {
   const group = new Group();
-  const light = startLights(group);
-  const trails = buildTrails([[-1.5, 0.16, -9], [-1.3, 0.12, -2], [-1.32, 0.1, 1.2], [-0.95, 0.12, 3.4], [-0.2, 0.3, 6.5]]);
+  const light = startLights(group, 5.2, -0.6);
+  const trails = buildTrails([[1.5, 0.16, 9], [1.35, 0.12, 3.4], [1.32, 0.1, 0], [1.2, 0.12, -2.6], [0.6, 0.3, -6.5]]);
   group.add(trails.group);
   return { group, trails, update: ({ local, started }) => light(lightsLit(local, started)) };
 }
@@ -136,37 +148,51 @@ function hung(panel: { group: Group }, w: number, h: number, at: Vec3, turn: num
 }
 /** How far up it waits: out of the frame. */
 const LIFT = 4.8;
-/** How long a tool's first panel is, in screens: its part comes forward after that one (choreography.ts). */
-const SHARE = SPANS["f1-simulator"] / BEATS["f1-simulator"];
-/** Where a tool's screen hangs: beyond the car from a camera `turn` degrees round from its nose, facing it, over
-    the car's own line in the picture. `far` metres beyond, `aside` to the right of it as the camera sees it, and
-    its middle `high` over the ground. */
-function beyond(turn: number, far: number, aside = 0, high = 1.75): { at: Vec3; turn: number } {
-  const a = (turn * Math.PI) / 180;
-  return { at: [-far * Math.sin(a) + aside * Math.cos(a), high, -far * Math.cos(a) - aside * Math.sin(a)], turn: a };
+/** Where a set's screen hangs, seen from one of the camera's places close to a part: `far` metres beyond what it looks at,
+    `aside` to the right of it, and its middle `high` over the ground. It faces the camera. On a narrow screen it hangs
+    right behind the part, and higher. */
+type Hang = { far: number; aside: number; high: number };
+function spot(shot: { pos: Vec3; look: Vec3 }, { far, aside, high }: Hang): { at: Vec3; turn: number } {
+  const cam = new Vector3(...shot.pos);
+  const out = new Vector3(...shot.look).sub(cam).setY(0).normalize();
+  const at = new Vector3(...shot.look).addScaledVector(out, far).add(new Vector3(-out.z, 0, out.x).multiplyScalar(aside)).setY(high);
+  return { at: [at.x, at.y, at.z], turn: Math.atan2(cam.x - at.x, cam.z - at.z) };
 }
+/** A screen that hangs in one place on a wide screen and in another on a narrow one. */
+function placed(panel: { group: Group }, w: number, h: number, shot: { pos: Vec3; look: Vec3 }, wide: Hang, narrow: Hang): (down: number, isWide: boolean) => void {
+  const places = [spot(shot, narrow), spot(shot, wide)];
+  const down = hung(panel, w, h, places[1].at, places[1].turn);
+  return (by, isWide) => {
+    const { at, turn } = places[Number(isWide)];
+    down(by);
+    panel.group.position.set(at[0], at[1] + LIFT * (1 - by), at[2]);
+    panel.group.rotation.y = turn;
+  };
+}
+/** How much of a sector's drawing is drawn, with its recording: from the camera's swing to the part. */
+const played = (local: number, stop: keyof typeof READING) => clamp01((local - READING[stop][0] + 0.02) / (READING[stop][1] - READING[stop][0]));
 
-/** The race on a wall of lamps beside the car whose seat is empty. */
+/** The race, on a wall of lamps ahead of the driver. */
 function race(): SetProps {
   const group = new Group();
-  const wall = ledPanel(4.3, 2.69, color("f1-simulator"), "screen:f1-simulator", { power: 1.2, pitch: 0.011 });
-  const place = beyond(180, 5.9);
-  const down = hung(wall, 4.3, 2.69, place.at, place.turn);
+  const wall = ledPanel(4.3, 2.69, color("f1-simulator"), "screen:f1-simulator", { power: 1.1, pitch: 0.011 });
+  const hang = placed(wall, 4.3, 2.69, PARTS["f1-simulator"], { far: 4.4, aside: 0.9, high: 1.62 }, { far: 4.6, aside: 0, high: 2.2 });
   group.add(wall.group);
   const trails = buildTrails([[-7, 0.2, -4.6], [-2.6, 0.14, -1.7], [-1.35, 0.1, 0.8], [-1.6, 0.12, 2.6], [-3.4, 0.4, 5.5]]);
   group.add(trails.group);
-  return { group, trails, update: ({ into, left }) => down(beside(into, left, SHARE)) };
+  return { group, trails, update: ({ into, left, wide }) => hang(beside(into, left, PANEL), wide) };
 }
 
-/** The two laps on the main screen, and the timing tower beside it: who gains in each part of the lap. */
+/** The two laps on the front wheel, as their speeds into a corner, and on the screen beyond; then the timing tower: who
+    gains in each part of the lap, and where it is too close to call. */
 function delta(): SetProps {
   const group = new Group();
   const hue = color("lap-delta");
-  const main = ledPanel(3.4, 2.125, hue, "screen:lap-delta", { power: 1.15, pitch: 0.008 });
-  const place = beyond(40, 3.4, 0.35, 1.9);
-  const down = hung(main, 3.4, 2.125, place.at, place.turn);
+  const main = ledPanel(3.4, 2.125, hue, "screen:lap-delta", { power: 1, pitch: 0.008 });
+  const shot = PARTS["lap-delta"];
+  const hang = placed(main, 3.4, 2.125, shot, { far: 4.6, aside: 2.15, high: 2.0 }, { far: 4.4, aside: 0, high: 2.4 });
   group.add(main.group);
-  // The tower: a row for each part of the lap, top down. It hangs beside the screen, and comes and goes with it.
+  // The tower: a row for each part of the lap, top down.
   const tower = new Group();
   tower.name = "tower";
   const row = new PlaneGeometry(...ROW);
@@ -180,27 +206,24 @@ function delta(): SetProps {
     r.position.set(0, 0.32 + (ROWS - i - 0.5) * step, 0);
     tower.add(r);
   }
-  const by = beyond(40, 5.4, -3.5);
-  const TALL = 0.74;
-  put(tower, [by.at[0], TALL, by.at[2]], by.turn);
+  const by = spot({ pos: [-2.5, 1.35, 1.0], look: [-0.7, 1.0, 1.95] }, { far: 4.2, aside: 2.7, high: 0 });
+  put(tower, by.at, by.turn);
   group.add(tower);
   const trails = buildTrails([[7, 0.25, -5], [2.7, 0.14, -1.6], [1.35, 0.1, 0.6], [1.5, 0.12, 2.4], [3.2, 0.5, 5.4]]);
   group.add(trails.group);
-  // Where the wheel belongs: a ring of light at its bare hub.
-  const ring = new Mesh(new TorusGeometry(0.33, 0.007, 8, 72).rotateY(Math.PI / 2), new MeshBasicMaterial({ name: "set:ring", color: hue.clone().multiplyScalar(5), transparent: true }));
-  ring.name = "ring";
-  ring.position.set(0.86, 0.302, 1.553);
-  group.add(ring);
+  const laps = braking(HUES["lap-delta"]);
+  group.add(...laps.meshes);
+  const head = ({ local }: Moment) => played(local, "lap-delta");
+  /** The third panel: the lines from close to, and the tower. */
+  const close = (m: Moment) => during(m.into, 2 * PANEL, m.left);
   return {
     group,
     trails,
-    update({ into, left }) {
-      const there = beside(into, left, SHARE);
-      down(there);
-      tower.position.y = TALL + LIFT * (1 - there);
-      const on = clamp01((into - SHARE) / 0.2) * clamp01((left - 0.62) / 0.1);
-      ring.visible = on > 0;
-      (ring.material as MeshBasicMaterial).opacity = on;
+    heat: (m) => laps.heat(head(m)) * during(m.into, PANEL, m.left),
+    update(m) {
+      hang(beside(m.into, m.left, PANEL) * (1 - close(m)), m.wide);
+      tower.position.y = LIFT * (1 - close(m));
+      laps.set({ head: head(m), power: during(m.into, PANEL, m.left), close: close(m) });
     },
   };
 }
@@ -230,9 +253,17 @@ function traffic(): SetProps {
   const group = new Group();
   const hue = color("vehicle-counter");
   const wall = ledPanel(4.15, 2.594, hue, "screen:vehicle-counter", { power: 0.85, pitch: 0.011 });
-  const place = beyond(-41, 4.9, -0.55);
-  const down = hung(wall, 4.15, 2.594, place.at, place.turn);
+  const shot = PARTS["vehicle-counter"];
+  const [beside_, behind]: Hang[] = [{ far: 5.6, aside: 1.3, high: 1.75 }, { far: 5.6, aside: 0, high: 2.3 }];
+  const hang = placed(wall, 4.15, 2.594, shot, beside_, behind);
   group.add(wall.group);
+  // What the camera on the car takes in: out to the screen, wherever it hangs.
+  const views = [behind, beside_].map((h) => {
+    const { at, turn } = spot(shot, h);
+    const v = view(([[-1, 1], [1, 1], [1, -1], [-1, -1]] as const).map(([x, y]): Vec3 => [at[0] + 2.1 * x * Math.cos(turn), at[1] + 1.32 * y, at[2] - 2.1 * x * Math.sin(turn)]), HUES["vehicle-counter"]);
+    group.add(...v.meshes);
+    return v;
+  });
   // The pole the camera is clamped to; its model goes there when it comes.
   const post = new Group();
   post.name = "camera-mount";
@@ -264,50 +295,50 @@ function traffic(): SetProps {
   return {
     group,
     trails,
-    update({ into, left }) {
-      down(beside(into, left, SHARE));
+    update({ into, left, wide }) {
+      hang(beside(into, left, PANEL), wide);
+      views.forEach((v, i) => v.set({ head: clamp01((into - PANEL + 0.05) / 0.4) * (1 - 0.95 * during(into, 2 * PANEL, left)), power: i === Number(wide) ? during(into, PANEL, left) : 0, close: 0 }));
       mark.position.z = -0.12;
       // It takes the tool a moment to find it: the box closes on the car, and goes as the
       // camera swings in close.
-      const found = clamp01((into - 0.5) / 0.34) * clamp01((SHARE + 0.1 - into) / 0.2);
+      const found = clamp01((into - 0.5) / 0.34) * clamp01((PANEL + 0.05 - into) / 0.1);
       mark.visible = found > 0;
       mark.scale.setScalar(1.35 - 0.35 * (1 - (1 - found) ** 3));
     },
   };
 }
 
-/** The pit lane's one screen, which goes up as a project's panel ends and comes down again for the next, beyond
-    the part of the car that its shot looks past. */
+/** The pit lane's one screen, which goes up as a project's panel ends and comes down again for the next, beside
+    the part of the car that its shot is about. */
 const SCREEN: [number, number] = [3.5, 2.1875];
-/** How far beyond that part it hangs, in metres, and how high: over the car, or clear of its tail. */
-const BEYOND: { far: number; y: number }[] = [
-  { far: 4.7, y: 1.72 },
-  { far: 4.8, y: 1.72 },
-  { far: 2.9, y: 1.6 },
+const BESIDE: { wide: Hang; narrow: Hang }[] = [
+  { wide: { far: 4.6, aside: 1.75, high: 1.3 }, narrow: { far: 5.2, aside: 0, high: 2.3 } },
+  { wide: { far: 5.6, aside: 2.2, high: 1.35 }, narrow: { far: 4.6, aside: 0, high: 2.3 } },
+  { wide: { far: 5.4, aside: 2.1, high: 1.75 }, narrow: { far: 4.6, aside: 0, high: 2.3 } },
 ];
 function pits(): SetProps {
   const group = new Group();
-  const panel = ledPanel(...SCREEN, color("pit-lane"), "screen:pit-lane", { power: 0.5, pitch: 0.0085 });
-  const places = PIT.map((shot, k) => {
-    const cam = new Vector3(...shot.pos);
-    const out = new Vector3(...shot.look).sub(cam).setY(0).normalize();
-    const at = new Vector3(...shot.look).addScaledVector(out, BEYOND[k].far).setY(BEYOND[k].y);
-    return { at, turn: Math.atan2(-out.x, -out.z) + 0.16 * shot.shift };
-  });
-  const down = hung(panel, ...SCREEN, [0, 0, 0], 0);
+  const panel = ledPanel(...SCREEN, color("pit-lane"), "screen:pit-lane", { power: 0.62, pitch: 0.0085 });
+  const places = PIT.map(({ part }, k) => [spot(part, BESIDE[k].narrow), spot(part, BESIDE[k].wide)]);
+  hung(panel, ...SCREEN, [0, 0, 0], 0);
   group.add(panel.group);
   const trails = buildTrails([[-8, 0.2, 3], [-2.6, 0.12, 2.6], [-1.3, 0.1, 0.2], [-1.4, 0.1, -2.4], [0.6, 0.12, -3.7], [6, 0.3, -5.2]]);
   group.add(trails.group);
-  const n = BEATS["pit-lane"];
+  const drawings: Drawing[] = [signs, template, ways].map((d) => d(HUES["pit-lane"]));
+  for (const d of drawings) group.add(...d.meshes);
+  const n = pit.length;
   return {
     group,
     trails,
-    update({ local, into, left }) {
+    update({ local, into, left, wide }) {
       const k = projectAt(local, n);
-      const { at, turn } = places[k];
-      down(1);
-      panel.group.position.set(at.x, at.y + 3.4 * (1 - Math.min(screenUp(k, local * n, n), lowered(into, left))), at.z);
+      const { at, turn } = places[k][Number(wide)];
+      const here = into - 2 * PANEL * k;
+      const down = beside(here, 2 * PANEL - here + 0.5, PANEL) * lowered(into, left);
+      panel.group.position.set(at[0], at[1] + LIFT * (1 - down), at[2]);
       panel.group.rotation.y = turn;
+      const read = clamp01((local * n - k - PIT_READ[0] + 0.03) / (PIT_READ[1] - PIT_READ[0]));
+      drawings.forEach((d, i) => d.set({ head: read, power: i === k ? during(here, PANEL, k === n - 1 ? left : 2 * PANEL - here + 0.7) : 0, close: 0 }));
     },
   };
 }
@@ -315,8 +346,7 @@ function pits(): SetProps {
 /** The finish: the car under the lights again, lit one by one as the visitor scrolls (launch.ts). */
 function finish(): SetProps {
   const group = new Group();
-  // All five in a phone's narrow frame, seen from the car's side.
-  const light = startLights(group, 0.42, 0.7);
+  const light = startLights(group, 5.2, -0.6, 0.74);
   return { group, update: ({ lit }) => light(lit) };
 }
 

@@ -1,11 +1,13 @@
 import { BufferAttribute, Color, Euler, Group, Matrix4, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, type Object3D, Quaternion, Vector2, Vector3 } from "three";
 import type { Vec3 } from "../keyframes";
-import type { Place } from "./choreography";
 import { float, type Hang, HELD, LEAN, loose, NOSE } from "./hover";
 
 /* The car, in an original livery painted here (the model comes with no textures): bone white over black,
    split by a line of the chapter's colour. Its parts come away from it along the lines it really comes
    apart on. */
+
+/** Where a part stands away from its place on the car: metres, and turns (radians) about its own middle. */
+export type Place = { at: Vec3; turn: Vec3 };
 
 /** Where each part goes when the car is fully open, in metres. */
 export const OPEN: Record<string, Vec3> = {
@@ -142,6 +144,8 @@ function materials(): Record<string, Std> {
 export const SPOTS: Record<string, { part: string; at: Vec3 }> = {
   /** The onboard camera, in its housing over the airbox. */
   "onboard-camera": { part: "cover", at: [0, 1.06, -0.3] },
+  /** The rim of the cockpit, by the driver's hands. */
+  cockpit: { part: "tub", at: [-0.2, 0.56, 0.62] },
 };
 
 /** In the air: how far the wheels hang down, in metres. */
@@ -149,7 +153,7 @@ const DROOP = 0.055;
 
 export type Car = {
   group: Group;
-  /** `apart`: the parts that stand away from their places (choreography.ts), besides how far it is all `open`.
+  /** `apart`: the parts that stand away from their places (pins.ts lifts one), besides how far it is all `open`.
       `squat`: how far its tail sits down, 0–1. `sink`: how far the body has sunk on its wheels, in metres.
       `air`: how far it hangs in the air, 0–1. `hang`: how it floats, seen from `eye` at `time` (hover.ts).
       `steer`: how far its front wheels are turned, in radians. `scan`: where the sheet of light stands, and how bright. */
@@ -250,8 +254,7 @@ export function buildCar(model: Object3D): Car {
         const moved = o.apart[name];
         if (!moved) continue;
         turn.setFromEuler(euler.set(...moved.turn, "YXZ"));
-        if (moved.about) middle.set(...moved.about);
-        else middle.copy(p.middle).applyQuaternion(p.node.quaternion).add(p.node.position);
+        middle.copy(p.middle).applyQuaternion(p.node.quaternion).add(p.node.position);
         p.node.position.sub(middle).applyQuaternion(turn).add(middle).add(step.set(...moved.at));
         p.node.quaternion.premultiply(turn);
       }

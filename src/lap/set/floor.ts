@@ -7,7 +7,7 @@ import type { Tier } from "../tier";
 
 /* The ground: wet asphalt that really mirrors what stands on it. The scene is drawn once more from under
    the floor into a small picture, and the floor shows it, sharp in the puddles and smeared by the grain
-   between them. It thins out into the haze a few metres on, so it has no far edge. */
+   between them. It thins out into the dark a few metres on, so it has no far edge. */
 
 /** The ground's side, in metres. */
 const SIDE = 90;

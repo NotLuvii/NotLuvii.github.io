@@ -88,7 +88,7 @@ export const revealed = (page: Page) =>
     .toBe(0);
 /** Where a panel stands in full, as a share of it: a stop's first a little later than its middle, and its last a
     little sooner, clear of the ways in and out. */
-const middle = (b: number, n: number) => (n === 3 ? [0.55, 0.5, 0.45][b] : 0.5);
+const middle = (b: number, n: number) => (n < 3 ? 0.5 : b === 0 ? 0.55 : b === n - 1 ? 0.45 : 0.5);
 /** Every panel of the lap: its stop, its place among the stop's, and the lap progress where it stands in full. */
 export const PANELS = lap.stops.flatMap((s, i) => Array.from({ length: BEATS[s.id] }, (_, b) => ({ stop: s.id, beat: b, t: globalT(i, (b + middle(b, BEATS[s.id])) / BEATS[s.id]) })));
 /** Goes straight to a lap progress, camera and all, and waits until it is drawn. */

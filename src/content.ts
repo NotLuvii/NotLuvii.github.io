@@ -466,15 +466,15 @@ export const lap = {
     changed: "repainted and cut into parts.",
     /** Why this part of the car stands in front of a tool: one line, with a line to it. */
     why: {
-      "f1-simulator": { part: "tub", name: "Cockpit", text: "any driver from 1950 on can take the seat." },
-      "lap-delta": { part: "wheel-front-left", name: "Front wheel", text: "brake a little later, and it shows." },
-      "vehicle-counter": { part: "onboard-camera", name: "Onboard camera", text: "watches the road, as the tool does." },
+      "f1-simulator": { part: "cockpit", name: "Cockpit", text: "any driver from 1950 on can take the seat." },
+      "lap-delta": { part: "wheel-front-right", name: "Front wheel", text: "two laps into turn 1. Hamilton, in red, brakes later than Russell, in green." },
+      "vehicle-counter": { part: "onboard-camera", name: "Onboard camera", text: "watches the road, as the tool does. What it sees is on the screen." },
     },
     /** The same for each project in the pit lane. */
     whyPit: {
-      "scam-detection": { part: "front-wing", name: "Front wing", text: "meets everything first, so it’s checked first." },
-      "resume-analyzer": { part: "nose", name: "Nose", text: "has to fit the car it’s made for." },
-      "stock-predict": { part: "rear-wing", name: "Rear wing", text: "set for what might come next." },
+      "scam-detection": { part: "front-wing", name: "Front wing", text: "meets everything first. Each light is a warning sign found in the sample." },
+      "resume-analyzer": { part: "nose", name: "Nose", text: "has to fit its template, as a resume has to fit the posting." },
+      "stock-predict": { part: "rear-wing", name: "Rear wing", text: "the air reaches it one way and can leave it many. A guess picks one." },
     },
     /** Every skill (about.skills), on the part that does its job; in the order they stand down the two sides of
         the open car, so that no two lines cross. */

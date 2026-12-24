@@ -15,8 +15,9 @@ export const READING: Record<Exclude<ToolStop, "pit-lane">, [number, number]> = 
   "lap-delta": [0.35, 0.6],
   "vehicle-counter": [0.35, 0.6],
 };
-/** The pit lane's three projects share a recording, a moment each: where in its own share of the lane each plays. */
-export const PIT_READ: [number, number] = [0.36, 0.64];
+/** The pit lane's three projects share a recording, a moment each: where in its own share of the lane each plays, once
+    the camera has swung from the whole car to its part. */
+export const PIT_READ: [number, number] = [0.52, 0.745];
 
 /** The recording's frame at local progress `local`: the first before the window, the last after it. */
 export function frameAt(local: number, window: [number, number], frames: number): number {

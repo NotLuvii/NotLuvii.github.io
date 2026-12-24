@@ -2,7 +2,7 @@ import { chapterAt, screensAt, type StopId } from "../chapters";
 import { lap } from "../../content";
 
 /* How one section becomes the next. Into the first sector and the paddock the car drops: the floor opens under
-   it, it falls through the dark while the next colour comes up from below, and it lands on its tyres; in the
+   it, it falls through the dark, the lights going up past it in the next colour, and it lands on its tyres; in the
    paddock there is no ground: it slows, and floats until it leaves. Through the three sectors the car stays where
    it landed: the camera goes into it, and comes out of it in the next one's colour. Into the pit
    lane and out to the finish it drives, as a car does there: under a gantry on the chapter line, where the
@@ -56,8 +56,8 @@ export type Passage = {
   push: number;
   /** How far the colour has changed from the old section's to the new one's: a half on the line. */
   turn: number;
-  /** In a drop: how far up the new colour has come from below, 0–1. In a drive it comes all round at once. */
-  rises?: number;
+  /** Whether it is a drop: the lights go up past the car, not along the road. */
+  falls: boolean;
   /** How much of the light is on, 0–1: the paintwork's reflections change in the dark. */
   shade: number;
   from: StopId;
@@ -79,7 +79,7 @@ export type Passage = {
   inside: number;
   /** Where the gantry is from the car, while it drives. */
   gate?: number;
-  /** How solid the gantry is, 0–1: it comes out of the haze, and is lost in it again before the car stops. */
+  /** How solid the gantry is, 0–1: it comes out of the dark, and is lost in it again before the car stops. */
   solid: number;
 };
 
@@ -106,7 +106,7 @@ const braked = (v: number) => {
   return (GAINS / 2 + Math.min(v, BRAKES) - GAINS + (v > BRAKES ? end * (0.5 - part((1 - v) / end)) : 0)) / all;
 };
 
-/** How far off the gantry begins to go into the haze, and is gone: short of where it stands as the drive ends. */
+/** How far off the gantry begins to go into the dark, and is gone: short of where it stands as the drive ends. */
 const [CLEAR, LOST] = [13, 30];
 /** The gantry's shadow, its half-length on the road in metres; and the dark in a fall, in screens. */
 const [SHADOW, DARK] = [5, 0.16];
@@ -132,7 +132,7 @@ function nearest(t: number): { line: number; x: number } {
 export function passageAt(t: number): Passage {
   const { index } = chapterAt(t);
   const { line, x } = nearest(t);
-  const still = { flood: 0, push: 0, turn: 0, shade: 1, ground: 1, hole: 0, floor: 0, free: 0, air: 0, lag: 0, inside: 0, solid: 0 };
+  const still = { flood: 0, push: 0, turn: 0, shade: 1, ground: 1, hole: 0, floor: 0, free: 0, air: 0, lag: 0, inside: 0, solid: 0, falls: false };
   if (line < 0 || Math.abs(x) >= REACH) {
     const id = ids[index];
     const up = id === FLOATS ? aloft(screensAt(t, index + 1)) : 0;
@@ -157,13 +157,13 @@ export function passageAt(t: number): Passage {
     const v = clamp01((x - GO) / ((floats ? HANGS : LAND) - GO));
     const y = DEPTH * (floats ? braked : fallen)(v);
     const below = DEPTH - y;
-    // The hole opens before the car lets go of the ground; the next floor comes up out of the haze.
+    // The hole opens before the car lets go of the ground; the next floor comes up out of the dark.
     const opens = smooth(clamp01((x + REACH) / (GO - 0.02 + REACH)));
     return {
       ...still,
       flood: floats ? smooth(clamp01(v / GAINS)) * smooth(clamp01((1 - v) / (1 - BRAKES))) : x < LAND ? smooth(clamp01(v / GATHERS)) : 1 - smooth(clamp01((x - LAND) / 0.14)),
       turn,
-      rises: clamp01((x + 0.4) / 0.6),
+      falls: true,
       shade: dark(x / DARK),
       from,
       to,

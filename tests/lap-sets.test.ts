@@ -4,7 +4,7 @@ import { lap, roles } from "../src/content";
 import { BEATS, chapterStart, SPANS, TOTAL_SPAN, type StopId } from "../src/lap/chapters";
 import { passageAt, TOP } from "../src/lap/look/passage";
 import { projectAt } from "../src/lap/projects";
-import { carAt, lightsLit, LOOKS, screenUp } from "../src/lap/set/sets";
+import { carAt, during, lightsLit, LOOKS } from "../src/lap/set/sets";
 
 const ids = lap.stops.map((s) => s.id) as StopId[];
 
@@ -67,9 +67,20 @@ describe("the sets", () => {
     expect(lightsLit(0.7, 60)).toBe(0);
   });
 
-  it("each has a look, dark words only on the light one", () => {
+  it("each has a look, lit in white and its own colour only at the edge, on a black floor", () => {
     expect(Object.keys(LOOKS).sort()).toEqual([...ids].sort());
-    expect(ids.filter((i) => LOOKS[i].ink === "dark")).toEqual(["paddock"]);
+    for (const id of ids) {
+      const { floor, studio } = LOOKS[id];
+      // What is behind and under the car has no colour of its own, and next to no light.
+      for (const c of [floor.color, studio.wall]) {
+        expect(Math.max(...c), id).toBeLessThan(0.035);
+        expect(Math.max(...c) - Math.min(...c), id).toBeLessThan(0.002);
+      }
+    }
+  });
+
+  it("what is drawn on a part comes with the camera's swing to it, and goes before the car does", () => {
+    expect([during(1.3, 1.4, 2), during(1.5, 1.4, 2), during(2, 1.4, 0.6)]).toEqual([0, 1, 0]);
   });
 });
 
@@ -79,15 +90,5 @@ describe("the pit lane's projects", () => {
     expect(projectAt(0.5, 7)).toBe(3);
     expect(projectAt(1, 7)).toBe(6);
     expect(projectAt(-1, 7)).toBe(0);
-  });
-
-  it("each one's screen stands alone while its panel is read, and none jumps", () => {
-    const n = BEATS["pit-lane"];
-    const all = (here: number) => Array.from({ length: n }, (_, k) => screenUp(k, here, n));
-    for (let k = 0; k < n; k++) for (const x of [0.33, 0.5, 0.69]) expect(all(k + x), `${k} at ${x}`).toEqual(all(0).map((_, i) => (i === k ? 1 : 0)));
-    // The chapter opens on the first and closes on the last.
-    expect(screenUp(0, 0, n)).toBe(1);
-    expect(screenUp(n - 1, n, n)).toBe(1);
-    for (let h = 0; h < n; h += 0.01) all(h).forEach((up, k) => expect(Math.abs(screenUp(k, h + 0.01, n) - up), `${k} at ${h}`).toBeLessThan(0.12));
   });
 });

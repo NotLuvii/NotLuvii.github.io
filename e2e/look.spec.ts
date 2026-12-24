@@ -9,7 +9,8 @@ import { atRest, canvasStats, goTo, PANELS, revealed, running, settled, SMALL } 
 const MED = "/?force3d&q=med&still";
 const look = (page: Page) => page.evaluate(() => window.__lap!.look());
 
-/** Each coloured chapter's hue, in degrees, as src/lap/set/sets.ts lights it. The paddock is white. */
+/** Each chapter's hue, in degrees, as src/lap/set/sets.ts lights it. The paddock is white, with the grid's red line on
+    the car. */
 const HUES: Partial<Record<StopId, [from: number, to: number]>> = {
   grid: [345, 25],
   "f1-simulator": [35, 65],
@@ -19,10 +20,10 @@ const HUES: Partial<Record<StopId, [from: number, to: number]>> = {
   contact: [5, 45],
 };
 
-type FrameRead = { chapter: number; mean: number; rgb: [number, number, number]; hue: number; n: number; windows: number[] };
+type FrameRead = { chapter: number; mean: number; rgb: [number, number, number]; hue: number; n: number; black: number; windows: number[] };
 /** Jumps the camera to keyframe `k`, redraws, and reads the canvas at full size in the same frame: the
-    chapter it's in, its mean brightness (0–1) and mean colour, the median hue of its saturated bright pixels (S > 0.5,
-    V > 0.6: the lamps, the haze, the trails) and how many there are, and the
+    chapter it's in, its mean brightness (0–1) and mean colour, how much of it is black (0–1), the median hue of its saturated bright pixels (S > 0.5,
+    V > 0.6: the lamps, the lines, the trails) and how many there are, and the
     mean brightness of each square window asked for ([x, y, radius]). */
 const frame = (page: Page, k: number, windows: [number, number, number][] = []) =>
   page.evaluate(
@@ -39,6 +40,7 @@ const frame = (page: Page, k: number, windows: [number, number, number][] = []) 
           ctx.drawImage(gl, 0, 0);
           const { data: d, width: W, height: H } = ctx.getImageData(0, 0, c.width, c.height);
           let sum = 0;
+          let black = 0;
           const rgb: [number, number, number] = [0, 0, 0];
           const hues: number[] = [];
           for (let i = 0; i < d.length; i += 4) {
@@ -46,6 +48,7 @@ const frame = (page: Page, k: number, windows: [number, number, number][] = []) 
             const g = d[i + 1] / 255;
             const b = d[i + 2] / 255;
             sum += (r + g + b) / 3;
+            if (Math.max(r, g, b) < 0.06) black++;
             rgb[0] += r;
             rgb[1] += g;
             rgb[2] += b;
@@ -75,6 +78,7 @@ const frame = (page: Page, k: number, windows: [number, number, number][] = []) 
             rgb: rgb.map((v) => v / (W * H)) as [number, number, number],
             hue: hues.length ? hues[hues.length >> 1] : NaN,
             n: hues.length,
+            black: black / (W * H),
             windows: windows.map(win),
           });
         });
@@ -136,23 +140,24 @@ test.describe("the look", () => {
     expect((await frame(page, 0)).mean).toBeGreaterThan(plain.mean * 1.02);
   });
 
-  test("every chapter is lit in its own colour, and the paddock in white", async ({ page }) => {
+  test("every chapter stands on black, lit in its own colour, and the paddock in white", async ({ page }) => {
     test.slow();
     await open(page, "&q=med");
     const keys = await page.evaluate(() => window.__lap!.keys);
-    const seen: Record<string, { hue: number; mean: number }> = {};
+    const seen: Record<string, { hue: number; mean: number; black: number }> = {};
     for (const [i, { id }] of lap.stops.entries()) {
       const at = globalT(i, 0.25);
       const f = await frame(page, keys.reduce((best, v, k) => (Math.abs(v - at) < Math.abs(keys[best] - at) ? k : best), 0));
-      seen[id] = { hue: Math.round(f.hue), mean: Math.round(f.mean * 100) / 100 };
+      seen[id] = { hue: Math.round(f.hue), mean: Math.round(f.mean * 1000) / 1000, black: Math.round(f.black * 100) / 100 };
       const want = HUES[id];
       if (want) {
         const inside = want[0] < want[1] ? f.hue >= want[0] && f.hue <= want[1] : f.hue >= want[0] || f.hue <= want[1];
         expect(inside, `${id}: ${JSON.stringify(seen)}`).toBe(true);
-      } else expect(f.mean, `${id}: ${JSON.stringify(seen)}`).toBeGreaterThan(0.5);
-      // No chapter is mostly black, as a night scene is. The finish is the darkest: its lamps are still out here,
-      // and it ends in black.
-      expect(f.mean, `${id}: ${JSON.stringify(seen)}`).toBeGreaterThan(id === "contact" ? 0.06 : 0.08);
+      }
+      // The colour is in the lights alone: behind them, most of the picture is black.
+      expect(f.black, `${id}: ${JSON.stringify(seen)}`).toBeGreaterThan(0.45);
+      // But never empty.
+      expect(f.mean, `${id}: ${JSON.stringify(seen)}`).toBeGreaterThan(0.015);
     }
   });
 
@@ -170,7 +175,7 @@ test.describe("the look", () => {
       }
       expect(l.flood, lap.stops[i].id).toBeGreaterThan(0.99);
       // Something to see on the way: the road, the gantry and the lights going by, never a black gap.
-      expect((await canvasStats(page)).mean / 765, lap.stops[i].id).toBeGreaterThan(0.05);
+      expect((await canvasStats(page)).mean / 765, lap.stops[i].id).toBeGreaterThan(0.012);
     }
     for (const p of PANELS) {
       await goTo(page, p.t);
@@ -259,7 +264,7 @@ test.describe("the look", () => {
     );
 
   test("at rest the world itself moves, and ?still stops it", async ({ page }) => {
-    // No passes: no grain or dither, so only the world (dust, haze, lamps, breathing) can differ.
+    // No passes: no grain or dither, so only the world (dust, lamps, breathing) can differ.
     await open(page, "&q=low&fx=none", { live: true });
     expect(await restingChange(page, 500)).toBeGreaterThan(0.001);
     await open(page, "&q=low&fx=none");
@@ -285,9 +290,9 @@ test.describe("the look", () => {
     await open(page, "&q=med&fx=tone,bloom,vignette");
     const vignetted = await patches(k);
     // The vignette is a lens's falloff, in light before tone mapping: a highlight already at the top of the
-    // tone curve barely dims, as on film. Every other corner
+    // tone curve barely dims, as on film, and black stays black. Every other corner
     // darkens by at least a tenth, and there are at least two of them.
-    const ordinary = plain.corners.map((v, i) => [v, vignetted.corners[i]]).filter(([v]) => v < 0.5);
+    const ordinary = plain.corners.map((v, i) => [v, vignetted.corners[i]]).filter(([v]) => v < 0.5 && v > 0.02);
     expect(ordinary.length, JSON.stringify({ plain, vignetted })).toBeGreaterThanOrEqual(2);
     for (const [before, after] of ordinary) expect(after, JSON.stringify({ plain, vignetted })).toBeLessThan(before * 0.9);
     expect(Math.abs(vignetted.centre - plain.centre)).toBeLessThanOrEqual(plain.centre * 0.03);
@@ -459,7 +464,7 @@ test.describe("the look", () => {
     };
     const across = longest(H, W, (y, x) => lit(x, y));
     const down = longest(W, H, (x, y) => lit(x, y));
-    expect(across, JSON.stringify({ across, down })).toBeGreaterThan(30);
+    expect(across, JSON.stringify({ across, down })).toBeGreaterThan(15);
     expect(across, JSON.stringify({ across, down })).toBeGreaterThan(down * 2);
   });
 
@@ -505,7 +510,8 @@ test.describe("the look", () => {
           for (let a: Element | null = el; a; a = a.parentElement) opacity *= Number(getComputedStyle(a).opacity);
           // A panel whose shot isn't on: nobody sees it.
           if (opacity < 0.05) continue;
-          const m = cs.color.match(/[\d.]+/g)!.map(Number);
+          // A mixed colour is given as shares of one: color(srgb 0.9 0.6 0.5).
+          const m = cs.color.match(/[\d.]+/g)!.map(Number).map((v, i) => (cs.color.startsWith("color(") && i < 3 ? v * 255 : v));
           const px = parseFloat(cs.fontSize);
           out.push({ text: text.slice(0, 40), rects, color: [m[0], m[1], m[2], (m[3] ?? 1) * opacity], opacity, large: px >= 24 || (Number(cs.fontWeight) >= 700 && px >= 18.66) });
         }
@@ -580,7 +586,7 @@ test.describe("the look", () => {
 
   // Every project at both tiers; on the desktop project also a 1024×768 laptop and an iPad held upright
   // (where the map sits beside the text, closest to it). Time held at the start, and at med once more a
-  // little later, with the haze, the dust and the lamps moved on.
+  // little later, with the dust and the lamps moved on.
   for (const [q, size, time] of [["med"], ["low"], ["med", [1024, 768]], ["med", [820, 1180]], ["med", undefined, 41.3]] as [string, [number, number]?, number?][]) {
     test(`every text block keeps 4.5:1 against the frame behind it (q=${q}${size ? `, ${size.join("×")}` : ""}${time ? `, ${time} s in` : ""})`, async ({ page }, info) => {
       test.skip(!!size && info.project.name !== "desktop", "window sizes are set on the desktop project");

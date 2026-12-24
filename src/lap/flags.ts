@@ -12,7 +12,7 @@ const STOP_IDS: readonly string[] = lap.stops.map((s) => s.id);
 /** Read the flags from a query string; values it doesn't know are left out. */
 export function parseFlags(search: string): Flags {
   const p = new URLSearchParams(search);
-  // ?still: time stands still (no grain, dust, haze or breathing between frames), for stills and comparisons.
+  // ?still: time stands still (no grain, dust or breathing between frames), for stills and comparisons.
   const flags: Flags = { clean: p.has("clean"), perf: p.has("perf"), force3d: p.has("force3d"), still: p.has("still") };
   const q = p.get("q");
   if (q && TIER_NAMES.includes(q)) flags.q = q as Tier;

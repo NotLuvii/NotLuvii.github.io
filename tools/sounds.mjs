@@ -19,6 +19,7 @@ const SHOT = { channels: 1, kbps: 96, peak: 0.85, trim: true };
     before it goes. The song is small because it is only ever heard muffled. */
 export const SPECS = {
   music: { channels: 2, kbps: 96, rms: 0.14 },
+  "music-paddock": { channels: 2, kbps: 96, rms: 0.14 },
   "v10-idle": LOOP,
   "v10-low": LOOP,
   "v10-high": LOOP,

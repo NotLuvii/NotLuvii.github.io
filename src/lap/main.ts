@@ -3,6 +3,8 @@ import { chapterAt, chapterFromScroll, scrollFromT, tFromBounds, type Bounds } f
 import { bindDialogs } from "./dialog";
 import { lift, pinState, updatePins } from "./pins";
 import { hashId, parseFlags, startId, type Flags } from "./flags";
+import { createFinale } from "./finale";
+import { mountIntro } from "./intro";
 import { fxFor, type FxName } from "./look/fx";
 import { gradeFor } from "./look/grade";
 import type { Row } from "./set/tower";
@@ -11,7 +13,7 @@ import { createWarp, isCut } from "./look/warp";
 import { updateHud } from "./hud";
 import { createPanels } from "./panels";
 import { mountCursor } from "./cursor";
-import { SONG } from "./sound/song";
+import { PADDOCK_SONG, SONG } from "./sound/song";
 import { mountSound, type SoundDebug } from "./sound/switch";
 import { KEYFRAMES, PATH } from "./path";
 import { Progress, Spring2 } from "./progress";
@@ -243,8 +245,10 @@ function boot() {
     settled: new Promise((r) => (chapterIn = r)),
     firstFrame: new Promise((r) => (firstFrame = r)),
   });
+  const finale = createFinale(document.querySelector<HTMLElement>(".stop-contact .panel")!);
   // Sound is off until the visitor chooses it; its code loads only once they do.
-  const sound = mountSound(document, { tier, load: () => import("./sound/sound"), song: SONG, ask: loader.gone });
+  const sound = mountSound(document, { tier, load: () => import("./sound/sound"), songs: { lap: SONG, paddock: PADDOCK_SONG }, ask: loader.gone });
+  mountIntro(document, { progress: () => queue?.progress().first ?? 0, ready: loader.ready, chosen: sound.debug.choice !== "unset" });
   // Read as each frame ends: a reflection made between frames is no part of either.
   let drawn = { calls: 0, triangles: 0 };
   const debug: LapDebug = {
@@ -298,10 +302,7 @@ function boot() {
           .then(({ createDof }) => {
             return stage.post.add(createDof(stage.renderer, tier === "high" ? 1 : 0.5));
           })
-          .then(() => {
-            world.soften();
-            stage.stale = true;
-          })
+          .then(() => void (stage.stale = true))
           .catch((e: unknown) => console.warn("The depth of field didn't load, so the lap draws without it.", e))
       : undefined;
 
@@ -533,6 +534,7 @@ function boot() {
       drawnTarget = progress.target;
       const { black } = world.launch;
       if (black !== drawnBlack) canvas.style.opacity = String(1 - (drawnBlack = black));
+      finale(black);
       const b = flags.still ? { x: 0, y: 0 } : breath(time);
       const began = performance.now();
       const programsBefore = first || flags.force3d ? new Set(programs().map((p) => p.id)) : undefined;

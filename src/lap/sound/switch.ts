@@ -1,7 +1,7 @@
 import { pit } from "../../content";
 import type { Tier } from "../tier";
 import { readChoice, writeChoice, type Choice } from "./choice";
-import type { Director, Sound } from "./sound";
+import type { Director, Sound, Tapes } from "./sound";
 
 /** What the sound is doing, for the debug object (`__lap.sound`). */
 export type SoundDebug = {
@@ -13,6 +13,8 @@ export type SoundDebug = {
   /** The music's filter cutoff as playing (Hz), and its chord (MIDI notes). */
   cutoff: number;
   chord: number[];
+  /** Which of Luvneet's songs is heard, if they are there. */
+  track: Sound["track"];
   /** Moments sounded this visit, by name. */
   cues: Record<string, number>;
   /** The master bus: RMS and peak of the last read, the largest peak since sound began. */
@@ -26,7 +28,7 @@ export type SoundDebug = {
 export type SoundSwitch = {
   /** Called every frame with where the lap is: hides the card once the visitor leaves the grid, and
       keeps the debug readings current. */
-  update(s: { t: number; velocity: number; chapter: number; launch: { lit: number; gone: number }; since: number }): void;
+  update(s: { t: number; velocity: number; chapter: number; launch: { lit: number; gone: number; black: number }; since: number }): void;
   readonly debug: SoundDebug;
 };
 
@@ -62,21 +64,29 @@ function activates(e: Event): boolean {
     loads only then, or ahead of time for a visitor who chose sound before. Nothing in the sound can stop
     the lap: any fault turns sound off and says so. A first visit's card waits for `ask` (the loader, whose
     place it takes). */
-export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promise<SoundModule>; song?: string; ask: Promise<void> }): SoundSwitch {
-  const debug: SoundDebug = { choice: "unset", state: "none", contexts: 0, pads: 0, cutoff: 0, chord: [], cues: {}, level: 0, peak: 0, peakMax: 0, voices: 0 };
+export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promise<SoundModule>; songs?: { lap?: string; paddock?: string }; ask: Promise<void> }): SoundSwitch {
+  const debug: SoundDebug = { choice: "unset", state: "none", contexts: 0, pads: 0, cutoff: 0, chord: [], track: null, cues: {}, level: 0, peak: 0, peakMax: 0, voices: 0 };
   const toggle = doc.querySelector<HTMLButtonElement>("[data-sound]");
   const card = doc.querySelector<HTMLElement>("[data-entry]");
   const store = storage();
 
   let ctx: AudioContext | null = null;
-  // The song's player. iOS lets one play only once it has been loaded or started inside a gesture.
-  let tape: HTMLAudioElement | null = null;
+  // The songs' players. iOS lets one play only once it has been loaded or started inside a gesture.
+  let tapes: Tapes | null = null;
+  const tape = (src: string) => {
+    const a = new Audio();
+    a.preload = "auto";
+    a.loop = true;
+    a.src = src;
+    a.load();
+    return a;
+  };
   let sound: Sound | null = null;
   let director: Director | null = null;
   // Set at each start or resume: the director begins again from wherever the lap is then.
   let fresh = false;
   // Where the lap was at its last frame.
-  let seen = { t: 0, velocity: 0, launch: { lit: 0, gone: 0 }, since: NaN };
+  let seen = { t: 0, velocity: 0, launch: { lit: 0, gone: 0, black: 0 }, since: NaN };
   let module: Promise<SoundModule> | null = null;
   // The visitor's latest wish; every press bumps `seq`, so only the last one acts.
   let want = false;
@@ -107,13 +117,8 @@ export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promis
         ctx = new AudioContext({ latencyHint: "balanced" });
         debug.contexts++;
         ctx.addEventListener("statechange", settle);
-        if (opts.song) {
-          tape = new Audio();
-          tape.preload = "auto";
-          tape.loop = true;
-          tape.src = opts.song;
-          tape.load();
-        }
+        const { lap, paddock } = opts.songs ?? {};
+        if (lap) tapes = { lap: tape(lap), paddock: paddock ? tape(paddock) : undefined };
       }
       void ctx.resume().catch(() => {});
       return true;
@@ -164,7 +169,7 @@ export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promis
       if (mine !== seq || !want || !ctx) return refresh();
       try {
         if (!sound) {
-          sound = m.createSound(ctx, opts.tier, tape);
+          sound = m.createSound(ctx, opts.tier, tapes);
           director = m.createDirector(sound, pit.length);
           debug.pads++;
         }
@@ -310,6 +315,7 @@ export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promis
       debug.peakMax = Math.max(debug.peakMax, peak);
       debug.cutoff = sound.cutoffHz;
       debug.chord = sound.chord;
+      debug.track = sound.track;
       debug.voices = sound.voices;
     }
     if (sound) debug.cues = { ...sound.counts };

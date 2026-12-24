@@ -40,11 +40,10 @@ So, in the three sectors (and the light in the pit lane):
   limitation is read with the car alone.
 - The words' side of the frame stays clear of the car (tests/lap-clear.test.ts, extended).
 
-## Depth
+## Depth (tried, and taken out 2026-12-24)
 
-Close to the lens, soft: a pit wall's edge, a stack of tyres, a catch fence's post. One or two a section, in
-the frame's edge away from the words, passed by as the camera walks. Not in the paddock, which is right as it
-is. Not on the low tier, which has no blur.
+Tyres, a pit wall and a fence stood close to the lens and came up out of the ground for their shots. Luvneet: "Random
+props pop in and out of the ground in the foreground. It is not noticeable, but it is annoying". Gone.
 
 ## The paddock floats (asked for 2026-12-24)
 
@@ -65,6 +64,18 @@ A touch screen has no mouse: there it only drifts, by half as much.
 file that isn't there leaves the sound made here in its place. The song streams through the chapter's low-pass,
 kept low enough to stay muffled the whole lap; the engine's loops follow the speed. Nothing is fetched before
 "Start with sound". Every file's source and licence goes in the README.
+
+The paddock may have a song of its own (`music-paddock`): it takes over inside the paddock's lines and gives way at
+them, each song keeping its place. The launch's sound goes down as the picture goes to black.
+
+## The six notes (2026-12-24)
+
+- The security camera is clamped to a pole: arm level, plate against it, only the head tilted.
+- The finish is framed wider, the whole car in the right of it on every wide screen. Once it is black the words
+  move to the middle, each to its place in the centred layout; one taller than the screen keeps to its side.
+- The startup screen: fifteen rev lights (green, red, blue) that count the loading, the name as wide as the screen,
+  the choice of sound as the way in. It leaves sideways with light lines behind its edge. The header's ways out stay
+  on it. Links into the lap, and browsers without the lap, never see it.
 
 ## Unchanged
 

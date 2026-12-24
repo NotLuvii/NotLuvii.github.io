@@ -21,8 +21,9 @@ function noise(ctx: BaseAudioContext): AudioBuffer {
     not so often that scrolling to and fro at a screen rattles it; the rest at most once a second. */
 const GAP: Record<Cue, number> = { lights: 1, sector: WARP.cooldown, verdict: 1, garage: 0.2, finish: 1, light: 0.15, launch: 1, drop: 0.5, downshift: 1 };
 
-/** One sound being built: its sources (it is let go when the last ends) and its envelope. */
-type Voice = { cue: Cue; at: number; env: GainNode; sources: AudioScheduledSourceNode[] };
+/** One sound being built: its sources (it is let go when the last ends), its envelope, and what turns it down from
+    outside as it plays. */
+type Voice = { cue: Cue; at: number; env: GainNode; fader: GainNode; sources: AudioScheduledSourceNode[] };
 
 /** The lap's moments: the start lights, each sector line, the scam verdict, the projects' screens, the finish.
     Each plays through the master, with a little of it sent to the room. */
@@ -95,12 +96,26 @@ export class Sfx extends AudioProcessor {
     }
   }
 
+  /** Turns what is still sounding of `cue` to `level` (0–1): all the way down, it stops. */
+  fade(cue: Cue, level: number): void {
+    const now = this.context.currentTime;
+    for (const v of this._live) {
+      if (v.cue !== cue) continue;
+      const g = v.fader.gain;
+      g.cancelScheduledValues(now);
+      g.setValueAtTime(g.value, now);
+      g.setTargetAtTime(level, now, 0.12);
+      if (level === 0) for (const s of v.sources) s.stop(now + 0.9);
+    }
+  }
+
   private _voice(cue: Cue, at: number, send: number): Voice {
     const env = new GainNode(this.context, { gain: 0 });
     const toRoom = new GainNode(this.context, { gain: send });
-    env.connect(this._out);
-    env.connect(toRoom).connect(this._send);
-    return { cue, at: at + 0.01, env, sources: [] };
+    const fader = new GainNode(this.context, { gain: 1 });
+    env.connect(fader).connect(this._out);
+    fader.connect(toRoom).connect(this._send);
+    return { cue, at: at + 0.01, env, fader, sources: [] };
   }
 
   private _launch(v: Voice): void {
@@ -111,6 +126,7 @@ export class Sfx extends AudioProcessor {
         s.disconnect();
         if (--left === 0) {
           v.env.disconnect();
+          v.fader.disconnect();
           this._live.delete(v);
         }
       };

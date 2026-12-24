@@ -13,22 +13,30 @@ function glide(p: SchedulableParam, now: number, to: number, seconds: number): v
 
 /** The song, looped, through two low-pass filters one after the other (24 dB an octave: as through a wall). It
     streams, so a long one costs no memory and starts before it has all arrived. */
-export class Song extends AudioProcessor<{ cutoff: SchedulableParam }> {
+export class Song extends AudioProcessor<{ cutoff: SchedulableParam; share: SchedulableParam }> {
   /** How long the master takes to fade out, and a little: only then is the song paused. */
   private static readonly PAUSE_MS = 280;
+  /** How slowly one song gives way to the other, and how long until nothing of it is left. */
+  private static readonly CROSS = 0.3;
+  private static readonly CROSSED_MS = 1800;
   private readonly _tape: HTMLAudioElement;
   private readonly _out: GainNode;
   private readonly _send: GainNode;
   private _target: number;
   private _pausing: ReturnType<typeof setTimeout> | undefined;
+  private _on = false;
+  private _there: boolean;
 
-  constructor(ctx: AudioContext, tape: HTMLAudioElement, cutoff: number) {
+  /** `there`: whether it is the one to be heard, to begin with. */
+  constructor(ctx: AudioContext, tape: HTMLAudioElement, cutoff: number, there = true) {
     const first = new BiquadFilterNode(ctx, { type: "lowpass", Q: 0.5, frequency: cutoff });
     const second = new BiquadFilterNode(ctx, { type: "lowpass", Q: 0.9, frequency: cutoff });
     const out = new GainNode(ctx, { gain: 0.6 });
     const send = new GainNode(ctx, { gain: 0.12 });
+    const share = new GainNode(ctx, { gain: there ? 1 : 0 });
     const player = new MediaElementAudioSourceNode(ctx, { mediaElement: tape });
-    super(ctx, ({ param }) => ({ params: { cutoff: param({ default: cutoff, bind: first.frequency }) } }));
+    super(ctx, ({ param }) => ({ params: { cutoff: param({ default: cutoff, bind: first.frequency }), share: param({ default: there ? 1 : 0, bind: share.gain }) } }));
+    this._there = there;
     this._tape = tape;
     this._out = out;
     this._send = send;
@@ -37,8 +45,9 @@ export class Song extends AudioProcessor<{ cutoff: SchedulableParam }> {
     this.defineGraph(() => [
       [player, first],
       [first, second],
-      [second, out],
-      [second, send],
+      [second, share],
+      [share, out],
+      [share, send],
     ]);
   }
   private readonly _second: BiquadFilterNode;
@@ -65,16 +74,32 @@ export class Song extends AudioProcessor<{ cutoff: SchedulableParam }> {
 
   /** Plays on from where it was. False when the browser wouldn't let it (iOS wants the gesture itself): try again
       in the next one. */
-  async start(): Promise<boolean> {
-    clearTimeout(this._pausing);
-    return this._tape.play().then(
-      () => true,
-      () => false,
-    );
+  start(): Promise<boolean> {
+    this._on = true;
+    return this._run();
   }
   stop(): void {
+    this._on = false;
+    void this._run();
+  }
+  /** Comes in, or gives way to the other song; it keeps its place meanwhile. False as for `start`. */
+  hear(there: boolean): Promise<boolean> {
+    if (there === this._there) return Promise.resolve(true);
+    this._there = there;
+    glide(this.params.share, this.context.currentTime, there ? 1 : 0, Song.CROSS);
+    return this._run();
+  }
+
+  /** Runs while it is wanted; stops once it can't be heard. */
+  private async _run(): Promise<boolean> {
     clearTimeout(this._pausing);
-    this._pausing = setTimeout(() => this._tape.pause(), Song.PAUSE_MS);
+    if (this._on && this._there)
+      return this._tape.play().then(
+        () => true,
+        () => false,
+      );
+    this._pausing = setTimeout(() => this._tape.pause(), this._on ? Song.CROSSED_MS : Song.PAUSE_MS);
+    return true;
   }
 
   override destroy(): void {

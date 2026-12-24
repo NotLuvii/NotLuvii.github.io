@@ -7,7 +7,6 @@ import { projectAt } from "../projects";
 import type { Vec3 } from "../keyframes";
 import { PIT } from "../path";
 import { ledPanel, panelTexture } from "./led";
-import { buildNear, type Near } from "./near";
 import { buildTrails, type Trails } from "./trails";
 import { beside, HUES, lightsLit, lowered, screenUp } from "./sets";
 import { ROW, ROWS } from "./tower";
@@ -17,7 +16,7 @@ import { ROW, ROWS } from "./tower";
 /** Where a set is in its chapter: `into` screens past its start, `left` before its end (either is below 0 while
     the car is still on its way there, or gone). `lit`: the finish's lamps, 0–5 (launch.ts). */
 export type Moment = { local: number; into: number; left: number; time: number; started: number; lit: number };
-export type SetProps = { group: Group; trails?: Trails; near?: Near; update(m: Moment): void };
+export type SetProps = { group: Group; trails?: Trails; update(m: Moment): void };
 
 const METAL = new MeshStandardMaterial({ name: "set:metal", color: 0x17171a, roughness: 0.42, metalness: 0.7 });
 /** Painted matt: what stands by a strong lamp, and would only catch it as a smear. */
@@ -205,6 +204,26 @@ function delta(): SetProps {
   };
 }
 
+/** The security camera is made for a wall: its arm ends in a plate, this far behind its middle and between these
+    heights (in the model's metres). It is clamped to a pole there instead, with its plate against it. */
+const PLATE = { back: 0.3035, low: -0.025, high: 0.06 };
+export const CCTV = (() => {
+  const [at, turn, scale, pole]: [Vec3, number, number, number] = [[-1.86, 2.66, 2.86], 2.75, 1.55, 0.03];
+  const back = PLATE.back * scale + pole;
+  return {
+    at,
+    turn,
+    scale,
+    /** How far its head looks down, about the joint on its arm; the arm stays level. */
+    down: 0.3,
+    joint: [0, 0.108, -0.035] as Vec3,
+    pole,
+    foot: [at[0] - back * Math.sin(turn), at[1], at[2] - back * Math.cos(turn)] as Vec3,
+    /** The heights of the two bands that hold the plate. */
+    plate: [PLATE.low + 0.014, PLATE.high - 0.014].map((y) => at[1] + y * scale),
+  };
+})();
+
 /** Under the camera: the tool on the big screen, with the junction it watched, and the car with its box, as the tool draws it. */
 function traffic(): SetProps {
   const group = new Group();
@@ -213,11 +232,13 @@ function traffic(): SetProps {
   const place = beyond(43, 3.6, 0.2);
   const down = hung(wall, 4.15, 2.594, place.at, place.turn);
   group.add(wall.group);
-  // The camera's bracket; its model hangs here when it comes.
+  // The pole the camera is clamped to; its model goes there when it comes.
   const post = new Group();
   post.name = "camera-mount";
-  put(post, [-1.86, 2.66, 2.86], 0);
-  group.add(post, pole([-1.86, 2.8, 2.86], [-1.86, 4.2, 2.86], 0.022));
+  const { at, turn, foot, plate } = CCTV;
+  put(post, at, turn);
+  group.add(post, pole([foot[0], at[1] - 0.16, foot[2]], [foot[0], 4.6, foot[2]], CCTV.pole));
+  for (const y of plate) group.add(pole([foot[0], y - 0.012, foot[2]], [foot[0], y + 0.012, foot[2]], CCTV.pole + 0.009));
   // The box round the car: twelve bars.
   const mark = new Group();
   mark.name = "mark";
@@ -310,15 +331,6 @@ function build(stop: StopId): SetProps {
 export function buildSet(stop: StopId): SetProps {
   const set = build(stop);
   fuse(set.group);
-  set.near = buildNear(stop);
-  if (set.near) {
-    const { near, update } = set;
-    set.group.add(near.group);
-    set.update = (m) => {
-      update(m);
-      near.stand(m.local);
-    };
-  }
   set.group.traverse((o) => {
     if (o instanceof Mesh && (o.material instanceof MeshStandardMaterial || o.material instanceof MeshBasicMaterial)) dissolve(o.material);
   });

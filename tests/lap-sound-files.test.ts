@@ -88,7 +88,7 @@ describe("a loop cut from a recording", () => {
 
 describe("the files", () => {
   it("are known by the names in the folder's note", () => {
-    expect([...SOUNDS]).toEqual(["music", "v10-idle", "v10-low", "v10-high", "v10-launch", "v10-downshift", "car-drop", "wheel-gun", "air-jack", "garage", "pass-by"]);
+    expect([...SOUNDS]).toEqual(["music", "music-paddock", "v10-idle", "v10-low", "v10-high", "v10-launch", "v10-downshift", "car-drop", "wheel-gun", "air-jack", "garage", "pass-by"]);
     expect(soundName("./files/v10-low.mp3")).toBe("v10-low");
     expect(soundName("./files/holiday.mp3")).toBeUndefined();
   });

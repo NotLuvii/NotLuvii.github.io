@@ -246,6 +246,7 @@ export function renderLapBody() {
   <div class="entry" data-entry role="group" aria-label="${esc(lap.sound.group)}" hidden><button type="button" class="pill" data-enter="on">${esc(lap.sound.on)}</button><button type="button" class="pill" data-enter="off">${esc(lap.sound.off)}</button></div>
   <div role="status"><div class="slow" data-slow hidden><p>${esc(lap.slow.note)}</p><a href="basic.html">${esc(lap.slow.basic)}</a><button type="button" data-stay>${esc(lap.slow.stay)}</button></div></div>
 </header>
+<div class="intro" aria-hidden="true"><div class="intro-run"><div class="intro-sheet"><span class="revs" data-revs></span><p class="intro-name">${esc(site.name)}</p><p class="intro-role">${esc(site.role)}<br>${esc(site.city)}, ${esc(site.region)}</p></div></div></div>
 <nav class="map" aria-label="${esc(lap.map)}">
   <ol>${lap.stops.map((s, i) => `<li><a href="#${s.id}" data-stop-link="${i}"><span class="map-label">${esc(s.label)}</span></a></li>`).join("")}</ol>
   <p class="speed" aria-hidden="true"><span class="speed-value" data-speed-value>0</span> <span class="speed-unit">${esc(lap.kmh)}</span></p>

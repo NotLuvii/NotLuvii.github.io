@@ -29,6 +29,12 @@ export type Sound = {
   play(cue: Cue, strength?: number, index?: number): void;
   /** Fades out one of the lap's moments that is still sounding. */
   hush(cue: Cue): void;
+  /** Turns one that is still sounding down to `level`, 0–1. */
+  fade(cue: Cue, level: number): void;
+  /** Whether the lap is in the paddock, which has a song of its own if there is one. */
+  paddock(there: boolean): void;
+  /** Which of the songs is heard. */
+  readonly track: "lap" | "paddock" | null;
   /** The engine: its revs (0–1), and whether the car is there. */
   engine(revs: number, there: boolean): void;
   /** How much of the garage is heard, 0–1. */
@@ -50,15 +56,18 @@ export type Sound = {
   readonly cutoffHz: number;
 };
 
-/** Builds the lap's sound in `ctx` (already started in the visitor's gesture). `tape`: the player with Luvneet's
-    song in it. If the song can't be had the lap goes on without music; the rest still sounds. */
-export function createSound(ctx: AudioContext, tier: Tier, tape: HTMLAudioElement | null): Sound {
+/** The players with Luvneet's songs in them: the lap's, and the paddock's, which needs the first to give way. */
+export type Tapes = { lap: HTMLAudioElement; paddock?: HTMLAudioElement };
+
+/** Builds the lap's sound in `ctx` (already started in the visitor's gesture). `tapes`: Luvneet's songs, if any. If the song can't be had the lap goes on without music; the rest still sounds. */
+export function createSound(ctx: AudioContext, tier: Tier, tapes: Tapes | null): Sound {
   const engine = createEngine(
     (c, { defineGraph }) => {
       const master = new Master(c);
       const room = new Room(c, isLight(tier) ? 1.2 : 2.4);
-      const music = tape ? null : new Music(c, MOODS.grid);
-      const song = tape ? new Song(ctx, tape, MOODS.grid.cutoff) : null;
+      const music = tapes ? null : new Music(c, MOODS.grid);
+      const song = tapes ? new Song(ctx, tapes.lap, MOODS.grid.cutoff) : null;
+      const paddock = tapes?.paddock ? new Song(ctx, tapes.paddock, MOODS.grid.cutoff, false) : null;
       const score = (song ?? music)!;
       const v10 = new V10(c);
       const ambience = new Ambience(c);
@@ -68,6 +77,7 @@ export function createSound(ctx: AudioContext, tier: Tier, tape: HTMLAudioElemen
         () => [
           [score, master],
           [score.send, room],
+          ...(paddock ? ([[paddock, master], [paddock.send, room]] as [AudioNode | Song, Master | Room][]) : []),
           [v10, master],
           [ambience, master],
           [sfx, master],
@@ -78,14 +88,14 @@ export function createSound(ctx: AudioContext, tier: Tier, tape: HTMLAudioElemen
         ],
         { compensate: false },
       );
-      return { master, room, music, song, score, v10, ambience, sfx, ui };
+      return { master, room, music, song, paddock, score, v10, ambience, sfx, ui };
     },
     { context: ctx },
   );
-  const { master, music, song, score, v10, ambience, sfx, ui } = engine;
+  const { master, music, song, paddock, score, v10, ambience, sfx, ui } = engine;
   const counts: Record<string, number> = {};
   // Each recording as it arrives; one that doesn't leaves the sound made here in its place, or nothing.
-  const { music: _streamed, ...rest } = FILES;
+  const { music: _streamed, "music-paddock": _too, ...rest } = FILES;
   for (const [name, url] of Object.entries(rest) as [SoundName, string][])
     void loadAudioBuffer(ctx, url)
       .then((b) => {
@@ -94,7 +104,8 @@ export function createSound(ctx: AudioContext, tier: Tier, tape: HTMLAudioElemen
         else sfx.load(name, b);
       })
       .catch(() => {});
-  // A browser may still not let the song start by itself: then the visitor's next gestures try, until one does.
+  let inPaddock = false;
+  // A browser may still not let a song start by itself: then the visitor's next gestures try, until one does.
   let playing = false;
   const again = () => void play();
   const listen = (on: boolean) => {
@@ -102,7 +113,7 @@ export function createSound(ctx: AudioContext, tier: Tier, tape: HTMLAudioElemen
   };
   async function play() {
     if (!song || !playing) return;
-    const plays = await song.start();
+    const plays = (await Promise.all([song.start(), paddock?.start()])).every((p) => p !== false);
     listen(!plays && playing);
   }
   const count = (name: string) => (counts[name] = (counts[name] ?? 0) + 1);
@@ -119,12 +130,25 @@ export function createSound(ctx: AudioContext, tier: Tier, tape: HTMLAudioElemen
       playing = false;
       listen(false);
       song?.stop();
+      paddock?.stop();
       sfx.hush();
     },
     mood: (m) => music?.mood(m),
-    cutoff: (hz) => score.setCutoff(hz),
+    cutoff(hz) {
+      score.setCutoff(hz);
+      paddock?.setCutoff(hz);
+    },
+    paddock(there) {
+      if (!song || !paddock || there === inPaddock) return;
+      inPaddock = there;
+      void Promise.all([song.hear(!there), paddock.hear(there)]).then((plays) => plays.includes(false) && listen(playing));
+    },
+    get track() {
+      return song ? (inPaddock ? "paddock" : "lap") : null;
+    },
     hat: (level) => void (music && (music.pulse.params.hat.value = level)),
     hush: (cue) => sfx.hush(cue),
+    fade: (cue, level) => sfx.fade(cue, level),
     engine: (revs, there) => v10.set(revs, there),
     ambience: (amount) => ambience.set(amount),
     song: !!song,

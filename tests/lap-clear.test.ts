@@ -155,3 +155,13 @@ describe("the car and the words in the paddock", () => {
       for (let time = 0; time < 60; time += 3) expect(ends(stop, x / n, aspect, { time, pointer: [0, 0, 0], calm: 0.5 }).foot, `${x.toFixed(2)} panels in, at ${time} s`).toBeLessThan(0.46);
   });
 });
+
+describe("the finish", () => {
+  it.each(SCREENS)("on a %s screen: the whole car stands in the frame, right of the words, until it goes", (_, aspect) => {
+    for (const local of [0.4, 0.6, 1]) {
+      const { from, to } = ends("contact", local, aspect);
+      expect(from - WORDS).toBeGreaterThanOrEqual(0);
+      expect(to).toBeLessThanOrEqual(1);
+    }
+  });
+});

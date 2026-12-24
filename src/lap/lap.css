@@ -313,6 +313,135 @@ html[data-scene="ready"] .loader {
   white-space: nowrap;
   background: rgba(10, 2, 3, 0.72);
 }
+/* ── The startup screen (src/lap/intro.ts): a race wheel's rev lights, which come on as the lap loads, over the
+   name. It goes the way a car does, with the light lines after it ── */
+.intro {
+  display: none;
+}
+html[data-intro] .intro {
+  position: fixed;
+  inset: 0;
+  z-index: 19;
+  height: 100lvh;
+  display: block;
+  overflow: hidden;
+}
+html[data-intro=""] .wordmark,
+html[data-intro=""] .map {
+  visibility: hidden;
+}
+.intro-run {
+  --lean: 24vh;
+  position: absolute;
+  inset: 0 calc(-1 * var(--lean)) 0 0;
+}
+.intro-sheet {
+  position: absolute;
+  inset: 0;
+  padding: 0 calc(var(--gutter) + var(--lean)) 0 var(--gutter);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  gap: clamp(1rem, 3.2vh, 2.058rem);
+  background: #0a0506;
+  color: #f4f1ea;
+  clip-path: polygon(0 0, 100% 0, calc(100% - var(--lean)) 100%, 0 100%);
+}
+.revs {
+  --lamp: calc(100% / 15);
+  --high: clamp(0.875rem, 3.2vw, 4.236rem);
+  height: var(--high);
+  /* Wider than the name by what stands beside the first and the last lamp, so that they end where it does. */
+  margin-inline: calc(((100vw - 2 * var(--gutter)) / 15 - var(--high)) * -0.5357);
+  background:
+    linear-gradient(90deg, transparent calc(var(--lit, 0) * var(--lamp)), rgba(10, 5, 6, 0.84) 0),
+    linear-gradient(90deg, #74d6a2 33.33%, #e5604d 0 66.66%, #88a6e6 0);
+  mask: radial-gradient(circle closest-side, #000 calc(100% - 1px), transparent) 0 0 / var(--lamp) 100%;
+}
+html[data-scene="ready"] .revs[data-full] {
+  animation: revs 1.1s 0.6s ease-in-out infinite alternate;
+}
+@keyframes revs {
+  to { opacity: 0.55; }
+}
+.intro-name {
+  font-size: calc((100vw - 2 * var(--gutter)) / 9.05);
+  /* The L stands in from its own edge. */
+  margin-left: -0.07em;
+  font-weight: 800;
+  font-stretch: 118%;
+  line-height: 0.9;
+  letter-spacing: -0.035em;
+  white-space: nowrap;
+}
+.intro-role {
+  position: absolute;
+  left: var(--gutter);
+  bottom: calc(100lvh - 100svh + 2rem + env(safe-area-inset-bottom));
+  font-size: 1.0625rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+html[data-intro=""] .entry {
+  bottom: calc(2rem + env(safe-area-inset-bottom));
+}
+/* The lamps say it. */
+html[data-intro=""] .loader {
+  opacity: 0;
+}
+html[data-intro=""] .entry .pill {
+  background: none;
+}
+html[data-intro=""] .entry .pill:first-child {
+  background: #f4f1ea;
+  color: #0c0c0d;
+}
+html[data-intro="going"] .entry {
+  opacity: 0;
+}
+/* The lines behind its edge. */
+.intro-run::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 calc(100% - var(--lean) * 0.5);
+  z-index: -1;
+  width: 90vw;
+  --line: 100% 3px no-repeat;
+  background:
+    linear-gradient(90deg, #f4f1ea, transparent) 0 18% / var(--line),
+    linear-gradient(90deg, #e5604d, transparent 80%) 0 34% / var(--line),
+    linear-gradient(90deg, #88a6e6, transparent 65%) 0 52% / var(--line),
+    linear-gradient(90deg, #f4f1ea, transparent 90%) 0 69% / var(--line),
+    linear-gradient(90deg, #74d6a2, transparent 70%) 0 84% / var(--line);
+}
+html[data-intro="going"] .intro {
+  pointer-events: none;
+}
+html[data-intro="going"] .intro-run {
+  animation: intro-go 0.95s cubic-bezier(0.7, 0, 0.3, 1) forwards;
+}
+@keyframes intro-go {
+  to { transform: translateX(calc(-100% - 95vw)); }
+}
+@media (orientation: portrait) {
+  .intro-name {
+    font-size: calc((100vw - 2 * var(--gutter)) / 4.7);
+    white-space: normal;
+  }
+  html[data-intro=""] .entry {
+    top: auto;
+    left: var(--gutter);
+    right: var(--gutter);
+  }
+  html[data-intro=""] .entry .pill {
+    flex: 1;
+    justify-content: center;
+  }
+  .intro-role {
+    bottom: calc(100lvh - 100svh + 6.5rem + env(safe-area-inset-bottom));
+  }
+}
+
 /* When even the lowest quality can't keep up: a word about it under the header, with the way out and the
    way to stay. */
 .slow {
@@ -548,6 +677,24 @@ html[data-live] :is(.stop-f1-simulator, .stop-lap-delta, .stop-vehicle-counter, 
 }
 .contact-line {
   font-size: clamp(1.875rem, 1.3rem + 1.7vw, var(--t4));
+}
+.word {
+  display: inline-block;
+}
+/* The picture has gone to black: the words have the screen to themselves (src/lap/finale.ts). */
+html[data-live] .panel[data-middle]:not([data-tall]) {
+  align-content: center;
+}
+.panel[data-middle] .words {
+  margin-inline: auto;
+  justify-items: center;
+  text-align: center;
+}
+.panel[data-middle] :is(.links, .actions) {
+  justify-content: center;
+}
+.panel[data-middle]::before {
+  opacity: 0;
 }
 .contact-email a {
   font-size: clamp(var(--t1), 1rem + 1.1vw, var(--t2));

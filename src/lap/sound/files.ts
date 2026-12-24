@@ -6,7 +6,7 @@ import type { Cue } from "./cues";
    fetched before sound is turned on. */
 
 /** Every file the site can use, by the name it is saved under. */
-export const SOUNDS = ["music", "v10-idle", "v10-low", "v10-high", "v10-launch", "v10-downshift", "car-drop", "wheel-gun", "air-jack", "garage", "pass-by"] as const;
+export const SOUNDS = ["music", "music-paddock", "v10-idle", "v10-low", "v10-high", "v10-launch", "v10-downshift", "car-drop", "wheel-gun", "air-jack", "garage", "pass-by"] as const;
 export type SoundName = (typeof SOUNDS)[number];
 
 /** The name of a file in ./files, if it is one of them. */

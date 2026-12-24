@@ -1067,9 +1067,23 @@ test.describe("the finish", () => {
     await expect(page.locator("#gl")).toHaveCSS("opacity", "0");
     await expect(page.locator(".contact-email a")).toBeInViewport();
     await expect(page.locator(".panel:has(.contact-email)")).toHaveCSS("opacity", "1");
+    // They go to the middle of the screen, every one of them, and read as they did.
+    const off = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll(".stop-contact .words > *")].map((e) => {
+          const r = document.createRange();
+          r.selectNodeContents(e);
+          const b = r.getBoundingClientRect();
+          return Math.abs((b.left + b.right) / 2 - document.documentElement.clientWidth / 2);
+        }),
+      );
+    await expect.poll(async () => Math.max(...(await off())), { timeout: 30_000 }).toBeLessThan(12);
+    expect(await page.locator(".contact-line").innerText()).toBe(site.availability);
     await to(LIGHTS_AT + 2.5 * STEP);
     await expect.poll(async () => { const l = await finish(); return [l.lit, l.gone, l.black]; }, { timeout: 90_000 }).toEqual([3, 0, 0]);
     await expect(page.locator("#gl")).toHaveCSS("opacity", "1");
+    // And back to their side, with the car's return.
+    await expect(page.locator(".panel[data-middle]")).toHaveCount(0);
   });
 });
 

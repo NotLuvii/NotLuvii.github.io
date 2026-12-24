@@ -47,11 +47,14 @@ There are two pages, and each links to the other:
 - **One thing to look at.** While there are words to read, the camera walks round the car, in neutral light that
   shows its shape; the chapter's colour stays in the haze, the floor and the lines. The car and the words keep to
   their own sides of the frame, and a project's screen leaves before its limitation is read
-  (`src/lap/path.ts`, held to it by `tests/lap-clear.test.ts`). Tyres, a pit wall and a catch fence pass soft and
-  close to the lens on wide screens (`src/lap/set/near.ts`).
+  (`src/lap/path.ts`, held to it by `tests/lap-clear.test.ts`).
 - **Five lights, then go.** At the finish the camera locks. Each step of the scroll, about one notch of a
   wheel, lights a column of lamps; the sixth puts them out and the car launches in real time, out of the frame
-  and into black (`src/lap/set/launch.ts`). Scrolling back undoes it.
+  and into black (`src/lap/set/launch.ts`). With the picture gone, the words move to the middle of the screen
+  (`src/lap/finale.ts`). Scrolling back undoes it all.
+- **A startup screen.** A visit that begins at the grid opens on a race wheel's rev lights, which come on as the
+  lap loads, over the name. It goes when the visitor starts, scrolls or tabs into the page, and by itself for one
+  who has chosen their sound before. A link into the lap goes straight there (`src/lap/intro.ts`).
 - **The golden ratio.** On a wide screen the words have 38.2% of the width and the car stands at the middle of
   the other 61.8%; on a tall one it is the same upwards (`src/lap/framing.ts`). Type goes up by the ratio's
   square root.
@@ -87,17 +90,19 @@ Add these to the lap's address, for example `/?chapter=pit-lane&perf`.
 | `?time=<seconds>` | Starts the clock at a later moment (with `?still`, it stays there) |
 | `?watchdog` or `?watchdog=<ms>` | Watches for slow frames even with a tier set; with a number, takes every moving frame as that slow |
 | `?force3d` | Skips the WebGL checks. Reduced motion still goes to the basic portfolio |
+| `?intro` | Shows the startup screen with the other flags on this page, most of which skip it |
 
 ## The lap's sound
 
-The 3D lap is silent until the visitor chooses otherwise. A card at the grid asks once ("Start with
+The 3D lap is silent until the visitor chooses otherwise. The startup screen, or a card for those who came by a link, asks once ("Start with
 sound" or "Start muted"), and a "Sound" toggle in the header changes it at any time. The choice is kept
 on that device (`localStorage`, key `lap-sound`); a visitor who scrolls on without choosing is asked
 again next visit. No audio code downloads before sound is turned on (`src/lap/sound/sound.ts` is its own
 chunk), and browsers only let it start from the visitor's own click, tap or key.
 
 Sounds come from two places. What `src/lap/sound/files/` holds is played from there: a song, streamed and kept
-muffled the whole lap (never opened past 1,400 Hz); a V10 whose loops follow the scroll speed; and recordings for
+muffled the whole lap (never opened past 1,400 Hz); if there is one, a second song (`music-paddock`) that takes
+over in the paddock and only there; a V10 whose loops follow the scroll speed; and recordings for
 the launch, the landings, the downshifts and the garage. `npm run sounds` makes those files from the originals in
 `Documents/Portfolio sounds`, and leaves out any without a line in that folder's `licences.txt`. For whatever isn't
 there, the site makes its own sound.

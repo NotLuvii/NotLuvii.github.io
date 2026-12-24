@@ -392,3 +392,53 @@ test.describe("the watchdog", () => {
     expect(await lowWidth(page)).toBeLessThanOrEqual(1);
   });
 });
+
+test.describe("the startup screen", () => {
+  const FIRST = "/?force3d&q=min&intro";
+  const intro = (page: Page) => page.evaluate(() => document.documentElement.dataset.intro);
+  const gone = (page: Page) => expect.poll(() => intro(page), { timeout: 15_000 }).toBeUndefined();
+
+  test("covers the lap until the visitor starts, with the ways out on it", async ({ page }) => {
+    await page.goto(FIRST);
+    await running(page);
+    await expect(page.locator(".intro-name")).toBeVisible();
+    await expect(page.locator(".hud .basic-link")).toBeInViewport();
+    await expect(page.locator("[data-entry]")).toBeVisible({ timeout: 20_000 });
+    await expect.poll(() => page.locator("[data-revs]").evaluate((e) => e.style.getPropertyValue("--lit")), { timeout: 20_000 }).toBe("15");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await expect.poll(() => axe(page)).toEqual([]);
+    expect(await intro(page)).toBe("");
+    await page.locator("[data-enter=off]").click();
+    await gone(page);
+    await expect(page.locator(".intro")).toBeHidden();
+    await expect(page.locator("#grid h1")).toBeInViewport();
+  });
+
+  test("a scroll or the keyboard goes past it, and an address into the lap never has it", async ({ page }) => {
+    await page.goto(FIRST);
+    await running(page);
+    await page.mouse.move(200, 200);
+    await page.mouse.wheel(0, 200);
+    await gone(page);
+    await page.goto("about:blank");
+    await page.goto(FIRST);
+    await running(page);
+    await page.locator("#grid a").first().focus();
+    await gone(page);
+    await page.goto("about:blank");
+    await page.goto(`${FIRST}#paddock`);
+    await running(page);
+    expect(await intro(page)).toBeUndefined();
+  });
+
+  test("goes by itself for someone who has chosen before", async ({ page }) => {
+    await page.goto(FIRST);
+    await running(page);
+    await page.locator("[data-enter=off]").click({ timeout: 20_000 });
+    await gone(page);
+    await page.reload();
+    expect(await intro(page)).toBe("");
+    await gone(page);
+    await expect(page.locator("[data-entry]")).toBeHidden();
+  });
+});

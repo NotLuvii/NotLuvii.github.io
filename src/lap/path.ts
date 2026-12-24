@@ -26,8 +26,8 @@ export const PIT: { pos: Vec3; look: Vec3; fov: number; shift: number; focus: nu
 /** The same place, `by` degrees further round the car. */
 const turned = ([x, y, z]: Vec3, by: number): Vec3 => round((Math.atan2(x, z) * 180) / Math.PI + by, Math.hypot(x, z), y);
 
-/** The finish's still frame: low, before the front wheel, the lamps over the car. */
-const LAUNCH_SHOT: Omit<Shot, "at"> = { pos: [-3.1, 0.5, 5.2], look: [0.1, 1.05, -0.5], fov: 36, shift: 1, roll: 0.5, focus: 5 };
+/** The finish's still frame: low, before the front wheel, the whole car in the right of it and the lamps over it. */
+const LAUNCH_SHOT: Omit<Shot, "at"> = { pos: [-4.4, 0.6, 7.4], look: [-0.1, 1.2, 0], fov: 35, shift: 1, roll: 0.5, focus: 7 };
 
 const n = BEATS.paddock;
 /** Each stop's shots. One stop's film ends where the next one's starts. */

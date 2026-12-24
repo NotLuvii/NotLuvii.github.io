@@ -14,7 +14,7 @@ const HOLD = 0.45;
 /** How hard it pulls away, m/s². */
 const PULL = 13;
 /** Seconds from lights out: when the picture starts to go, and is gone. */
-const FADES: [number, number] = [0.75, 1.75];
+const FADES: [number, number] = [0.9, 2.3];
 /** Undone, it runs back this much faster. */
 const REWIND = 2.5;
 

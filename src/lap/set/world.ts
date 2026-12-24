@@ -1,11 +1,11 @@
-import { Color, Fog, Group, Mesh, MeshStandardMaterial, type Object3D, type PerspectiveCamera, type Scene, type Texture, type WebGLRenderer } from "three";
+import { type BufferAttribute, Color, Fog, Group, Mesh, MeshStandardMaterial, type Object3D, type PerspectiveCamera, type Scene, type Texture, Vector3, type WebGLRenderer } from "three";
 import { lap } from "../../content";
 import { chapterAt, screensAt, SPANS, type StopId } from "../chapters";
 import type { Vec3 } from "../keyframes";
 import { dropAt, passageAt, plotAt, runAt } from "../look/passage";
 import { isLight, type Tier } from "../tier";
 import { AIR, dissolve } from "./air";
-import { buildGate, buildSet, type SetProps } from "./build";
+import { buildGate, buildSet, CCTV, type SetProps } from "./build";
 import { buildCar, type Car } from "./car";
 import { partsAt } from "./choreography";
 import { buildDust } from "./dust";
@@ -43,8 +43,6 @@ export type World = {
   dress(maps: Parameters<Floor["dress"]>[0]): void;
   resize(width: number, height: number): void;
   retier(tier: Tier): void;
-  /** The depth of field is in: what passes close to the lens may be there, soft. */
-  soften(): void;
   /** Draws every set once more than it shows, so their shaders are known before their chapters come. */
   all(show: boolean): void;
   /** Makes one more set's reflections ahead of its chapter: false when all are made. */
@@ -66,6 +64,61 @@ const BEHIND = 4;
 /** A wheel's radius, for how far it turns as the car rolls. */
 const WHEEL = 0.33;
 
+/** Tilts the security camera's head down on its joint, and leaves its arm level against the pole. The model is one
+    mesh of many separate pieces, so it is drawn as two: the pieces wholly above the joint, and the rest. */
+function lookDown(model: Object3D): void {
+  model.updateMatrixWorld(true);
+  const from = model.matrixWorld.clone().invert();
+  const whole: Mesh[] = [];
+  model.traverse((o) => o instanceof Mesh && whole.push(o));
+  const joint = new Vector3(...CCTV.joint);
+  const p = new Vector3();
+  for (const mesh of whole) {
+    const { index, attributes } = mesh.geometry;
+    if (!index) continue;
+    const to = from.clone().multiply(mesh.matrixWorld);
+    const position = attributes.position as BufferAttribute;
+    // Vertices in the same place are one; then what is joined by triangles is one piece, known by its lowest point.
+    const places = new Map<string, number>();
+    const low: number[] = [];
+    const at = Array.from({ length: position.count }, (_, v) => {
+      p.fromBufferAttribute(position, v);
+      const key = `${p.x},${p.y},${p.z}`;
+      if (!places.has(key)) low[places.size] = p.applyMatrix4(to).y;
+      return places.get(key) ?? (places.set(key, places.size), places.size - 1);
+    });
+    const parent = low.map((_, i) => i);
+    const piece = (i: number): number => {
+      while (parent[i] !== i) i = parent[i] = parent[parent[i]];
+      return i;
+    };
+    for (let i = 0; i < index.count; i += 3)
+      for (const k of [1, 2]) {
+        const [a, b] = [piece(at[index.getX(i)]), piece(at[index.getX(i + k)])];
+        if (a !== b) {
+          parent[b] = a;
+          low[a] = Math.min(low[a], low[b]);
+        }
+      }
+    const parts: [arm: number[], head: number[]] = [[], []];
+    for (let i = 0; i < index.count; i++) parts[low[piece(at[index.getX(i)])] > joint.y - 0.005 ? 1 : 0].push(index.getX(i));
+    const [arm, head] = parts.map((list) => {
+      const geometry = mesh.geometry.clone();
+      geometry.setIndex(list);
+      const m = new Mesh(geometry, mesh.material);
+      to.decompose(m.position, m.quaternion, m.scale);
+      return m;
+    });
+    const nod = new Group();
+    nod.position.copy(joint);
+    nod.rotation.x = CCTV.down;
+    head.position.sub(joint);
+    nod.add(head);
+    mesh.removeFromParent();
+    model.add(arm, nod);
+  }
+}
+
 export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): World {
   const group = new Group();
   group.name = "world";
@@ -84,14 +137,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
     s.group.visible = false;
     group.add(s.group);
   }
-  // What passes close to the lens is only there where the depth of field softens it, on a screen wide enough for
-  // the words to stand beside the car.
-  const near = [...sets.values()].flatMap((s) => (s.near ? [s.near.group] : []));
-  let light = isLight(tier);
-  let soft = false;
   let wide = true;
-  const frame = () => near.forEach((g) => (g.visible = soft && wide && !light));
-  frame();
   const studios = createStudios(renderer, isLight(tier) ? 128 : 256);
   const fog = new Fog(0, 8, 30);
   scene.fog = fog;
@@ -193,7 +239,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       }
     },
     before(r, s, c) {
-      if (look.floor.shine > 0) floor.reflect(r, s, c, [dust.points, spray.points, ...near]);
+      if (look.floor.shine > 0) floor.reflect(r, s, c, [dust.points, spray.points]);
     },
     async car(model, shadow, ready) {
       const built = buildCar(model);
@@ -206,8 +252,8 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
     },
     async camera(model, ready) {
       const mount = group.getObjectByName("camera-mount");
-      model.scale.setScalar(1.55);
-      model.rotation.set(0.3, 2.75, 0, "YXZ");
+      model.scale.setScalar(CCTV.scale);
+      lookDown(model);
       model.visible = false;
       model.traverse((o) => {
         if (o instanceof Mesh && o.material instanceof MeshStandardMaterial) dissolve(o.material);
@@ -220,24 +266,14 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
     resize(w, h) {
       floor.resize(w, h);
       wide = w > 1.2 * h;
-      frame();
     },
     retier(next) {
       floor.retier(next);
-      light = isLight(next);
-      frame();
-    },
-    soften() {
-      soft = true;
-      frame();
     },
     all(show) {
       for (const [id, s] of sets) s.group.visible = show || shown.includes(id);
       stream.mesh.visible = gate.group.visible = spray.points.visible = show;
       if (show) floor.mesh.visible = true;
-      // Compiled with the rest, so that nothing is when the blur they wait for comes, or the screen turns.
-      if (show && !light) near.forEach((g) => g.traverse((o) => (o.visible = true)));
-      else frame();
     },
     ahead: () => studios.next(ids.map((id) => LOOKS[id].studio)),
     refresh: () => studios.clear(),

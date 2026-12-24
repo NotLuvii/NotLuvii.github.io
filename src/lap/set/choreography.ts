@@ -17,7 +17,7 @@ const place = (at: Vec3, turn: Vec3 = [0, 0, 0], about?: Vec3): Place => ({ at, 
 /** The pit lane: the part each project's words name (lap.car.whyPit), in their order. */
 const PIT_PARTS: Record<string, Place>[] = [
   { "front-wing": place([-0.1, 0.62, 0.8], [0.5, 0.35, 0.1]) },
-  { nose: place([-0.2, 0.5, 0.75], [0.3, 0.7, 0]) },
+  { nose: place([0, 0.5, 0.7], [0.3, 0.7, 0]) },
   { "rear-wing": place([0.1, 0.42, -0.25], [0.15, -0.85, 0]) },
 ];
 const PIT_BEAT = SPANS["pit-lane"] / BEATS["pit-lane"];
@@ -26,8 +26,8 @@ const stay = (stop: StopId): Pick<Cue, "out" | "back"> => ({ out: [0.6, 1.2], ba
 
 export const CUES: Cue[] = [
   // The cover off, and the cockpit bare.
-  { stop: "f1-simulator", parts: { cover: place([-1.25, 0.3, -0.75], [-0.1, -0.2, 0.3]) }, ...stay("f1-simulator") },
-  { stop: "lap-delta", parts: { "wheel-front-left": place([0.62, 0.34, 1.05], [0, -0.5, 0]) }, ...stay("lap-delta") },
+  { stop: "f1-simulator", parts: { cover: place([1.3, 0.2, -1.0], [-0.1, 0.2, -0.3]) }, ...stay("f1-simulator") },
+  { stop: "lap-delta", parts: { "wheel-front-left": place([0.8, 0.3, 0.55], [0, -0.35, 0]) }, ...stay("lap-delta") },
   ...PIT_PARTS.map((parts, k): Cue => ({
     stop: "pit-lane",
     parts,

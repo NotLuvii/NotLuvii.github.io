@@ -135,11 +135,15 @@ function materials(): Record<string, Std> {
   };
 }
 
+/** In the air: how far the wheels hang down, in metres, and how far it noses down and leans, in radians. */
+const [DROOP, NOSE, LEAN] = [0.055, 0.07, 0.025];
+
 export type Car = {
   group: Group;
   /** `apart`: the parts that stand away from their places (choreography.ts), besides how far it is all `open`.
-      `squat`: how far its tail sits down, 0–1. `scan`: where the sheet of light stands, and how bright. */
-  set(o: { at: Vec3; turn: number; open: number; apart: Record<string, Place>; squat: number; roll: number; hue: Vec3; heat: number; lamp: number; scan: [x: number, power: number] }): void;
+      `squat`: how far its tail sits down, 0–1. `sink`: how far the body has sunk on its wheels, in metres.
+      `air`: how far it hangs in the air, 0–1. `scan`: where the sheet of light stands, and how bright. */
+  set(o: { at: Vec3; turn: number; open: number; apart: Record<string, Place>; squat: number; sink?: number; air?: number; roll: number; hue: Vec3; heat: number; lamp: number; scan: [x: number, power: number] }): void;
   /** Where a part's middle is now, in the world. */
   where(part: string, into?: Vector3): Vector3;
 };
@@ -201,8 +205,11 @@ export function buildCar(model: Object3D): Car {
   return {
     group,
     set(o) {
-      group.position.set(...o.at);
-      group.rotation.set(-0.016 * o.squat, o.turn, 0);
+      const { sink = 0, air = 0 } = o;
+      group.position.set(o.at[0], o.at[1] - sink, o.at[2]);
+      group.rotation.set(-0.016 * o.squat + NOSE * air, o.turn, LEAN * air);
+      // The wheels stay on the road as the body sinks, and hang from it in the air.
+      const travel = sink - DROOP * air;
       SCAN.value.set(...o.scan);
       HUE.value.setRGB(...o.hue);
       HEAT.value = o.heat;
@@ -212,6 +219,7 @@ export function buildCar(model: Object3D): Car {
         p.node.position.set(p.home.x + x, p.home.y + y, p.home.z + z);
         p.node.quaternion.copy(p.facing);
         // The right-hand wheels are the left ones turned about, so they turn the other way.
+        if (name.startsWith("wheel")) p.node.position.y += travel;
         if (name.startsWith("wheel")) p.node.quaternion.multiply(spin.setFromAxisAngle(AXLE, name.endsWith("right") ? -o.roll : o.roll));
         const moved = o.apart[name];
         if (!moved) continue;

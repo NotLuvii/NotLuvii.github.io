@@ -1,7 +1,7 @@
 import { NodeIO, getBounds } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { MeshoptDecoder } from "meshoptimizer";
-import { MathUtils, PerspectiveCamera, Vector3 } from "three";
+import { Euler, MathUtils, PerspectiveCamera, Vector3 } from "three";
 import { beforeAll, describe, expect, it } from "vitest";
 import { lap } from "../src/content";
 import { BEATS, globalT, SPANS, type StopId } from "../src/lap/chapters";
@@ -9,30 +9,35 @@ import { frameFov, frameShift, PHI } from "../src/lap/framing";
 import { shown } from "../src/lap/panels";
 import { PATH } from "../src/lap/path";
 import { away } from "../src/lap/set/car";
-import { carAt } from "../src/lap/set/sets";
+import { partsAt } from "../src/lap/set/choreography";
+import { beside, carAt } from "../src/lap/set/sets";
 
-/* The white room has no dark to set words on, so the car keeps out from behind them: they have the smaller
-   golden share of a wide screen (--words in lap.css), and all of the car stays in the larger. */
+/* What the paddock gets right, held to in the sectors too (docs/superpowers/specs/2026-12-23-drop-and-paddock-
+   treatment-design.md). The words have the smaller golden share of a wide screen (--words in lap.css) and all of
+   the car stays in the larger; the camera walks round it all the while they are read; and once the words move on
+   from what a project does, its screen has gone. */
 
 /** The most of the screen's width the words take. */
 const WORDS = 1 / PHI ** 2;
-const stop: StopId = "paddock";
-const index = lap.stops.findIndex((s) => s.id === stop);
+const SECTORS: StopId[] = ["f1-simulator", "lap-delta", "vehicle-counter"];
+const order = lap.stops.map((s) => s.id) as StopId[];
 
 /** Each part of the car as a box, in metres, from the model the site ships. */
-let boxes: { name: string; corners: Vector3[] }[];
+let boxes: { name: string; corners: Vector3[]; middle: Vector3 }[];
 beforeAll(async () => {
   await MeshoptDecoder.ready;
   const doc = await new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.decoder": MeshoptDecoder }).read("public/models/car.glb");
   boxes = doc.getRoot().listScenes()[0].listChildren().map((node) => {
     const { min, max } = getBounds(node);
-    return { name: node.getName(), corners: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => new Vector3(...[0, 1, 2].map((a) => (i & (1 << a) ? max : min)[a]))) };
+    return { name: node.getName(), middle: new Vector3(...min).add(new Vector3(...max)).multiplyScalar(0.5), corners: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => new Vector3(...[0, 1, 2].map((a) => (i & (1 << a) ? max : min)[a]))) };
   });
 });
 
 /** Where the car ends on a screen of `aspect`, as shares of its width and height, as stage.ts draws it. */
-function ends(local: number, aspect: number): { from: number; to: number; foot: number } {
-  const pose = PATH(globalT(index, local));
+function ends(stop: StopId, local: number, aspect: number): { from: number; to: number; foot: number } {
+  const t = globalT(order.indexOf(stop), local);
+  const pose = PATH(t);
+  const moved = partsAt(t);
   const { open } = carAt(stop, local, 0);
   const camera = new PerspectiveCamera(frameFov(pose.fov, aspect), aspect, 0.1, 1000);
   camera.position.set(...pose.pos);
@@ -40,19 +45,83 @@ function ends(local: number, aspect: number): { from: number; to: number; foot: 
   camera.rotateZ(MathUtils.degToRad(pose.roll));
   camera.updateMatrixWorld();
   const [aside, up] = frameShift(pose.shift, aspect, 0);
-  const at = boxes.flatMap((b) => b.corners.map((c) => c.clone().add(new Vector3(...away(b.name, open))).project(camera)));
+  const at = boxes.flatMap((b) => {
+    const m = moved[b.name];
+    const turn = m && new Euler(...m.turn, "YXZ");
+    return b.corners.map((c) => {
+      const p = c.clone();
+      if (m) p.sub(b.middle).applyEuler(turn!).add(b.middle).add(new Vector3(...m.at));
+      return p.add(new Vector3(...away(b.name, open))).project(camera);
+    });
+  });
   const xs = at.map((p) => (p.x + aside + 1) / 2);
   return { from: Math.min(...xs), to: Math.max(...xs), foot: Math.max(...at.map((p) => (1 - p.y - up) / 2)) };
 }
 
+const SCREENS: [string, number][] = [
+  ["4:3", 1024 / 768],
+  ["16:10", 1440 / 900],
+  ["16:9", 1920 / 1080],
+  ["short, wide", 1366 / 657],
+  ["ultrawide", 2560 / 1080],
+];
+
+describe("a sector, as the paddock does it", () => {
+  /** Every place in a stop where a panel can be read, a twentieth of a screen apart: its panel, how far into it, and where in the stop. */
+  const reading = (stop: StopId) => {
+    const n = BEATS[stop];
+    const length = SPANS[stop] / n;
+    return Array.from({ length: n }, (_, b) => b).flatMap((b) =>
+      Array.from({ length: Math.round(length / 0.05) }, (_, k) => k * 0.05)
+        .filter((s) => shown(s, length, { opens: b === 0, ends: b === n - 1, turns: stop === "pit-lane" }) >= 0.5)
+        .map((s) => ({ b, s, local: (b + s / length) / n })),
+    );
+  };
+
+  it.each(SECTORS.flatMap((stop) => SCREENS.map(([name, aspect]) => [stop, name, aspect] as const)))("%s, on a %s screen: no part of the car is behind the words", (stop, _, aspect) => {
+    for (const { b, s, local } of reading(stop)) {
+      const right = PATH(globalT(order.indexOf(stop), local)).shift < 0;
+      const { from, to } = ends(stop, local, aspect);
+      expect(right ? 1 - WORDS - to : from - WORDS, `panel ${b + 1}, ${s.toFixed(2)} screens in: the car is at ${from.toFixed(3)}–${to.toFixed(3)}`).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it.each(SCREENS)("the pit lane, on a %s screen: no part of the car is behind the words, nor while one project gives way to the next", (_, aspect) => {
+    for (const { b, s, local } of reading("pit-lane")) {
+      const right = PATH(globalT(order.indexOf("pit-lane"), local)).shift < 0;
+      expect(right, `panel ${b + 1}, ${s.toFixed(2)} screens in: the words' side`).toBe(b % 2 === 0);
+      const { from, to } = ends("pit-lane", local, aspect);
+      expect(right ? 1 - WORDS - to : from - WORDS, `panel ${b + 1}, ${s.toFixed(2)} screens in: the car is at ${from.toFixed(3)}–${to.toFixed(3)}`).toBeGreaterThanOrEqual(-0.015);
+    }
+  });
+
+  it.each(SECTORS)("%s: the camera walks round the car all the while, and never stands", (stop) => {
+    const at = (local: number) => {
+      const { pos } = PATH(globalT(order.indexOf(stop), local));
+      return MathUtils.radToDeg(Math.atan2(pos[0], pos[2]));
+    };
+    const all = reading(stop);
+    const [first, last] = [all[0].local, all[all.length - 1].local];
+    expect(Math.abs(at(last) - at(first)) / ((last - first) * SPANS[stop])).toBeGreaterThan(15);
+    const step = 0.2 / SPANS[stop];
+    for (let l = first; l < last - step; l += step) expect(Math.abs(at(l + step) - at(l)) / 0.2, `${l.toFixed(2)}`).toBeGreaterThan(8);
+  });
+
+  it.each(SECTORS)("%s: its screen is there for what the tool does, and gone for its limits", (stop) => {
+    const share = SPANS[stop] / BEATS[stop];
+    for (const { b, s } of reading(stop)) {
+      if (b === 0 && s > 0.95 && s < share - 0.25) expect(beside(s, share), `${s}`).toBe(1);
+      if (b === 1 && s >= 0.15) expect(beside(share + s, share), `${s}`).toBe(0);
+    }
+    // And up out of the way for the fall, on both sides.
+    for (const x of [-0.5, 0, 0.5, 3.4, 4, 4.5]) expect(beside(x, share)).toBe(0);
+  });
+});
+
 describe("the car and the words in the paddock", () => {
-  it.each([
-    ["4:3", 1024 / 768],
-    ["16:10", 1440 / 900],
-    ["16:9", 1920 / 1080],
-    ["short, wide", 1366 / 657],
-    ["ultrawide", 2560 / 1080],
-  ])("on a %s screen, no part of the car is behind the words while they are read", (_, aspect) => {
+  const stop: StopId = "paddock";
+  const index = order.indexOf(stop);
+  it.each(SCREENS)("on a %s screen, no part of the car is behind the words while they are read", (_, aspect) => {
     const n = BEATS[stop];
     const length = SPANS[stop] / n;
     // Every panel but the last: the skills stand round the whole open car, with a line to each part.
@@ -61,7 +130,7 @@ describe("the car and the words in the paddock", () => {
         if (shown(s, length, { opens: b === 0 }) < 0.5) continue;
         const local = (b + s / length) / n;
         const right = PATH(globalT(index, (b + 0.5) / n)).shift < 0;
-        const { from, to } = ends(local, aspect);
+        const { from, to } = ends(stop, local, aspect);
         const clear = right ? 1 - WORDS - to : from - WORDS;
         expect(clear, `panel ${b + 1}, ${s.toFixed(2)} screens in: the car is at ${from.toFixed(3)}–${to.toFixed(3)}`).toBeGreaterThanOrEqual(0);
       }
@@ -73,6 +142,6 @@ describe("the car and the words in the paddock", () => {
   ])("on a phone of %s, the car stands over the longest words, how the work is done", (_, aspect) => {
     const n = BEATS[stop];
     // Those words reach up to 46% of the way down such a screen.
-    for (let x = n - 1.9; x <= n - 1.1; x += 0.05) expect(ends(x / n, aspect).foot, `${x.toFixed(2)} panels in`).toBeLessThan(0.46);
+    for (let x = n - 1.9; x <= n - 1.1; x += 0.05) expect(ends(stop, x / n, aspect).foot, `${x.toFixed(2)} panels in`).toBeLessThan(0.46);
   });
 });

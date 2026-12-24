@@ -8,12 +8,12 @@ import { isLight, type Tier } from "./tier";
 
 export type ToolStop = "f1-simulator" | "lap-delta" | "vehicle-counter" | "pit-lane";
 
-/** Where each sector's recording plays, in its chapter's local progress: from the car stopping until just before
-    its screen leaves the shot. */
+/** Where each sector's recording plays, in its chapter's local progress: from its screen coming down, through its
+    first panel, until just before it goes up. */
 export const READING: Record<Exclude<ToolStop, "pit-lane">, [number, number]> = {
-  "f1-simulator": [0.18, 0.8],
-  "lap-delta": [0.18, 0.8],
-  "vehicle-counter": [0.18, 0.8],
+  "f1-simulator": [0.18, 0.46],
+  "lap-delta": [0.18, 0.46],
+  "vehicle-counter": [0.18, 0.46],
 };
 /** The pit lane's three projects share a recording, a moment each: where in its own share of the lane each plays. */
 export const PIT_READ: [number, number] = [0.36, 0.64];

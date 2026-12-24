@@ -6,7 +6,7 @@ import { hashId, parseFlags, startId, type Flags } from "./flags";
 import { fxFor, type FxName } from "./look/fx";
 import { gradeFor } from "./look/grade";
 import type { Row } from "./set/tower";
-import { alone, type Passage, passageAt, TOP } from "./look/passage";
+import { alone, kmh, type Passage, passageAt } from "./look/passage";
 import { createWarp, isCut } from "./look/warp";
 import { updateHud } from "./hud";
 import { createPanels } from "./panels";
@@ -503,15 +503,18 @@ function boot() {
       jumped = false;
       stage.stale = true;
     }
-    // The finish counts its lights and launches the car in its own time.
-    if (world.launch.busy || progress.target !== drawnTarget) stage.stale = true;
+    // The finish counts its lights and launches the car in its own time, and a landing settles in its.
+    if (world.launch.busy || world.landing.busy || progress.target !== drawnTarget) stage.stale = true;
     const raised = lift(dt);
     if (raised?.moving) stage.stale = true;
     if (progress.value !== poseT) {
-      pose = { ...PATH(progress.value), centre: alone(passageAt(progress.value)) };
+      const way = passageAt(progress.value);
+      const at = PATH(progress.value);
+      // The car falls first, and the camera after it.
+      pose = { ...at, pos: [at.pos[0], at.pos[1] + way.lag, at.pos[2]], centre: alone(way) };
       poseT = progress.value;
     }
-    updateHud({ index: chapterAt(progress.value).index, t: progress.value, velocity: progress.velocity, car: world.launch.speed || TOP * passageAt(progress.value).flood }, now);
+    updateHud({ index: chapterAt(progress.value).index, t: progress.value, velocity: progress.velocity, car: world.launch.speed || kmh(passageAt(progress.value)) }, now);
     const want = moved || stage.stale || warped || warpStrength > 0 ? "motion" : flags.still || drawnBlack === 1 || !restReady(loaded(), now - firstAt) ? undefined : "ambient";
     if (!stage.lost && !document.hidden && want && gate(now, want)) {
       swapTier?.();
@@ -523,7 +526,9 @@ function boot() {
       const b = flags.still ? { x: 0, y: 0 } : breath(time);
       const began = performance.now();
       const programsBefore = first || flags.force3d ? new Set(programs().map((p) => p.id)) : undefined;
-      stage.render(pose, { x: sway.x + b.x, y: sway.y + b.y }, {
+      // A landing jolts the camera a little, with the car.
+      const { sink } = world.landing;
+      stage.render(sink ? { ...pose, pos: [pose.pos[0], pose.pos[1] - 0.45 * sink, pose.pos[2]] } : pose, { x: sway.x + b.x, y: sway.y + b.y }, {
         grade: gradeFor(progress.value, flags.grade),
         warp: warpStrength,
         focus: pose.focus,

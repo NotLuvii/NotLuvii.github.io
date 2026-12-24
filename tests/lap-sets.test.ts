@@ -84,7 +84,7 @@ describe("the pit lane's projects", () => {
   it("each one's screen stands alone while its panel is read, and none jumps", () => {
     const n = BEATS["pit-lane"];
     const all = (here: number) => Array.from({ length: n }, (_, k) => screenUp(k, here, n));
-    for (let k = 0; k < n; k++) for (const x of [0.17, 0.5, 0.85]) expect(all(k + x), `${k} at ${x}`).toEqual(all(0).map((_, i) => (i === k ? 1 : 0)));
+    for (let k = 0; k < n; k++) for (const x of [0.33, 0.5, 0.69]) expect(all(k + x), `${k} at ${x}`).toEqual(all(0).map((_, i) => (i === k ? 1 : 0)));
     // The chapter opens on the first and closes on the last.
     expect(screenUp(0, 0, n)).toBe(1);
     expect(screenUp(n - 1, n, n)).toBe(1);

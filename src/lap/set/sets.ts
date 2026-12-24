@@ -48,79 +48,40 @@ export const HUES: Record<StopId, Vec3> = {
 
 const WHITE: Vec3 = [1, 0.95, 0.88];
 
-/** A dark set lit by its hue: the shared shape of six of the seven, each with its own numbers. */
-function dark(hue: Vec3, o: { haze: number; glow: number; from: Vec3; size: number; key: Lamp; rim: Lamp; fill: Lamp; wet: number; studio: Studio; dust?: Partial<SetLook["dust"]>; trails?: number; shine?: number }): SetLook {
+/** A dark set of one hue, with the car lit as the garage lights it: a soft white key from above, white strips for
+    its paintwork to show its shape by, and no lamp near enough to burn a spot on it. The hue is in the haze,
+    the floor and the lines, and on the car only as an edge of light from behind. */
+function dark(hue: Vec3, o: { haze: number; glow: number; from: Vec3; size: number; key?: Vec3; edge: Vec3; wet: number; dust?: Partial<SetLook["dust"]>; trails?: number }): SetLook {
+  const [kx, , kz] = (o.key ??= [2.4, 6.2, 3]);
+  const side = Math.sign(o.edge[0]) || 1;
   return {
     hue,
     haze: { deep: times(hue, 0.006), haze: times(hue, o.haze), glow: times(hue, o.glow), from: o.from, size: o.size },
     floor: { color: [0.03, 0.03, 0.033], wet: o.wet, shine: 1, fade: [6, 24] },
-    rig: { key: o.key, rim: o.rim, fill: o.fill, trail: lamp([-1.4, 0.7, 0.6], hue, 0.7) },
-    studio: o.studio,
-    shine: o.shine ?? 1,
+    rig: { key: lamp(o.key, WHITE, 52, [0, 0.4, 0]), rim: lamp(o.edge, hue, 34, [0, 0.5, 0]), fill: lamp([-1.2 * kx, 3.6, 1.6 * kz], WHITE, 9), trail: lamp([0, 0.5, -5.5], hue, 3) },
+    studio: {
+      wall: [0.035 + 0.03 * hue[0], 0.035 + 0.03 * hue[1], 0.035 + 0.03 * hue[2]],
+      strips: [
+        strip([0, 9, 0], [5, 0.2, 10], [2.5, 2.42, 2.3]),
+        strip([-side * 10, 3.4, 2], [0.2, 3, 8], [0.95, 0.92, 0.88]),
+        strip([side * 10, 2.4, -2], [0.2, 1.6, 10], times(hue, 1.7)),
+        strip([0, 2.2, -10], [12, 1.4, 0.2], times(hue, 1.7)),
+      ],
+    },
+    shine: 0.9,
     fog: [7, 30],
     dust: { color: times(hue, 1.6), amount: 0.5, fall: 0.05, ...o.dust },
-    trails: o.trails ?? 1.6,
+    trails: o.trails ?? 0.8,
     ink: "light",
   };
 }
 
 export const LOOKS: Record<StopId, SetLook> = {
-  grid: dark(HUES.grid, {
-    haze: 0.1,
-    glow: 0.55,
-    from: [0, 0.22, -1],
-    size: 0.32,
-    key: lamp([2.6, 5.2, 4.6], WHITE, 20, [0, 0.3, 0.8]),
-    rim: lamp([-1.5, 3.2, -6], HUES.grid, 130, [0, 0.6, 0]),
-    fill: lamp([0, 2.7, -3.4], HUES.grid, 22),
-    wet: 0.75,
-    studio: { wall: [0.02, 0.012, 0.014], strips: [strip([0, 8, 2], [5, 0.2, 9], [1.7, 1.62, 1.5]), strip([-9, 3, -4], [0.2, 2.4, 9], times(HUES.grid, 5)), strip([9, 3, -4], [0.2, 2.4, 9], times(HUES.grid, 5)), strip([0, 3.4, -9], [9, 1, 0.2], times(HUES.grid, 9))] },
-  }),
-  "f1-simulator": dark(HUES["f1-simulator"], {
-    haze: 0.13,
-    glow: 0.6,
-    from: [0.5, 0.15, -1],
-    size: 0.4,
-    key: lamp([-3.6, 4.8, 3.6], WHITE, 26, [0, 0.4, 0.4]),
-    rim: lamp([4, 3, -5], HUES["f1-simulator"], 110, [0, 0.5, 0]),
-    fill: lamp([1.6, 1.4, -2.2], HUES["f1-simulator"], 14),
-    wet: 0.6,
-    studio: { wall: [0.02, 0.016, 0.006], strips: [strip([-2, 8, 3], [4, 0.2, 8], [1.5, 1.44, 1.3]), strip([9, 2.6, 0], [0.2, 4, 12], times(HUES["f1-simulator"], 3.4)), strip([0, 2, -9], [12, 3, 0.2], times(HUES["f1-simulator"], 3))] },
-  }),
-  "lap-delta": dark(HUES["lap-delta"], {
-    haze: 0.16,
-    glow: 0.85,
-    from: [-0.6, 0.2, -1],
-    size: 0.5,
-    key: lamp([3.4, 4.6, 3.2], [0.8, 0.9, 1], 24, [0, 0.4, 0]),
-    rim: lamp([-4, 3, -4], HUES["lap-delta"], 200, [0, 0.5, 0]),
-    fill: lamp([-1.8, 1.4, -1.8], [0.1, 0.35, 1], 20),
-    wet: 0.5,
-    studio: { wall: [0.006, 0.012, 0.03], strips: [strip([1, 8, 2], [4, 0.2, 8], [1.3, 1.5, 1.7]), strip([-9, 2.4, -1], [0.2, 3.4, 12], times([0.08, 0.35, 1], 4)), strip([0, 2, -9], [12, 2.4, 0.2], times([0.08, 0.35, 1], 3.4))] },
-  }),
-  "vehicle-counter": dark(HUES["vehicle-counter"], {
-    haze: 0.09,
-    glow: 0.5,
-    from: [0.3, 0.1, -1],
-    size: 0.45,
-    key: lamp([2.4, 5.4, 2.6], [0.95, 1, 0.94], 32, [0, 0.3, 0]),
-    rim: lamp([-3.4, 3, -5], HUES["vehicle-counter"], 120, [0, 0.4, 0]),
-    fill: lamp([2, 1.2, -2], HUES["vehicle-counter"], 12),
-    wet: 0.95,
-    dust: { fall: 3.4, amount: 0.75 },
-    studio: { wall: [0.006, 0.018, 0.01], strips: [strip([0, 8, 0], [3, 0.2, 9], [1.5, 1.6, 1.5]), strip([9, 2.4, -2], [0.2, 3, 12], times(HUES["vehicle-counter"], 3)), strip([-6, 2, -9], [8, 2.4, 0.2], times(HUES["vehicle-counter"], 2.6))] },
-  }),
-  "pit-lane": dark(HUES["pit-lane"], {
-    haze: 0.16,
-    glow: 0.8,
-    from: [0, 0.25, -1],
-    size: 0.6,
-    key: lamp([1.6, 5.4, 3.4], [1, 0.95, 1], 28, [0, 0.4, 0]),
-    rim: lamp([-3, 3.4, -5], HUES["pit-lane"], 190, [0, 0.5, 0]),
-    fill: lamp([-2.4, 1.6, 1.4], HUES["pit-lane"], 14),
-    wet: 0.45,
-    studio: { wall: [0.014, 0.006, 0.03], strips: [strip([0, 8, 0], [3.4, 0.2, 10], [1.6, 1.5, 1.7]), strip([9, 2.6, 0], [0.2, 3, 12], times(HUES["pit-lane"], 4)), strip([-9, 2.6, 0], [0.2, 3, 12], times(HUES["pit-lane"], 4))] },
-  }),
+  grid: dark(HUES.grid, { haze: 0.1, glow: 0.55, from: [0, 0.22, -1], size: 0.32, edge: [-2.5, 4.2, -6.5], wet: 0.75, trails: 1.2 }),
+  "f1-simulator": dark(HUES["f1-simulator"], { haze: 0.13, glow: 0.6, from: [0.5, 0.15, -1], size: 0.4, key: [-3, 6.2, 3], edge: [5, 4, -5.5], wet: 0.6 }),
+  "lap-delta": dark(HUES["lap-delta"], { haze: 0.16, glow: 0.85, from: [-0.6, 0.2, -1], size: 0.5, key: [3.4, 6, 2.4], edge: [-5.5, 4, -4.5], wet: 0.5 }),
+  "vehicle-counter": dark(HUES["vehicle-counter"], { haze: 0.09, glow: 0.5, from: [-0.5, 0.1, -1], size: 0.45, key: [2.4, 6.4, 3], edge: [-4.5, 4, -5.5], wet: 0.95, dust: { fall: 3.4, amount: 0.75 } }),
+  "pit-lane": dark(HUES["pit-lane"], { haze: 0.16, glow: 0.8, from: [0, 0.25, -1], size: 0.6, key: [2, 6, 2.6], edge: [-4, 4, -5.5], wet: 0.45, trails: 1 }),
   // The garage, all light: a white room without corners.
   paddock: {
     hue: HUES.paddock,
@@ -134,17 +95,18 @@ export const LOOKS: Record<StopId, SetLook> = {
     trails: 0,
     ink: "dark",
   },
-  contact: dark(HUES.contact, {
-    haze: 0.46,
-    glow: 2.3,
-    from: [0.25, 0.06, 1],
-    size: 0.55,
-    key: lamp([-2.6, 4.6, -4], [1, 0.86, 0.72], 26, [0, 0.4, -1]),
-    rim: lamp([1.6, 2.6, 7], [1, 0.3, 0.06], 200, [0, 0.4, 0]),
-    fill: lamp([0.4, 0.6, -2.9], [1, 0.05, 0.02], 5),
-    wet: 0.7,
+  // Against the light: the one set where the car is a shape, so its rain light and the start lights can speak.
+  contact: {
+    ...dark(HUES.contact, { haze: 0.46, glow: 2.3, from: [0.25, 0.06, 1], size: 0.55, edge: [1.6, 2.6, 7], wet: 0.7, trails: 1.6 }),
+    rig: {
+      key: lamp([-2.6, 4.6, -4], [1, 0.86, 0.72], 26, [0, 0.4, -1]),
+      rim: lamp([1.6, 2.6, 7], [1, 0.3, 0.06], 200, [0, 0.4, 0]),
+      fill: lamp([0.4, 0.6, -2.9], [1, 0.05, 0.02], 5),
+      trail: lamp([-1.4, 0.7, 0.6], HUES.contact, 0.7),
+    },
     studio: { wall: [0.04, 0.02, 0.012], strips: [strip([0, 8, -3], [4, 0.2, 7], [1.4, 1.2, 1]), strip([0, 1.6, 10], [18, 3.4, 0.2], times([1, 0.26, 0.05], 3.4))] },
-  }),
+    shine: 1,
+  },
 };
 
 /** A look between two: every number `k` of the way from one to the other. The studio (what the paintwork
@@ -162,8 +124,12 @@ export function mixLook(a: SetLook, b: SetLook, k: number): SetLook {
 }
 
 /** How far down what hangs over the road is, 0–1, `into` screens past the chapter's start and `left` before its
-    end: the car drives in under it, and out. */
+    end: the car comes in under it, and leaves. */
 export const lowered = (into: number, left: number) => smooth(0.56, 0.94, into) * smooth(0.5, 0.86, left);
+
+/** The same for a tool's screen: there while what it does is read, the first `share` screens of its chapter, and
+    up out of the way as the words turn to its limits, which are read with the car alone. */
+export const beside = (into: number, share: number) => smooth(0.56, 0.94, into) * smooth(-0.14, 0.22, share - into);
 
 /** What the car does at a point of a chapter, besides the part that comes forward (choreography.ts). `open`: 0
     whole, 1 taken apart. `drive`: metres rolled. `squat`, `scan`: see car.ts. */
@@ -206,7 +172,7 @@ export function lightsLit(local: number, sinceStart: number): number {
     lane's `n`: one goes up as its panel goes, and then the next comes down, so only ever one is there. */
 export function screenUp(k: number, here: number, n: number): number {
   const x = here - k;
-  const come = k === 0 ? 1 : smooth(0, 0.16, x);
-  const go = k === n - 1 ? 1 : 1 - smooth(0.86, 1, x);
+  const come = k === 0 ? 1 : smooth(0.12, 0.32, x);
+  const go = k === n - 1 ? 1 : 1 - smooth(0.7, 0.88, x);
   return Math.min(come, go);
 }

@@ -5,28 +5,38 @@
 /** In screens of scroll: how long a panel takes to come or go, and how far it keeps from a chapter line. */
 export const FADE = 0.16;
 export const CLEAR = 0.5;
+/** And from its neighbour in the pit lane, where the camera goes round to the next project between the two. */
+export const TURN = 0.22;
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 
+type Edge = { first?: boolean; last?: boolean; opens?: boolean; ends?: boolean; turns?: boolean };
+/** Where in its share a panel begins to come, and has gone. */
+const between = (length: number, o: Edge): [number, number] => [o.opens ? CLEAR : o.turns ? TURN : 0, length - (o.ends ? CLEAR : o.turns ? TURN : 0)];
+
 /** How strongly a panel shows `s` screens into its share of `length` screens. The lap's first panel is there
     from the start, and its last stays. */
-export function shown(s: number, length: number, o: { first?: boolean; last?: boolean; opens?: boolean; ends?: boolean }): number {
-  const from = o.opens ? CLEAR : 0;
-  const to = length - (o.ends ? CLEAR : 0);
+export function shown(s: number, length: number, o: Edge): number {
+  const [from, to] = between(length, o);
   const come = o.first ? 1 : clamp01((s - from) / FADE);
   const go = o.last ? 1 : clamp01((to - s) / FADE);
   return Math.min(come, go);
 }
 
+/** Where in its share it stands in full, and a little inside that. */
+function standing(length: number, o: Edge): [number, number] {
+  const [from, to] = between(length, o);
+  return [(o.first ? 0 : from + FADE) + 0.05, (o.last ? length : to - FADE) - 0.05];
+}
+
 /** How far down a panel taller than the screen has been read (0–1), `s` screens into its share: it rolls
     between its coming and its going. */
-export function rolled(s: number, length: number, o: Parameters<typeof shown>[2]): number {
-  const from = (o.first ? 0 : (o.opens ? CLEAR : 0) + FADE) + 0.05;
-  const to = length - (o.last ? 0 : (o.ends ? CLEAR : 0) + FADE) - 0.05;
+export function rolled(s: number, length: number, o: Edge): number {
+  const [from, to] = standing(length, o);
   return clamp01((s - from) / Math.max(0.01, to - from));
 }
 
-type Panel = { el: HTMLElement; words: HTMLElement; top: number; length: number; over: number; at: number; roll: number; edge: Parameters<typeof shown>[2] };
+type Panel = { el: HTMLElement; words: HTMLElement; top: number; length: number; over: number; at: number; roll: number; edge: Edge };
 
 /** `arrive` is told when the focus has moved the page to a control, and whether that is on another panel: the
     lap goes straight there, so that what has the focus is never still on its way. */
@@ -37,7 +47,7 @@ export function createPanels(track: HTMLElement, arrive: (elsewhere: boolean) =>
     const mine = [...stop.querySelectorAll(".stick")];
     const [first, last] = [i === 0, i === all.length - 1];
     const el = stick.querySelector<HTMLElement>(".panel")!;
-    return { el, words: el.querySelector<HTMLElement>(".words")!, top: 0, length: 1, over: 0, at: NaN, roll: NaN, edge: { first, last, opens: mine[0] === stick, ends: mine[mine.length - 1] === stick } };
+    return { el, words: el.querySelector<HTMLElement>(".words")!, top: 0, length: 1, over: 0, at: NaN, roll: NaN, edge: { first, last, opens: mine[0] === stick, ends: mine[mine.length - 1] === stick, turns: stop.id === "pit-lane" } };
   });
   let vh = 1;
   html.dataset.live = "";
@@ -68,8 +78,7 @@ export function createPanels(track: HTMLElement, arrive: (elsewhere: boolean) =>
       const room = p.words.offsetHeight - p.over;
       share = clamp01((y - room / 2) / p.over);
     }
-    const from = (p.edge.first ? 0 : (p.edge.opens ? CLEAR : 0) + FADE) + 0.05;
-    const to = p.length - (p.edge.last ? 0 : (p.edge.ends ? CLEAR : 0) + FADE) - 0.05;
+    const [from, to] = standing(p.length, p.edge);
     return p.top + (from + share * (to - from)) * vh;
   };
 

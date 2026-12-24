@@ -1,6 +1,7 @@
 import { CanvasTexture, LinearFilter, Mesh, MeshBasicMaterial, type Object3D, SRGBColorSpace } from "three";
 import { lap } from "../../content";
 import { isLight, type Tier } from "../tier";
+import { dissolve } from "./air";
 
 /* The timing tower in Sector 2: a row for each part of the lap, in lap order, with who gains there and how
    much, as the recording found them. They light one by one as the laps run. A gain is in its driver's colour, as
@@ -53,7 +54,7 @@ export function paintTower(tower: Object3D, rows: Row[], tier: Tier) {
     texture.generateMipmaps = false;
     texture.minFilter = LinearFilter;
     (mesh.material as { dispose?: () => void }).dispose?.();
-    mesh.material = new MeshBasicMaterial({ map: texture });
+    mesh.material = dissolve(new MeshBasicMaterial({ map: texture }));
     faces[i] = { canvas, ctx, texture, lit: undefined };
   }
 

@@ -73,6 +73,8 @@ export function buildTrails(points: Vec3[], spread = 1): Trails {
     return new TubeGeometry(new CatmullRomCurve3(pts, false, "centripetal"), 140, thick * spread, 6, false);
   });
   const bundle = new Mesh(mergeGeometries(lines), material);
+  // Over what stands on the set, as light is.
+  bundle.renderOrder = 2;
   bundle.frustumCulled = false;
   group.add(bundle);
   const u = material.uniforms;

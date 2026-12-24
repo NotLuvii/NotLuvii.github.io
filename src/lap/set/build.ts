@@ -1,13 +1,15 @@
-import { BoxGeometry, type CanvasTexture, Color, CylinderGeometry, EdgesGeometry, Group, InstancedMesh, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, Quaternion, TorusGeometry, Vector3 } from "three";
+import { BoxGeometry, type CanvasTexture, Color, CylinderGeometry, EdgesGeometry, Group, InstancedMesh, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, Quaternion, ShaderMaterial, TorusGeometry, Vector3 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { lap } from "../../content";
-import { BEATS, type StopId } from "../chapters";
+import { BEATS, SPANS, type StopId } from "../chapters";
+import { dissolve } from "./air";
 import { projectAt } from "../projects";
 import type { Vec3 } from "../keyframes";
 import { PIT } from "../path";
 import { ledPanel, panelTexture } from "./led";
+import { buildNear } from "./near";
 import { buildTrails, type Trails } from "./trails";
-import { HUES, lightsLit, lowered, screenUp } from "./sets";
+import { beside, HUES, lightsLit, lowered, screenUp } from "./sets";
 import { ROW, ROWS } from "./tower";
 
 /* What stands on each set besides the car. Everything is close, and lit; nothing is there to fill space. */
@@ -15,7 +17,7 @@ import { ROW, ROWS } from "./tower";
 /** Where a set is in its chapter: `into` screens past its start, `left` before its end (either is below 0 while
     the car is still on its way there, or gone). `lit`: the finish's lamps, 0–5 (launch.ts). */
 export type Moment = { local: number; into: number; left: number; time: number; started: number; lit: number };
-export type SetProps = { group: Group; trails?: Trails; update(m: Moment): void };
+export type SetProps = { group: Group; trails?: Trails; near?: Group; update(m: Moment): void };
 
 const METAL = new MeshStandardMaterial({ name: "set:metal", color: 0x17171a, roughness: 0.42, metalness: 0.7 });
 /** Painted matt: what stands by a strong lamp, and would only catch it as a smear. */
@@ -128,23 +130,32 @@ function grid(): SetProps {
     stopped: `down` sets how far, 0–1. */
 function hung(panel: { group: Group }, w: number, h: number, at: Vec3, turn: number, tilt = 0): (down: number) => void {
   put(panel.group, at, turn, tilt);
-  for (const x of [-0.36 * w, 0.36 * w]) panel.group.add(pole([x, h / 2, -0.08], [x, h / 2 + 5, -0.08], 0.022));
+  for (const x of [-0.36 * w, 0.36 * w]) panel.group.add(pole([x, h / 2, -0.08], [x, h / 2 + 7, -0.08], 0.022));
   return (down) => {
     panel.group.position.y = at[1] + LIFT * (1 - down);
   };
 }
-/** How far up it waits: clear of the car and the camera. */
-const LIFT = 2.6;
+/** How far up it waits: out of the frame. */
+const LIFT = 4.8;
+/** How long a tool's first panel is, in screens: its screen is there for that one. */
+const SHARE = SPANS["f1-simulator"] / BEATS["f1-simulator"];
+/** Where a tool's screen hangs: beyond the car from a camera `turn` degrees round from its nose, facing it, over
+    the car's own line in the picture. `far` metres beyond, and `aside` to the right of it as the camera sees it. */
+function beyond(turn: number, far: number, aside = 0): { at: Vec3; turn: number } {
+  const a = (turn * Math.PI) / 180;
+  return { at: [-far * Math.sin(a) + aside * Math.cos(a), 2.22, -far * Math.cos(a) - aside * Math.sin(a)], turn: a };
+}
 
 /** The race on a wall of lamps beside the car whose seat is empty. */
 function race(): SetProps {
   const group = new Group();
   const wall = ledPanel(4.3, 2.69, color("f1-simulator"), "screen:f1-simulator", { power: 1.2, pitch: 0.011 });
-  const down = hung(wall, 4.3, 2.69, [1.75, 1.66, -2.9], -0.28);
+  const place = beyond(-38, 3.4, 0.2);
+  const down = hung(wall, 4.3, 2.69, place.at, place.turn);
   group.add(wall.group);
   const trails = buildTrails([[-7, 0.2, -4.6], [-2.6, 0.14, -1.7], [-1.35, 0.1, 0.8], [-1.6, 0.12, 2.6], [-3.4, 0.4, 5.5]]);
   group.add(trails.group);
-  return { group, trails, update: ({ into, left }) => down(lowered(into, left)) };
+  return { group, trails, update: ({ into }) => down(beside(into, SHARE)) };
 }
 
 /** The two laps on the main screen, and the timing tower beside it: who gains in each part of the lap. */
@@ -152,23 +163,26 @@ function delta(): SetProps {
   const group = new Group();
   const hue = color("lap-delta");
   const main = ledPanel(3.4, 2.125, hue, "screen:lap-delta", { power: 1.15, pitch: 0.008 });
-  const down = hung(main, 3.4, 2.125, [-1.9, 1.66, -2.75], 0.4);
+  const place = beyond(40, 3.4, 0.35);
+  const down = hung(main, 3.4, 2.125, place.at, place.turn);
   group.add(main.group);
-  // The tower: a row for each part of the lap, top down. It stands clear of the road.
+  // The tower: a row for each part of the lap, top down. It hangs beside the screen, and comes and goes with it.
   const tower = new Group();
   tower.name = "tower";
   const row = new PlaneGeometry(...ROW);
   const uv = row.getAttribute("uv");
   for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
   const step = ROW[1] + 0.035;
-  tower.add(box([ROW[0] + 0.1, ROWS * step + 0.08, 0.12], [0, 0.32 + (ROWS * step) / 2, -0.07], MATT), box([0.5, 0.3, 0.3], [0, 0.15, -0.07], MATT));
+  tower.add(box([ROW[0] + 0.1, ROWS * step + 0.08, 0.12], [0, 0.32 + (ROWS * step) / 2, -0.07], MATT), pole([0, 0.3 + ROWS * step, -0.07], [0, 8, -0.07], 0.022));
   for (let i = 0; i < ROWS; i++) {
     const r = new Mesh(row, new MeshBasicMaterial({ color: 0x020408 }));
     r.name = `tower-row-${i}`;
     r.position.set(0, 0.32 + (ROWS - i - 0.5) * step, 0);
     tower.add(r);
   }
-  put(tower, [-3.75, 0, -1.25], 0.62);
+  const by = beyond(40, 3.1, -2.1);
+  const TALL = 0.68;
+  put(tower, [by.at[0], TALL, by.at[2]], by.turn);
   group.add(tower);
   const trails = buildTrails([[7, 0.25, -5], [2.7, 0.14, -1.6], [1.35, 0.1, 0.6], [1.5, 0.12, 2.4], [3.2, 0.5, 5.4]]);
   group.add(trails.group);
@@ -181,7 +195,9 @@ function delta(): SetProps {
     group,
     trails,
     update({ into, left }) {
-      down(lowered(into, left));
+      const there = beside(into, SHARE);
+      down(there);
+      tower.position.y = TALL + LIFT * (1 - there);
       const on = clamp01((into - 0.8) / 0.3) * clamp01((left - 0.7) / 0.3);
       ring.visible = on > 0;
       (ring.material as MeshBasicMaterial).opacity = on;
@@ -194,7 +210,8 @@ function traffic(): SetProps {
   const group = new Group();
   const hue = color("vehicle-counter");
   const wall = ledPanel(4.15, 2.594, hue, "screen:vehicle-counter", { power: 0.85, pitch: 0.011 });
-  const down = hung(wall, 4.15, 2.594, [1.35, 1.72, -3], -0.16);
+  const place = beyond(43, 3.6, 0.2);
+  const down = hung(wall, 4.15, 2.594, place.at, place.turn);
   group.add(wall.group);
   // The camera's bracket; its model hangs here when it comes.
   const post = new Group();
@@ -226,7 +243,7 @@ function traffic(): SetProps {
     group,
     trails,
     update({ into, left }) {
-      down(lowered(into, left));
+      down(beside(into, SHARE));
       mark.position.z = -0.12;
       // It takes the tool a moment to find it: the box closes on the car, and lets it go before it drives on.
       const found = clamp01((into - 0.72) / 0.34) * clamp01((left - 0.66) / 0.3);
@@ -293,12 +310,17 @@ function build(stop: StopId): SetProps {
 export function buildSet(stop: StopId): SetProps {
   const set = build(stop);
   fuse(set.group);
+  set.near = buildNear(stop);
+  if (set.near) set.group.add(set.near);
+  set.group.traverse((o) => {
+    if (o instanceof Mesh && (o.material instanceof MeshStandardMaterial || o.material instanceof MeshBasicMaterial)) dissolve(o.material);
+  });
   return set;
 }
 
 /** The gantry over each chapter line: the car passes under it at full speed, and the colour turns. Its board
     says where the road goes. */
-export type Gate = { group: Group; set(o: { z: number | undefined; to: StopId; turn: number; from: Vec3; hue: Vec3 }): void; paint(): void };
+export type Gate = { group: Group; set(o: { z: number | undefined; solid: number; to: StopId; turn: number; from: Vec3; hue: Vec3 }): void; paint(): void };
 export function buildGate(): Gate {
   const group = new Group();
   group.name = "gate";
@@ -323,6 +345,17 @@ export function buildGate(): Gate {
   for (const x of [-W / 2 + 0.2, W / 2 - 0.2]) group.add(box([0.05, H - 0.3, 0.12], [x, (H - 0.3) / 2, 0], strip as unknown as MeshStandardMaterial));
   group.add(box([W - 0.4, 0.05, 0.12], [0, H - 0.34, 0], strip as unknown as MeshStandardMaterial));
   fuse(group);
+  // Its materials are its own, so that it alone comes and goes.
+  const own = new Map<Material, Material>();
+  const boards: ShaderMaterial[] = [];
+  group.traverse((o) => {
+    if (!(o instanceof Mesh)) return;
+    if (o.material instanceof ShaderMaterial) boards.push(o.material);
+    else {
+      if (!own.has(o.material)) own.set(o.material, dissolve(o.material === strip ? strip : o.material.clone()));
+      o.material = own.get(o.material);
+    }
+  });
   group.visible = false;
   let shown: StopId | undefined;
   const paint = () => {
@@ -339,9 +372,11 @@ export function buildGate(): Gate {
   return {
     group,
     paint,
-    set({ z, to, turn, from, hue }) {
-      group.visible = z !== undefined;
-      if (z === undefined) return;
+    set({ z, solid, to, turn, from, hue }) {
+      group.visible = z !== undefined && solid > 0;
+      if (z === undefined || solid <= 0) return;
+      for (const m of own.values()) m.opacity = solid;
+      for (const m of boards) m.uniforms.uSolid.value = solid;
       group.position.z = z;
       strip.color.setRGB(from[0] + (hue[0] - from[0]) * turn, from[1] + (hue[1] - from[1]) * turn, from[2] + (hue[2] - from[2]) * turn).multiplyScalar(4);
       if (to !== shown) {

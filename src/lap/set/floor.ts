@@ -85,8 +85,9 @@ export function buildFloor(tier: Tier): Floor {
       )
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nfloat pool = puddle(vAt.xz + vec2(0.0, uRun));\nroughnessFactor = mix(roughnessFactor, 0.08, pool);\ndiffuseColor.rgb *= mix(1.0, 0.35, pool);")
       .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, pool * 0.94));")
-      // The mirror shows what stands here; the studio's own reflection would double it.
-      .replace("#include <aomap_fragment>", "#include <aomap_fragment>\nreflectedLight.indirectSpecular *= 0.12;\nreflectedLight.directSpecular *= 0.0;")
+      // The mirror shows what stands here; the studio's own reflection would double it, and lay its
+      // colour over the black.
+      .replace("#include <aomap_fragment>", "#include <aomap_fragment>\nreflectedLight.indirectSpecular *= 0.0;\nreflectedLight.directSpecular *= 0.0;")
       .replace(
         "#include <opaque_fragment>",
         /* glsl */ `

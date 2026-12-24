@@ -180,8 +180,8 @@ function delta(): SetProps {
     r.position.set(0, 0.32 + (ROWS - i - 0.5) * step, 0);
     tower.add(r);
   }
-  const by = beyond(40, 3.1, -2.1);
-  const TALL = 0.36;
+  const by = beyond(40, 5.4, -3.5);
+  const TALL = 0.74;
   put(tower, [by.at[0], TALL, by.at[2]], by.turn);
   group.add(tower);
   const trails = buildTrails([[7, 0.25, -5], [2.7, 0.14, -1.6], [1.35, 0.1, 0.6], [1.5, 0.12, 2.4], [3.2, 0.5, 5.4]]);

@@ -284,19 +284,32 @@ test.describe("the look", () => {
     };
     await open(page, "&q=med&fx=tone,bloom");
     const keys = await page.evaluate(() => window.__lap!.keys.length);
-    const grid: number[] = [];
-    for (let k = 0; k < keys && (await frame(page, k)).chapter === 0; k++) grid.push(k);
-    const k = grid[grid.length >> 1]; // the middle of the grid chapter
-    const plain = await patches(k);
+    /** The middle one of a chapter's keys, looked for from `from`, `step` at a time. */
+    const middle = async (chapter: number, from: number, step: 1 | -1) => {
+      const own: number[] = [];
+      for (let k = from; k >= 0 && k < keys; k += step) {
+        if ((await frame(page, k)).chapter === chapter) own.push(k);
+        else if (own.length) break;
+      }
+      return own[own.length >> 1];
+    };
+    const [grid, paddock] = [await middle(0, 0, 1), await middle(5, keys - 1, -1)];
+    const plain = [await patches(grid), await patches(paddock)];
     await open(page, "&q=med&fx=tone,bloom,vignette");
-    const vignetted = await patches(k);
-    // The vignette is a lens's falloff, in light before tone mapping: a highlight already at the top of the
-    // tone curve barely dims, as on film, and black stays black. Every other corner
-    // darkens by at least a tenth, and there are at least two of them.
-    const ordinary = plain.corners.map((v, i) => [v, vignetted.corners[i]]).filter(([v]) => v < 0.5 && v > 0.01);
-    expect(ordinary.length, JSON.stringify({ plain, vignetted })).toBeGreaterThanOrEqual(2);
-    for (const [before, after] of ordinary) expect(after, JSON.stringify({ plain, vignetted })).toBeLessThan(before * 0.9);
-    expect(Math.abs(vignetted.centre - plain.centre)).toBeLessThanOrEqual(plain.centre * 0.03);
+    const vignetted = [await patches(grid), await patches(paddock)];
+    const seen = JSON.stringify({ plain, vignetted });
+    // The vignette is a lens's falloff, in light before tone mapping. A dark set has little in its corners to darken,
+    // but what is lit there loses at least a tenth.
+    const lit = plain[0].corners.map((v, i) => [v, vignetted[0].corners[i]]).filter(([v]) => v > 0.05 && v < 0.5);
+    expect(lit.length, seen).toBeGreaterThanOrEqual(1);
+    for (const [before, after] of lit) expect(after, seen).toBeLessThan(before * 0.9);
+    // The paddock's white reaches every corner. It is near the top of the tone curve, and dims less, as on film.
+    plain[1].corners.forEach((before, i) => {
+      expect(before, seen).toBeGreaterThan(0.6);
+      expect(vignetted[1].corners[i], seen).toBeLessThan(before * 0.97);
+    });
+    // And the middle is left alone.
+    for (const i of [0, 1]) expect(Math.abs(vignetted[i].centre - plain[i].centre), seen).toBeLessThanOrEqual(plain[i].centre * 0.03);
   });
 
   test("depth of field arrives after the first frame on med, never on low", async ({ page }) => {

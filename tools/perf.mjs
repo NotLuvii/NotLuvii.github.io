@@ -1,7 +1,7 @@
 /**
  * The lap's performance, measured on a local build with the real GPU (spec §9). Serve `dist` first, then:
  *
- *   node tools/perf.mjs <baseURL> <out.json> [--channel msedge|chrome]
+ *   node tools/perf.mjs <baseURL> <out.json> [--channel msedge|chrome] [--only <profile>]
  *
  * Each profile runs in a fresh browser context with a cold cache, at `<base>/?perf` (no `force3d`, so the real
  * gate runs):
@@ -30,12 +30,13 @@ if (!base || !out) {
 }
 
 const SLOW_4G = { latency: 150, downloadThroughput: 1.6e6 / 8, uploadThroughput: 750e3 / 8 };
+const only = process.argv.includes("--only") ? process.argv[process.argv.indexOf("--only") + 1] : undefined;
 const PROFILES = [
   { profile: "phone-slow", context: { ...devices["Pixel 7"] }, cpu: 4, net: SLOW_4G, query: "" },
   { profile: "phone", context: { ...devices["Pixel 7"] }, cpu: 4, net: null, query: "" },
   { profile: "desktop-med", context: { viewport: { width: 1440, height: 900 } }, cpu: 1, net: null, query: "" },
   { profile: "desktop-high", context: { viewport: { width: 1440, height: 900 } }, cpu: 1, net: null, query: "&q=high" },
-];
+].filter((p) => !only || p.profile === only);
 
 /** In the page from the start: the time of every animation frame in which the lap drew a new frame. */
 const RECORD_FRAMES = () => {

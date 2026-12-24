@@ -135,7 +135,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
   const stream = buildStream(isLight(tier) ? 120 : 260);
   const spray = buildSpray(isLight(tier) ? 160 : 420);
   const sparks = buildSparks(isLight(tier) ? 140 : 420);
-  const racing = buildRacingLine();
+  const racing = buildRacingLine(isLight(tier));
   const gate = buildGate();
   void document.fonts?.load(`800 40px "Archivo Variable"`).then(gate.paint);
   group.add(floor.mesh, rig.group, dust.points, stream.mesh, spray.points, sparks.mesh, racing.mesh, gate.group);
@@ -293,7 +293,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       if (look.floor.shine > 0) floor.reflect(r, s, c, [dust.points, spray.points, sparks.mesh]);
     },
     async car(model, shadow, ready) {
-      const built = buildCar(model);
+      const built = buildCar(model, isLight(tier));
       built.group.visible = false;
       group.add(built.group);
       await ready(built.group);

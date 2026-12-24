@@ -11,7 +11,6 @@ import { AIR, VEIL } from "./air";
 export const [BACK, ON] = [30, 24];
 /** Half as wide as it is, in metres, and how far off the road its middle lies. */
 export const [WIDE, HIGH] = [0.062, 0.05];
-const POINTS = 190;
 
 export type Bends = [behind: number, ahead: number];
 
@@ -68,7 +67,9 @@ export type RacingLine = {
   set(o: Course & { color: Vec3; power: number; solid: number; run: number; gone: number; ahead: number; lift: number; keep: [left: number, foot: number] }): void;
 };
 
-export function buildRacingLine(): RacingLine {
+/** `light`: whether it is for a light tier (tier.ts). */
+export function buildRacingLine(light = false): RacingLine {
+  const POINTS = light ? 90 : 190;
   const at = new Float32Array(POINTS * 6);
   const on = new Float32Array(POINTS * 6);
   const way = new Float32Array(POINTS * 4);
@@ -155,6 +156,8 @@ export function buildRacingLine(): RacingLine {
   mesh.frustumCulled = false;
   mesh.renderOrder = 1;
   const u = material.uniforms;
+  /** The course it was last laid on: on a road that stays as it is there is nothing to lay again. */
+  let laid = "";
   return {
     mesh,
     set(o) {
@@ -168,6 +171,9 @@ export function buildRacingLine(): RacingLine {
       u.uGone.value = o.gone;
       u.uAhead.value = o.ahead;
       u.uKeep.value.set(...o.keep);
+      const course = `${o.bends} ${o.fallen} ${o.up} ${o.free} ${o.free > 0 ? o.time : 0}`;
+      if (course === laid) return;
+      laid = course;
       const all = place.map((s) => lineAt(s, o));
       all.forEach((p, i) => {
         const [a, b] = [all[Math.max(0, i - 1)], all[Math.min(POINTS - 1, i + 1)]];

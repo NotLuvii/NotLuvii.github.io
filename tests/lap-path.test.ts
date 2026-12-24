@@ -61,7 +61,8 @@ describe("the camera path", () => {
     for (let i = 1; i < ts.length; i++) {
       if (LINES.some((l) => l.at > ts[i - 1] && l.at <= ts[i])) continue;
       const [a, b] = [PATH(ts[i - 1]), PATH(ts[i])];
-      expect(len(sub(b.pos, a.pos)), `moves at t = ${ts[i]}`).toBeLessThan(leaping(ts[i]) ? 0.4 : 0.16);
+      // In the paddock it goes round the car further off, so the same turn is a longer way.
+      expect(len(sub(b.pos, a.pos)), `moves at t = ${ts[i]}`).toBeLessThan(leaping(ts[i]) ? 0.4 : stops[chapterAt(ts[i]).index] === "paddock" ? 0.19 : 0.16);
       expect(degrees(sub(a.look, a.pos), sub(b.look, b.pos)), `turns at t = ${ts[i]}`).toBeLessThan(diving(ts[i], 0.9) ? 4.5 : leaping(ts[i]) ? 2.8 : 2.1);
     }
   });

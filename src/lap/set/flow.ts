@@ -33,6 +33,8 @@ const TEARS = [0.12, 0.4, 0.7];
 const TORN = { long: 4.2, power: 0.8 };
 /** A point every so many metres. */
 const EVERY = 0.055;
+/** On a light tier: fewer points, and one place each tears off. */
+const LIGHT = { every: 0.12, tears: [0.4] };
 
 /** The bursts: how far apart, in metres, and how fast they go back along the car while it stands, in metres a second.
     Long ones, and quicker, fainter ones between them, so that no two moments look the same. */
@@ -69,12 +71,12 @@ function start(name: BodyLine, strand: number): number {
 }
 
 /** The same way in even steps, smoothed through its points. */
-function even(way: Vec3[]): Vec3[] {
+function even(way: Vec3[], every: number): Vec3[] {
   const out: Vec3[] = [];
   const at = (i: number) => way[Math.min(way.length - 1, Math.max(0, i))];
   for (let i = 0; i < way.length - 1; i++) {
     const [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
-    const n = Math.max(1, Math.round(Math.hypot(c[0] - b[0], c[1] - b[1], c[2] - b[2]) / EVERY));
+    const n = Math.max(1, Math.round(Math.hypot(c[0] - b[0], c[1] - b[1], c[2] - b[2]) / every));
     for (let k = 0; k < n; k++) {
       const u = k / n;
       out.push(b.map((_, x) => 0.5 * (2 * b[x] + (c[x] - a[x]) * u + (2 * a[x] - 5 * b[x] + 4 * c[x] - d[x]) * u * u + (3 * b[x] - a[x] - 3 * c[x] + d[x]) * u ** 3)) as unknown as Vec3);
@@ -101,7 +103,8 @@ const BURST = /* glsl */ `
     return min(1.0, burst(s, ${glsl(BURSTS.long.apart)}, ${glsl(BURSTS.long.speed)}, seed) + 0.45 * burst(s, ${glsl(BURSTS.quick.apart)}, ${glsl(BURSTS.quick.speed)}, seed * 7.3));
   }`;
 
-function geometry(): BufferGeometry {
+function geometry(light: boolean): BufferGeometry {
+  const { every, tears } = light ? LIGHT : { every: EVERY, tears: TEARS };
   const [position, onward, root, about, ways, index]: number[][] = [[], [], [], [], [], []];
   /** One ribbon. `from`: where it leaves the car; `line`: which it is; `torn`: whether it is only there in a fall. */
   const ribbon = (points: Vec3[], from: Vec3, o: { line: number; family: number; power: number; thick: number; s: number; comes: number; torn: number }) => {
@@ -128,13 +131,13 @@ function geometry(): BufferGeometry {
       const o = { line: 2 * n + r, family: FAMILY[name], torn: 0 };
       const last = mirror(body[body.length - 1]);
       (ENDS.has(name) ? [0] : [0, 1, 2]).forEach((strand) =>
-        ribbon(even(wayOf(name, strand)).map(mirror), last, { ...o, power: STRANDS[strand][2], thick: THICK[name] * (strand ? 0.7 : 1), s: start(name, strand), comes: strand || !MEETS.has(name) ? (strand ? 5 : 9) : 0 }),
+        ribbon(even(wayOf(name, strand), every).map(mirror), last, { ...o, power: STRANDS[strand][2], thick: THICK[name] * (strand ? 0.7 : 1), s: start(name, strand), comes: strand || !MEETS.has(name) ? (strand ? 5 : 9) : 0 }),
       );
       // What tears off it as the car falls, built straight back, as all that is loose is.
-      for (const share of TEARS) {
+      for (const share of tears) {
         const i = Math.floor(share * (body.length - 1));
         const from = mirror(body[i]);
-        const count = Math.round(TORN.long / EVERY / 1.6);
+        const count = Math.round(TORN.long / every / 1.6);
         ribbon(Array.from({ length: count + 1 }, (_, k): Vec3 => [from[0], from[1], from[2] - (k / count) * TORN.long]), from, { ...o, power: TORN.power, thick: THICK[name] * 0.85, s: length(body.slice(0, i + 1)) + (MEETS.has(name) ? AHEAD : 0), comes: 0, torn: 1 });
       }
     }
@@ -149,7 +152,8 @@ function geometry(): BufferGeometry {
   return g;
 }
 
-export function buildFlow(): Flow {
+/** `light`: whether it is for a light tier (tier.ts). */
+export function buildFlow(light = false): Flow {
   const material = new ShaderMaterial({
     name: "set:flow",
     transparent: true,
@@ -229,7 +233,7 @@ export function buildFlow(): Flow {
         #include <colorspace_fragment>
       }`,
   });
-  const mesh = new Mesh(geometry(), material);
+  const mesh = new Mesh(geometry(light), material);
   mesh.name = "flow";
   // Over the car, as light is.
   mesh.renderOrder = 2;

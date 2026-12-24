@@ -168,7 +168,7 @@ export type Car = {
 };
 
 /** Dresses the loaded model. */
-export function buildCar(model: Object3D): Car {
+export function buildCar(model: Object3D, light = false): Car {
   const group = new Group();
   group.name = "car";
   const mats = materials();
@@ -215,7 +215,7 @@ export function buildCar(model: Object3D): Car {
     if (name === "suspension") p.middle.set(0.42, 0.33, 1.5);
   }
   group.add(model);
-  const flow = buildFlow();
+  const flow = buildFlow(light);
   group.add(flow.mesh);
   const turn = new Quaternion();
   const spin = new Quaternion();

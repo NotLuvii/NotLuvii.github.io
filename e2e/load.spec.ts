@@ -83,7 +83,7 @@ test.describe("the loader and the veil", () => {
     expect(await page.evaluate(() => performance.getEntriesByName("lap:scene-ready").length)).toBe(1);
   });
 
-  test("the header reads over the veil on a link into the white chapter", async ({ page }) => {
+  test("the header reads over the veil on a link into the paddock", async ({ page }) => {
     await hold(page, TRACK);
     await page.goto(`${LAP}#paddock`);
     await running(page);

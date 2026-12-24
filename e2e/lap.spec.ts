@@ -5,7 +5,7 @@ import { frameAt, PIT_READ, READING, screenFrame, type ToolStop } from "../src/l
 import { towerRows } from "../src/lap/set/tower";
 import type { Form } from "../src/sequence";
 import { axe } from "./helpers";
-import { atRest, canvasSpread, canvasStats, goTo, lapState, PANELS, revealed, running, settled, SMALL } from "./lap-helpers";
+import { atRest, canvasSpread, canvasStats, goTo, lapState, PANELS, revealed, running, settled, SMALL, toChecker } from "./lap-helpers";
 import { GO_AT, LIGHTS_AT, STEP } from "../src/lap/set/launch";
 
 /** The lap, with the WebGL checks skipped so it can be tested on browsers with software GL. */
@@ -193,6 +193,7 @@ test.describe("the lap page", () => {
 
   test("the scam checker works on the lap, as the tool does", async ({ page }) => {
     await page.goto(`${LAP}&chapter=pit-lane`);
+    await toChecker(page);
     await page.getByRole("button", { name: checkerCopy.title }).click();
     const card = page.locator("dialog#try[open] [data-checker]");
     await card.getByRole("button", { name: checkerCopy.sample }).click();
@@ -202,7 +203,7 @@ test.describe("the lap page", () => {
 
   test("while the checker is open, the camera holds", async ({ page }) => {
     await page.goto(`${LAP}&chapter=pit-lane`);
-    await running(page);
+    await toChecker(page);
     await page.getByRole("button", { name: checkerCopy.title }).click();
     const input = page.locator("dialog#try[open] textarea");
     await expect(input).toBeEnabled();
@@ -222,7 +223,7 @@ test.describe("the lap page", () => {
     page.on("request", (r) => asked.push(r.url()));
     const checkerCode = () => asked.filter((u) => /\/assets\/[^/]*checker[^/]*\.js/.test(u));
     await page.goto(`${LAP}&chapter=pit-lane`);
-    await running(page);
+    await toChecker(page);
     await page.waitForTimeout(1000);
     expect(checkerCode()).toEqual([]);
     await page.getByRole("button", { name: checkerCopy.title }).click();
@@ -945,7 +946,7 @@ test.describe("the cursor", () => {
     test.skip(isPhone(page), "fine pointers only");
     test.slow();
     await page.goto(`${LAP}&chapter=pit-lane`);
-    await running(page);
+    await toChecker(page);
     // Loading can hold the main thread (and the ring with it) for seconds under the software renderer.
     await settled(page);
     const cursor = page.locator(".cursor");
@@ -985,7 +986,7 @@ test.describe("sheets and the pointer", () => {
     test.skip(isPhone(page), "a mouse drag");
     test.slow();
     await page.goto(`${LAP}&chapter=pit-lane`);
-    await running(page);
+    await toChecker(page);
     await page.locator('[data-opens="try"]').click();
     const sheet = page.locator("dialog#try[open]");
     await expect(sheet).toHaveCount(1);

@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { checkerCopy, pit } from "../src/content";
 import { axe } from "./helpers";
-import { atRest, revealed, running, SMALL, toMiddle } from "./lap-helpers";
+import { atRest, revealed, running, SMALL, toChecker, toMiddle } from "./lap-helpers";
 
 /* Phase 6: sound. Off until the visitor chooses it (spec 5.1, 5.7). */
 
@@ -421,7 +421,7 @@ test.describe("the lap's moments", () => {
 
   test("sheets and buttons click, quietly", async ({ page }) => {
     await page.goto(`${LAP}&chapter=pit-lane`);
-    await running(page);
+    await toChecker(page);
     await page.locator("[data-sound]").click();
     await expect.poll(async () => (await sound(page)).state, { timeout: 15_000 }).toBe("running");
     await page.getByRole("button", { name: checkerCopy.title }).click();

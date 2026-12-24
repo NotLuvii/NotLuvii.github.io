@@ -96,3 +96,9 @@ export const goTo = async (page: Page, t: number) => {
   await page.evaluate((t) => (window.__lap!.to(t), window.__lap!.redraw()), t);
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 60)))));
 };
+/** To the pit lane's panel with the checker's button: the scam detector's second, one scroll past its name. */
+export const toChecker = async (page: Page) => {
+  await running(page);
+  await goTo(page, PANELS.find((p) => p.stop === "pit-lane" && p.beat === 1)!.t);
+  await revealed(page);
+};

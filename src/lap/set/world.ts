@@ -238,7 +238,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
         }
         open = p.open;
         apart = Object.keys(moved);
-        car.set({ at: p.at, turn: p.turn, open: p.open, apart: moved, squat: p.squat + way.push, sink: landing.sink, air: way.air, hang: hang(time, way.free, p.open, face, wide ? 1 : 0.5), eye: camera, time, steer: steer(face[0], camera) * (1 - way.flood) * Math.max(0, 1 - launch.gone), scan: p.scan, roll: (p.drive + run) / WHEEL, hue: line, heat, lamp: p.lamp, flow: look.flow.map((v) => v * (1 - hush)) as unknown as FlowLook });
+        car.set({ at: p.at, turn: p.turn, open: p.open, apart: moved, squat: p.squat + way.push, sink: landing.sink, air: way.air, hang: hang(time, way.free, p.open, face, wide ? 1 : 0.5), eye: camera, time, steer: steer(face[0], camera) * (1 - way.flood) * Math.max(0, 1 - launch.gone), scan: p.scan, roll: (p.drive + run) / WHEEL, hue: line, heat, lamp: p.lamp, flow: look.flow.map((v) => v * (1 - hush)) as unknown as FlowLook, tail: look.tail });
         // Its shadow lies under it, and thins as its floor comes away.
         const spot = floor.mesh.userData.car as number[];
         [spot[0], spot[1], spot[2], spot[3]] = [p.at[0], p.at[2], p.turn, 0.95 * (1 - 0.3 * p.open) * Math.max(0, 1 + way.floor / 5)];

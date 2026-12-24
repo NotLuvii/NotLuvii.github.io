@@ -23,6 +23,8 @@ export type SetLook = {
   dust: { color: Vec3; amount: number; fall: number };
   /** How bright each line of light along the car burns. */
   flow: FlowLook;
+  /** How far behind the car they are seen, in metres. */
+  tail: number;
   /** Whether it stands in the white room, 0 or 1. */
   white: number;
 };
@@ -52,7 +54,7 @@ const WHITE: Vec3 = [1, 0.95, 0.88];
     way, so that their reflections draw its lines from nose to tail; little light on its flat sides, which go
     dark; and the set's own colour from behind on both edges, so that it stands in the same light as the lines
     round it. The floor is black glass: what is seen in it is only what stands on it. */
-function dark(hue: Vec3, o: { key?: Vec3; edge: Vec3; wet: number; flow: FlowLook; dust?: Partial<SetLook["dust"]> }): SetLook {
+function dark(hue: Vec3, o: { key?: Vec3; edge: Vec3; wet: number; flow: FlowLook; tail?: number; dust?: Partial<SetLook["dust"]> }): SetLook {
   const [kx, , kz] = (o.key ??= [2.4, 6.2, 3]);
   const side = Math.sign(o.edge[0]) || 1;
   return {
@@ -76,12 +78,14 @@ function dark(hue: Vec3, o: { key?: Vec3; edge: Vec3; wet: number; flow: FlowLoo
     fog: [7, 30],
     dust: { color: times(hue, 1.6), amount: 0.5, fall: 0.05, ...o.dust },
     flow: o.flow,
+    tail: o.tail ?? 4.6,
     white: 0,
   };
 }
 
 export const LOOKS: Record<StopId, SetLook> = {
-  grid: dark(HUES.grid, { edge: [-2.5, 4.2, -6.5], wet: 0.75, flow: [0.9, 1, 1, 0.8] }),
+  // Its tail points at the words here, and at the finish: the lines stop short of them.
+  grid: dark(HUES.grid, { edge: [-2.5, 4.2, -6.5], wet: 0.75, flow: [0.9, 1, 1, 0.8], tail: 1.9 }),
   "f1-simulator": dark(HUES["f1-simulator"], { key: [-3, 6.2, 3], edge: [5, 4, -5.5], wet: 0.6, flow: [1, 0.7, 0.8, 1] }),
   "lap-delta": dark(HUES["lap-delta"], { key: [3.4, 6, 2.4], edge: [-5.5, 4, -4.5], wet: 0.5, flow: [0.8, 1, 1, 0.6] }),
   "vehicle-counter": dark(HUES["vehicle-counter"], { key: [2.4, 6.4, 3], edge: [-4.5, 4, -5.5], wet: 0.95, flow: [0.8, 0.9, 0.9, 1], dust: { fall: 3.4, amount: 0.75 } }),
@@ -97,11 +101,12 @@ export const LOOKS: Record<StopId, SetLook> = {
     fog: [16, 46],
     dust: { color: [1, 1, 1], amount: 0, fall: 0 },
     flow: [0, 0, 0, 0],
+    tail: 2,
     white: 1,
   },
   // The start lights ahead of the car are its light: the fill grows with every column of them (world.ts).
   contact: {
-    ...dark(HUES.contact, { edge: [4.5, 3.4, 5.5], wet: 0.7, flow: [0.8, 1, 1, 0.9] }),
+    ...dark(HUES.contact, { edge: [4.5, 3.4, 5.5], wet: 0.7, flow: [0.8, 1, 1, 0.9], tail: 1.9 }),
     rig: {
       key: lamp([-3, 6, -3.4], WHITE, 14, [0, 0.4, -0.4]),
       rim: lamp([4.5, 3.4, 5.5], HUES.contact, 60, [0, 0.4, 0]),

@@ -45,7 +45,7 @@ describe("the light along the car's bodywork", () => {
   });
   it("goes out where a set has none of it", () => {
     const flow = buildFlow();
-    const o = { color: [1, 0, 0] as Vec3, time: 0, run: 0 };
+    const o = { color: [1, 0, 0] as Vec3, time: 0, run: 0, tail: 4 };
     flow.set({ ...o, look: [1, 1, 1, 1], power: 1 });
     expect(flow.mesh.visible).toBe(true);
     flow.set({ ...o, look: [0, 0, 0, 0], power: 1 });

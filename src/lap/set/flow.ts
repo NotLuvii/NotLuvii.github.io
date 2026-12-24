@@ -43,8 +43,9 @@ export function wayOf(name: BodyLine, strand = 0): Vec3[] {
 
 export type Flow = {
   mesh: Mesh;
-  /** `look`: how bright each line is. `power`: all of them. `run`: metres driven, which carry the light back. */
-  set(o: { color: Vec3; look: FlowLook; power: number; time: number; run: number }): void;
+  /** `look`: how bright each line is. `power`: all of them. `run`: metres driven, which carry the light back. `tail`: how
+      far behind the car it is seen, in metres. */
+  set(o: { color: Vec3; look: FlowLook; tail: number; power: number; time: number; run: number }): void;
 };
 
 export function buildFlow(): Flow {
@@ -59,17 +60,18 @@ export function buildFlow(): Flow {
     blendSrcAlpha: ZeroFactor,
     blendDstAlpha: OneFactor,
     side: DoubleSide,
-    uniforms: { ...AIR, uColor: { value: new Color() }, uLook: { value: new Vector4() }, uPower: { value: 1 }, uTime: { value: 0 }, uRun: { value: 0 } },
+    uniforms: { ...AIR, uColor: { value: new Color() }, uLook: { value: new Vector4() }, uPower: { value: 1 }, uTime: { value: 0 }, uRun: { value: 0 }, uTail: { value: BEHIND } },
     vertexShader: /* glsl */ `
       attribute vec3 line;
       uniform vec4 uLook;
+      uniform float uTail;
       varying float vFace, vFar, vAlong, vPower, vPhase;
       void main() {
         vAlong = position.z;
         vPhase = line.x * 2.3;
         // Ahead of the nose it gathers out of the dark; behind the tail it thins into it.
         float ahead = 1.0 - smoothstep(2.1, 3.5, position.z);
-        float behind = 1.0 - smoothstep(0.0, 4.6, -1.9 - position.z);
+        float behind = 1.0 - smoothstep(0.0, uTail, -1.9 - position.z);
         vec4 mine = vec4(equal(vec4(line.x), vec4(0.0, 1.0, 2.0, 3.0)));
         vPower = line.y * dot(mine, uLook) * ahead * behind * behind * line.z;
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
@@ -121,11 +123,12 @@ export function buildFlow(): Flow {
   const u = material.uniforms;
   return {
     mesh,
-    set({ color, look, power, time, run }) {
+    set({ color, look, tail, power, time, run }) {
       mesh.visible = power > 0.001 && look.some((v) => v > 0.001);
       u.uColor.value.setRGB(...color);
       u.uLook.value.set(...look);
       u.uPower.value = power;
+      u.uTail.value = tail;
       u.uTime.value = time;
       u.uRun.value = run;
     },

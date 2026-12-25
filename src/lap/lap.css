@@ -766,14 +766,14 @@ html[data-live] .words > :nth-child(n + 4) {
   column-gap: 1.5rem;
 }
 .pill {
-  border-radius: 0.25rem;
+  /* Square, as the labels are. An outline round corners stalls a phone's graphics for a tenth of a second when the first is drawn. */
+  border-radius: 0;
   color: var(--text);
   font-size: 1rem;
 }
 /* Dark enough by itself: a lit board may stand behind it. */
 html[data-live] :is(.stop-f1-simulator, .stop-lap-delta, .stop-vehicle-counter, .stop-pit-lane) .pill:not(.primary) {
   background: rgba(8, 6, 7, 0.62);
-  /* A border, not an inner shadow: the first of those stalled the graphics card for a seventh of a second. */
   border: 1px solid rgba(255, 255, 255, 0.2);
   padding: 0 calc(1.375rem - 1px);
 }

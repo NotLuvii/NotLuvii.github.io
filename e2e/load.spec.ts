@@ -495,3 +495,17 @@ test.describe("the startup screen", () => {
     expect(await page.evaluate(() => localStorage.getItem("lap-sound"))).toBe("off");
   });
 });
+
+test("no button has both an outline and round corners: the first one drawn stalls a phone's graphics", async ({ page }) => {
+  // About a tenth of a second at the first project, measured; with either alone there is none.
+  await page.goto(LAP);
+  await running(page);
+  const both = await page.evaluate(() =>
+    [...document.querySelectorAll(".pill")].filter((el) => {
+      const s = getComputedStyle(el);
+      return parseFloat(s.borderTopLeftRadius) > 0 && (parseFloat(s.borderTopWidth) > 0 || s.boxShadow.includes("inset"));
+    }).map((el) => el.textContent!.trim()),
+  );
+  expect(await page.locator(".pill").count()).toBeGreaterThan(6);
+  expect(both).toEqual([]);
+});

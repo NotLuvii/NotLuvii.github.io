@@ -20,8 +20,8 @@ import { ROW, ROWS } from "./tower";
     screen is wide enough for a set's own screen to stand beside the part, not behind it. */
 export type Moment = { local: number; into: number; left: number; time: number; started: number; lit: number; wide: boolean };
 /** `heat`: how hot the front brakes are there, 0–1. `hush`: how far the light along the car gives way to what is drawn
-    on it, 0–1. */
-export type SetProps = { group: Group; heat?(m: Moment): number; hush?(m: Moment): number; update(m: Moment): void };
+    on it, 0–1. `head`: how much of the project's drawing is drawn, 0–1. */
+export type SetProps = { group: Group; head?(m: Moment): number; heat?(m: Moment): number; hush?(m: Moment): number; update(m: Moment): void };
 
 const METAL = new MeshStandardMaterial({ name: "set:metal", color: 0x17171a, roughness: 0.42, metalness: 0.7 });
 /** Painted matt: what stands by a strong lamp, and would only catch it as a smear. */
@@ -179,7 +179,7 @@ function race(): SetProps {
   const wall = ledPanel(4.3, 2.69, color("f1-simulator"), "screen:f1-simulator", { power: 1.1, pitch: 0.011 });
   const hang = placed(wall, 4.3, 2.69, PARTS["f1-simulator"], { far: 4.4, aside: 0.9, high: 1.62 }, { far: 4.6, aside: 0, high: 2.2 });
   group.add(wall.group);
-  return { group, update: ({ into, left, wide }) => hang(beside(into, left, PANEL), wide) };
+  return { group, head: ({ local }) => played(local, "f1-simulator"), update: ({ into, left, wide }) => hang(beside(into, left, PANEL), wide) };
 }
 
 /** The two laps on the front wheel, as their speeds into a corner, and on the screen beyond; then the timing tower: who
@@ -215,6 +215,7 @@ function delta(): SetProps {
   const close = (m: Moment) => during(m.into, 2 * PANEL, m.left);
   return {
     group,
+    head,
     heat: (m) => laps.heat(head(m)) * during(m.into, PANEL, m.left),
     update(m) {
       hang(beside(m.into, m.left, PANEL) * (1 - close(m)), m.wide);
@@ -288,6 +289,7 @@ function traffic(): SetProps {
   group.add(mark);
   return {
     group,
+    head: ({ local }) => played(local, "vehicle-counter"),
     update({ into, left, wide }) {
       hang(beside(into, left, PANEL), wide);
       views.forEach((v, i) => v.set({ head: clamp01((into - PANEL + 0.05) / 0.4) * (1 - 0.95 * during(into, 2 * PANEL, left)), power: i === Number(wide) ? during(into, PANEL, left) : 0, close: 0 }));
@@ -320,10 +322,13 @@ function pits(): SetProps {
   const n = pit.length;
   /** Where the air leaves the rear wing many ways, the light behind the car would be a second answer. */
   const last = 2 * PANEL * (n - 1);
+  const head = ({ local }: Moment) => clamp01((local * n - projectAt(local, n) - PIT_READ[0] + 0.03) / (PIT_READ[1] - PIT_READ[0]));
   return {
     group,
+    head,
     hush: (m) => 0.85 * during(m.into - last, PANEL, m.left),
-    update({ local, into, left, wide }) {
+    update(m) {
+      const { local, into, left, wide } = m;
       const k = projectAt(local, n);
       const { at, turn } = places[k][Number(wide)];
       const here = into - 2 * PANEL * k;
@@ -331,8 +336,7 @@ function pits(): SetProps {
       panel.group.position.set(at[0], at[1] + LIFT * (1 - down), at[2]);
       panel.group.visible = down > 0;
       panel.group.rotation.y = turn;
-      const read = clamp01((local * n - k - PIT_READ[0] + 0.03) / (PIT_READ[1] - PIT_READ[0]));
-      drawings.forEach((d, i) => d.set({ head: read, power: i === k ? during(here, PANEL, k === n - 1 ? left : 2 * PANEL - here + 0.7) : 0, close: 0 }));
+      drawings.forEach((d, i) => d.set({ head: head(m), power: i === k ? during(here, PANEL, k === n - 1 ? left : 2 * PANEL - here + 0.7) : 0, close: 0 }));
     },
   };
 }

@@ -206,6 +206,34 @@ test.describe("the screens and their models", () => {
   });
 });
 
+test.describe("the projects' places", () => {
+  const place = (page: Page) => page.evaluate(() => window.__lap!.set()?.place ?? null);
+  const go = (page: Page, id: string) => page.evaluate((id) => document.getElementById(id)!.scrollIntoView({ behavior: "instant" }), id);
+
+  test("each sector stands in its own, and the paddock in none", async ({ page }) => {
+    await page.goto(LAP);
+    await running(page);
+    for (const stop of ["lap-delta", "vehicle-counter", "f1-simulator"]) {
+      await go(page, stop);
+      await page.evaluate(() => scrollBy({ top: innerHeight, behavior: "instant" }));
+      await expect.poll(() => place(page), { timeout: 30_000 }).toBe(stop);
+    }
+    await go(page, "paddock");
+    await page.evaluate(() => scrollBy({ top: innerHeight, behavior: "instant" }));
+    await expect.poll(() => place(page), { timeout: 20_000 }).toBeNull();
+  });
+
+  test("the lap runs without them when they don't come", async ({ page }) => {
+    await page.route("**/assets/places-*.js", (r) => r.abort());
+    await page.goto(LAP);
+    await running(page);
+    await settled(page);
+    await go(page, "lap-delta");
+    await expect.poll(() => page.evaluate(() => window.__lap!.screens()!["lap-delta"].drawn), { timeout: 30_000 }).toBeGreaterThan(0);
+    expect(await place(page)).toBeNull();
+  });
+});
+
 /** Scrolls half a screen a second, up and down the lap (or its first `screens`), until `done` holds in the
     page (or time runs out). */
 const driveUntil = (page: Page, done: string, seconds: number, screens = Infinity) =>

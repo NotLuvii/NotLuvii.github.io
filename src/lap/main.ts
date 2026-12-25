@@ -21,7 +21,7 @@ import type { Pose } from "./keyframes";
 import { KEYFRAMES, LINES, PATH } from "./path";
 import { Progress, Spring2 } from "./progress";
 import { createStage, type Stage } from "./stage";
-import { chooseTier, type Tier } from "./tier";
+import { isLight, chooseTier, type Tier } from "./tier";
 import { createWatchdog } from "./watchdog";
 import { mountLoader } from "./loading/loader";
 import { lapParts, readSizes } from "./loading/parts";
@@ -347,6 +347,12 @@ function boot() {
         stage.stale = true;
       })
       .catch((e: unknown) => console.warn("The screens didn't load, so they stay dark.", e));
+  /** The projects' places, in a chunk of their own too. */
+  const loadPlacesLater = () =>
+    import("./set/places")
+      .then(({ buildPlaces }) => world.places(buildPlaces(isLight(tier)), stage.compile))
+      .then(() => void (stage.stale = true))
+      .catch((e: unknown) => console.warn("The projects' places didn't load, so the car stands in the dark.", e));
   // After a lost GPU context, what was made on it is made again.
   canvas.addEventListener("webglcontextrestored", () => {
     world.refresh();
@@ -410,6 +416,7 @@ function boot() {
       passesIn = true;
       loadPassesLater();
       void loadScreensLater();
+      void loadPlacesLater();
     });
   };
 

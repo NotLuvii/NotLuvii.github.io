@@ -98,7 +98,7 @@ There are two pages, and each links to the other:
 - **Loading by chapter.** Models and surfaces load two parts at a time, the visitor's chapter first
   and then ahead in lap order (`src/lap/loading/`). A bar counts the first chapter's real bytes, and the
   scene appears when they're in, or 3 s after the first frame at the latest.
-- **Recordings that never hold a frame up.** A recording's frames are kept as the small files they came as; a worker unpacks
+- **Recordings that never hold a frame up.** A recording's frames are kept as the small files they came as; a worker fetches them and unpacks
   the two the reader is about to need (`src/lap/reel.ts`, `src/lap/set/unpack.worker.ts`).
 - **Quality to suit the device.** Phones start at the low tier and desktops at the medium one
   (`src/lap/tier.ts`). If frames stay slow while the lap moves, it drops a tier at a time, and if even the

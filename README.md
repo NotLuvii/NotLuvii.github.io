@@ -44,10 +44,15 @@ There are two pages, and each links to the other:
   the resume; the air leaving the rear wing many ways, for the price guess. A line of words says why, with a line drawn
   to the part (`src/lap/pins.ts`).
 - **Seven sets, one car, on black.** `src/lap/set/sets.ts` gives each chapter its hue, floor, lamps and what the
-  car does; `src/lap/set/` builds them. There is no scenery and no horizon: backgrounds are black, and a chapter's
+  car does; `src/lap/set/` builds them. Backgrounds are black, and a chapter's
   colour is only in its lights. The hues are the ones a race is read by: the start lights' red, caution's yellow, the pit
   wall's blue, go's green, the fastest lap's purple, all a little muted, with embers at the finish. The paddock is the
   exception, and all white (`src/lap/set/room.ts`).
+- **A place for each project.** Round the car stands somewhere that does what the project does: a circuit at night for
+  the race simulator, a wind tunnel for Lap Delta, a wet street with traffic for the vehicle counter, trackside warning
+  panels for the scam detector, a garage where every tool has its outline for the resume, and a pit wall whose monitors
+  show the recording for the price guess (`src/lap/set/places.ts`, made of the plain shapes in `src/lap/set/kit.ts`). Each is one
+  or two draws, close by, and gone into black a few metres on. Unit tests keep them clear of the car and the camera.
 - **Light along the bodywork.** The lines of light hold to the car's own lines, from the nose to the tail and off it, as
   smoke does in a wind tunnel, in bursts that run while nobody scrolls (`src/lap/set/flow.ts`). They are traced off the model by `npm run bodylines`. What is
   loose of them goes where the air does: back as the car drives, up as it falls, down after it as it lands
@@ -93,6 +98,8 @@ There are two pages, and each links to the other:
 - **Loading by chapter.** Models and surfaces load two parts at a time, the visitor's chapter first
   and then ahead in lap order (`src/lap/loading/`). A bar counts the first chapter's real bytes, and the
   scene appears when they're in, or 3 s after the first frame at the latest.
+- **Recordings that never hold a frame up.** A recording's frames are kept as the small files they came as; a worker unpacks
+  the two the reader is about to need (`src/lap/reel.ts`, `src/lap/set/unpack.worker.ts`).
 - **Quality to suit the device.** Phones start at the low tier and desktops at the medium one
   (`src/lap/tier.ts`). If frames stay slow while the lap moves, it drops a tier at a time, and if even the
   lightest can't keep up it offers the basic portfolio, once a visit (`src/lap/watchdog.ts`).

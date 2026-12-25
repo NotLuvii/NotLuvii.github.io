@@ -86,18 +86,19 @@ export function placeMaterial(hue: Vec3, lamp: { at: Vec3; color: Vec3 }): Shade
     blendDst: OneMinusSrcAlphaFactor,
     blendSrcAlpha: ZeroFactor,
     blendDstAlpha: OneFactor,
-    uniforms: { ...AIR, uHue: { value: new Vector3(...hue) }, uLamp: { value: new Vector3(...lamp.at) }, uLampColor: { value: new Vector3(...lamp.color) }, uSolid: { value: 0 }, uTime: { value: 0 }, uHead: { value: 0 }, uKeep: { value: [0, 0] } },
+    uniforms: { ...AIR, uHue: { value: new Vector3(...hue) }, uLamp: { value: new Vector3(...lamp.at) }, uLampColor: { value: new Vector3(...lamp.color) }, uSolid: { value: 0 }, uTime: { value: 0 }, uHead: { value: 0 }, uCross: { value: 1 }, uKeep: { value: [0, 0] } },
     vertexShader: /* glsl */ `
       attribute vec3 skin, glow, does;
-      uniform float uTime, uHead;
+      uniform float uTime, uHead, uCross;
       varying vec3 vSkin, vGlow, vAt, vN;
       varying vec4 vClip;
-      varying float vFar;
+      varying float vFar, vThere;
       void main() {
         vec3 p = position;
         // A thing that goes by comes round again out of the dark.
         if (does.z != 0.0) p.x += mod(does.y + does.z * uTime + ${LAP / 2}.0, ${LAP}.0) - ${LAP / 2}.0;
         float lit = does.x > 0.0 ? mix(0.1, 1.0, smoothstep(does.x - 0.02, does.x + 0.02, uHead)) : does.x < 0.0 ? smoothstep(0.86, 1.0, sin(uTime * (0.9 - does.x) + does.x * 91.0)) : 1.0;
+        vThere = does.z != 0.0 ? uCross : 1.0;
         vSkin = skin;
         vGlow = glow * lit;
         vAt = p;
@@ -111,7 +112,7 @@ export function placeMaterial(hue: Vec3, lamp: { at: Vec3; color: Vec3 }): Shade
       uniform float uSolid;
       varying vec3 vSkin, vGlow, vAt, vN;
       varying vec4 vClip;
-      varying float vFar;
+      varying float vFar, vThere;
       ${VEIL}
       ${KEEP}
       vec3 from(vec3 at, vec3 n) { vec3 d = at - vAt; float r = dot(d, d); return vec3((0.25 + 0.75 * max(dot(n, d) / sqrt(r), 0.0)) / (5.0 + r)); }
@@ -119,7 +120,7 @@ export function placeMaterial(hue: Vec3, lamp: { at: Vec3; color: Vec3 }): Shade
         vec3 n = normalize(gl_FrontFacing ? vN : -vN);
         vec3 c = vSkin * (from(vec3(0.0, 0.8, 0.0), n) * (uHue * 30.0 + 2.5) + from(uLamp, n) * uLampColor);
         c += vGlow * mix(1.0, keep(vClip), 0.85);
-        gl_FragColor = vec4(c, uSolid * (1.0 - veil(vFar)));
+        gl_FragColor = vec4(c, uSolid * vThere * (1.0 - veil(vFar)));
         #include <colorspace_fragment>
       }`,
   });

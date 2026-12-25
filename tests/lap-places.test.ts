@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { lap, pit } from "../src/content";
 import { globalT, PANEL, SPANS, type StopId } from "../src/lap/chapters";
 import { PATH } from "../src/lap/path";
-import { buildPlaces, PLACES, placesAt } from "../src/lap/set/places";
+import { passageAt } from "../src/lap/look/passage";
+import { buildPlaces, crossing, PLACES, placesAt } from "../src/lap/set/places";
 
 /* Where each project is shown: a place of its own round the car, still in the dark. */
 
@@ -25,6 +26,22 @@ describe("the projects' places", () => {
 
   it("one that changes while the car stands still does so in the dark inside the car", () => {
     for (const stop of ["lap-delta", "vehicle-counter"] as const) for (const x of [-0.01, 0.01]) expect(Math.max(...Object.values(placesAt(at(stop, x)))), `${stop} ${x}`).toBeLessThan(0.1);
+  });
+
+  it("one the car drives out of goes by it, once the way across is clear; one it drives into comes up as it stops", () => {
+    const out = (d: number) => at("vehicle-counter", SPANS["vehicle-counter"] - d);
+    const zOf = (t: number) => passageAt(t).sets.find((s) => s.id === "vehicle-counter")!.z;
+    let seen = 0;
+    for (let d = 0.8; d > 0; d -= 0.02) {
+      const t = out(d);
+      const z = zOf(t);
+      if (z > -20) expect(placesAt(t)["vehicle-counter"], `${z} m on`).toBe(1);
+      // The first of the roads across is 9 m ahead, and the car's nose 2.5.
+      if (z < -5) (expect(crossing(t), `${z} m on`).toBe(0), seen++);
+    }
+    expect(seen).toBeGreaterThan(3);
+    expect(crossing(at("vehicle-counter", PANEL))).toBe(1);
+    expect(placesAt(at("pit-lane", -0.1))["scam-detection"]).toBe(0);
   });
 
   for (const light of [false, true]) {

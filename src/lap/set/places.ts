@@ -32,9 +32,15 @@ export function placesAt(t: number): Record<string, number> {
       const set = way.sets.find((s) => s.id === p.stop);
       if (!set || (p.stop === "pit-lane" && i - here !== project)) return [p.id, 0];
       // One the car drives into comes up round it as it stops: it would have to go through it else.
-      return [p.id, (1 - way.inside) * Math.min(1, Math.max(0, 1 - Math.abs(set.z) / 5))];
+      return [p.id, (1 - way.inside) * Math.min(1, Math.max(0, 1 - set.z / 5))];
     }),
   );
+}
+
+/** How much of the traffic is on the road across, 0–1: it is clear by the time the car drives over it. */
+export function crossing(t: number): number {
+  const z = passageAt(t).sets.find((s) => s.id === "vehicle-counter")?.z ?? 0;
+  return Math.min(1, Math.max(0, 1 - Math.abs(z) / 4));
 }
 
 const times = (c: Vec3, k: number): Vec3 => [c[0] * k, c[1] * k, c[2] * k];
@@ -414,6 +420,7 @@ export function buildPlaces(light: boolean): Places {
         const u = p.material.uniforms;
         u.uSolid.value = p.solid * shade;
         u.uTime.value = time;
+        u.uCross.value = crossing(t);
         u.uHead.value = to > 0 ? head : 1;
         u.uKeep.value = keep;
         p.also?.(time);

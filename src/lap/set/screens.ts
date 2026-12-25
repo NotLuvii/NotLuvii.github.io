@@ -1,17 +1,20 @@
-import { type Group, Mesh, type ShaderMaterial, type CanvasTexture } from "three";
+import { type Group, Mesh, type ShaderMaterial, type Texture } from "three";
 import { lap } from "../../content";
-import { countsAt, frameUrl, loadOrder, nearest, viewAt, type Form, type Manifest } from "../../sequence";
+import { countsAt, frameUrl, loadOrder, viewAt, type Form, type Manifest } from "../../sequence";
 import { chapterAt } from "../chapters";
+import { createReel, type Reel } from "../reel";
 import { canvasSize, coverRect, READING, screenFrame, type ToolStop } from "../screens";
 import type { Tier } from "../tier";
-import { panelTexture } from "./led";
+import { pictureTexture } from "./led";
 import { paintTower, rowsLit, towerRows, type Row, type Tower } from "./tower";
+import { createUnpacker } from "./unpack";
 
 /* The recordings on the lap's screens, in a chunk of their own after the first chapter's parts: each tool on
    the LED wall of its set, and the pit lane's three on one that moves between them. Each plays across its chapter's
    reading window, scrubbed by the lap. A recording's frames load only while the reader is within one chapter
-   of it, and are let go two chapters away; a screen shows the nearest frame it has, or stays dark. A
-   screen's canvas is redrawn, and its texture uploaded, only when what it shows changes. */
+   of it, and are let go two chapters away; a screen shows the nearest frame it has, or stays dark. They are
+   unpacked by a worker, just ahead of the reader (reel.ts), and a screen's texture is uploaded only when what it
+   shows changes. */
 
 export type ScreenState = { frame: number; loaded: number; frames: number; drawn: number; counts?: { car: number; bus: number; truck: number } };
 
@@ -28,18 +31,19 @@ type Screen = {
   stop: ToolStop;
   name: string;
   index: number;
-  canvas: HTMLCanvasElement;
-  ctx: CanvasRenderingContext2D;
-  texture: CanvasTexture;
+  face: ShaderMaterial;
+  texture?: Texture;
+  reel: Reel<ImageBitmap>;
   form?: Form;
   manifest?: Promise<void>;
-  images: (HTMLImageElement | undefined)[];
+  files: (Blob | undefined)[];
+  /** Stops what is still being fetched. */
+  halt?: AbortController;
   ready: boolean[];
   /** Bumped when the frames are let go: a load that finishes after that is dropped. */
   generation: number;
   loading: boolean;
   shown: number;
-  dirty: boolean;
   drawn: number;
 };
 
@@ -50,6 +54,7 @@ export function createScreens(world: Group, tier: Tier, base: string) {
   let tower: { rows: Row[]; paint: Tower; lit: number } | undefined;
   let found: Row[] | undefined;
   const screens: Screen[] = [];
+  const unpacker = createUnpacker();
   /** The tower needs both its model and what the recording found, in whichever order they come. */
   function raiseTower() {
     const prop = found && !tower ? world.getObjectByName("tower-row-0")?.parent : undefined;
@@ -59,16 +64,14 @@ export function createScreens(world: Group, tier: Tier, base: string) {
   function addScreen(t: (typeof TOOLS)[number]) {
     const mesh = world.getObjectByName(`screen:${t.stop}`);
     if (!(mesh instanceof Mesh)) return;
-    const [w, h] = canvasSize(tier);
-    const canvas = document.createElement("canvas");
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext("2d")!;
-    ctx.fillStyle = "#000";
-    ctx.fillRect(0, 0, w, h);
-    const texture = panelTexture(canvas, `recording:${t.name}`);
-    (mesh.material as ShaderMaterial).uniforms.map.value = texture;
-    screens.push({ ...t, index: stops.indexOf(t.stop), canvas, ctx, texture, images: [], ready: [], generation: 0, loading: false, shown: -1, dirty: false, drawn: 0 });
+    const s: Screen = { ...t, index: stops.indexOf(t.stop), face: mesh.material as ShaderMaterial, reel: createReel((f) => open(s, f)), files: [], ready: [], generation: 0, loading: false, shown: -1, drawn: 0 };
+    screens.push(s);
+  }
+  const size = canvasSize(tier);
+  function open(s: Screen, f: number): Promise<ImageBitmap> {
+    const form = s.form!;
+    const frame: [number, number] = [form.width, form.height];
+    return unpacker.unpack({ file: s.files[f]!, frame, view: coverRect(frame, viewAt(form, f), size[0] / size[1]), size });
   }
 
   /** Puts a screen on every face that has come and has none yet, and the rows on the tower. */
@@ -107,51 +110,41 @@ export function createScreens(world: Group, tier: Tier, base: string) {
     void fetchManifest(s).then(() => {
       const form = s.form;
       if (!form || generation !== s.generation) return;
-      s.images = new Array(form.frames);
+      s.files = new Array(form.frames);
       s.ready = new Array(form.frames).fill(false);
+      const stop = (s.halt = new AbortController());
       const queue = loadOrder(form.frames);
-      const next = () => {
+      const next = async (): Promise<void> => {
         const i = queue.shift();
         if (i === undefined || generation !== s.generation) return;
-        const img = new Image();
-        img.decoding = "async";
-        s.images[i] = img;
-        const done = (ok: boolean) => {
-          if (generation !== s.generation) return;
-          if (ok) s.ready[i] = true;
-          else s.images[i] = undefined;
-          next();
-        };
-        img.onload = () => done(true);
-        img.onerror = () => done(false);
-        img.src = `${base}${frameUrl(s.name, "desktop", i)}`;
+        const file = await fetch(`${base}${frameUrl(s.name, "desktop", i)}`, { signal: stop.signal })
+          .then((r) => (r.ok ? r.blob() : undefined))
+          .catch(() => undefined);
+        if (generation !== s.generation) return;
+        s.files[i] = file;
+        s.ready[i] = !!file;
+        return next();
       };
-      for (let k = 0; k < CONCURRENCY; k++) next();
+      for (let k = 0; k < CONCURRENCY; k++) void next();
     });
   }
 
-  /** Lets a recording's frames go: what's in flight stops, what's in is dropped. The canvas keeps its picture. */
+  /** Lets a recording's frames go: what's in flight stops, what's in is dropped. The screen keeps its picture. */
   function release(s: Screen) {
     if (!s.loading) return;
     s.generation++;
     s.loading = false;
-    for (const img of s.images) if (img && !img.complete) img.src = "";
-    s.images = [];
+    s.halt?.abort();
+    s.reel.clear();
+    s.files = [];
     s.ready = [];
   }
 
-  function draw(s: Screen, f: number) {
-    const form = s.form!;
-    const img = s.images[f]!;
-    const { canvas, ctx } = s;
-    const sx = img.naturalWidth / form.width || 1;
-    const sy = img.naturalHeight / form.height || 1;
-    const { width: w, height: h } = canvas;
-    const r = coverRect([form.width, form.height], viewAt(form, f), w / h);
-    ctx.drawImage(img, r[0] * sx, r[1] * sy, r[2] * sx, r[3] * sy, 0, 0, w, h);
+  function draw(s: Screen, frame: number, picture: ImageBitmap) {
+    if (s.texture) s.texture.image = picture;
+    else s.face.uniforms.map.value = s.texture = pictureTexture(picture, `recording:${s.name}`);
     s.texture.needsUpdate = true;
-    s.shown = f;
-    s.dirty = false;
+    s.shown = frame;
     s.drawn++;
   }
 
@@ -168,9 +161,9 @@ export function createScreens(world: Group, tier: Tier, base: string) {
         const form = s.form;
         if (!form || !s.ready.length) continue;
         const want = index < s.index ? 0 : index > s.index ? form.frames - 1 : screenFrame(s.stop, local, form);
-        const f = nearest(s.ready, want);
-        if (f < 0 || (f === s.shown && !s.dirty)) continue;
-        draw(s, f);
+        const next = s.reel.want(want, s.ready);
+        if (!next) continue;
+        draw(s, next.frame, next.picture);
         changed = true;
       }
       if (tower) {
@@ -183,10 +176,6 @@ export function createScreens(world: Group, tier: Tier, base: string) {
     /** The tower's rows and how many are lit (null until the recording says what it found). */
     tower(): { rows: Row[]; lit: number } | null {
       return tower ? { rows: tower.rows, lit: tower.lit } : null;
-    },
-    /** Redraws every screen's picture at the next update (after the GPU context comes back). */
-    refresh() {
-      for (const s of screens) if (s.shown >= 0) s.dirty = true;
     },
     state(): Record<ToolStop, ScreenState> {
       const out = {} as Record<ToolStop, ScreenState>;
@@ -202,8 +191,9 @@ export function createScreens(world: Group, tier: Tier, base: string) {
     dispose() {
       for (const s of screens) {
         release(s);
-        s.texture.dispose();
+        s.texture?.dispose();
       }
+      unpacker.dispose();
       tower?.paint.dispose();
     },
   };

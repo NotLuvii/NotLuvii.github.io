@@ -347,11 +347,11 @@ function boot() {
         stage.stale = true;
       })
       .catch((e: unknown) => console.warn("The screens didn't load, so they stay dark.", e));
-  // After a lost GPU context, the screens draw their pictures again.
+  // After a lost GPU context, what was made on it is made again.
   canvas.addEventListener("webglcontextrestored", () => {
     world.refresh();
     if (firstIn) reflectAhead();
-    screens?.refresh();
+    stage.stale = true;
   });
   const programs = () => (stage.renderer.info.programs ?? []) as { id: number; name: string }[];
 

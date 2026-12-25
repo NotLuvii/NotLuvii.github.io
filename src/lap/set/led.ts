@@ -1,4 +1,4 @@
-import { BoxGeometry, CanvasTexture, Color, Group, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshStandardMaterial, PlaneGeometry, ShaderMaterial, SRGBColorSpace, type Texture } from "three";
+import { BoxGeometry, CanvasTexture, Color, Group, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshStandardMaterial, PlaneGeometry, ShaderMaterial, SRGBColorSpace, Texture } from "three";
 import { AIR, dissolve, VEIL } from "./air";
 
 /* An LED wall, as stands beside a track: lamps in rows, seen when close, that turn into a picture when not.
@@ -84,8 +84,10 @@ export function ledPanel(w: number, h: number, hue: Color, name: string, o: { po
 }
 
 /** A canvas as a panel's picture. */
-export function panelTexture(canvas: HTMLCanvasElement, name: string): CanvasTexture {
-  const t = new CanvasTexture(canvas);
+export const panelTexture = (canvas: HTMLCanvasElement, name: string): CanvasTexture => dressed(new CanvasTexture(canvas), name);
+/** And an unpacked picture. */
+export const pictureTexture = (picture: ImageBitmap, name: string): Texture => dressed(new Texture(picture as unknown as HTMLImageElement), name);
+function dressed<T extends Texture>(t: T, name: string): T {
   t.name = name;
   t.colorSpace = SRGBColorSpace;
   t.flipY = false;

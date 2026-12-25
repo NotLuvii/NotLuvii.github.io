@@ -586,6 +586,25 @@ test.describe("the running lap", () => {
     await ctx.close();
   });
 
+  /** How bright the picture is in each of 16 × 16 parts of it, 0–255. */
+  const blocks = (page: Page) =>
+    page.evaluate(
+      () =>
+        new Promise<number[]>((resolve) => {
+          window.__lap!.redraw();
+          requestAnimationFrame(() => {
+            const c = document.createElement("canvas");
+            c.width = c.height = 128;
+            const x = c.getContext("2d")!;
+            x.drawImage(document.getElementById("gl") as HTMLCanvasElement, 0, 0, 128, 128);
+            const d = x.getImageData(0, 0, 128, 128).data;
+            const sums = new Array<number>(256).fill(0);
+            for (let i = 0; i < 128 * 128; i++) sums[((i >> 10) << 4) + ((i & 127) >> 3)] += (d[4 * i] + d[4 * i + 1] + d[4 * i + 2]) / 192;
+            resolve(sums);
+          });
+        }),
+    );
+
   for (const q of ["low", "med"]) {
   test(`losing the WebGL context keeps the text, and rendering comes back (q=${q})`, async ({ page }) => {
     test.slow();
@@ -610,6 +629,7 @@ test.describe("the running lap", () => {
     await page.evaluate(() => window.__lap!.redraw());
     await page.waitForTimeout(300);
     const before = await canvasStats(page);
+    const picture = await blocks(page);
     await page.evaluate(() => {
       const ext = (document.getElementById("gl") as HTMLCanvasElement).getContext("webgl2")!.getExtension("WEBGL_lose_context")!;
       (window as unknown as { __lose: WEBGL_lose_context }).__lose = ext;
@@ -622,8 +642,10 @@ test.describe("the running lap", () => {
     // The same view as before the loss, give or take a little.
     const after = await canvasStats(page);
     expect(Math.abs(after.mean - before.mean), JSON.stringify({ before, after })).toBeLessThan(before.mean * 0.1 + 2);
-    // The screens draw their pictures again, at the same frame.
-    await expect.poll(async () => (await screen(page, "f1-simulator"))!.drawn).toBeGreaterThan(shown.drawn);
+    // The screens show their pictures again, at the same frame: nowhere is the view another.
+    await expect
+      .poll(async () => { const now = await blocks(page); return Math.max(...now.map((v, i) => Math.abs(v - picture[i]))); }, { timeout: 20_000 })
+      .toBeLessThan(6);
     expect((await screen(page, "f1-simulator"))!.frame).toBe(shown.frame);
     expect(errors).toEqual([]);
   });

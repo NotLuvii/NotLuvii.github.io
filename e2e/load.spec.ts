@@ -28,7 +28,7 @@ test.describe("loading by chapter", () => {
   test("the whole lap still arrives", async ({ page }) => {
     test.slow();
     let decoders = 0;
-    page.on("worker", () => decoders++);
+    page.on("worker", (w) => (decoders += Number(!w.url().includes("/unpack.worker"))));
     await page.goto(LAP);
     await running(page);
     await expect
@@ -37,9 +37,9 @@ test.describe("loading by chapter", () => {
     const parts = await page.evaluate(() => window.__lap!.parts());
     expect(Object.keys(parts).length).toBeGreaterThan(0);
     expect(Object.entries(parts).filter(([, s]) => s !== "loaded")).toEqual([]);
-    // With everything in, the texture decoder and its worker are let go.
+    // With everything in, the texture decoder and its worker are let go. The recordings' own stays, for the whole lap.
     expect(decoders).toBeGreaterThan(0);
-    await expect.poll(() => page.workers().length).toBe(0);
+    await expect.poll(() => page.workers().filter((w) => !w.url().includes("/unpack.worker")).length).toBe(0);
   });
 });
 

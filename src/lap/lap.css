@@ -353,6 +353,14 @@ html[data-intro=""] .wordmark,
 html[data-intro=""] .map {
   visibility: hidden;
 }
+/* Where there is liquid behind the pointer, it runs here too: the picture is the startup screen's own black for as long
+   as it is up (src/lap/main.ts), so its sheet can be clear. The page behind it is there all the same. */
+html[data-intro=""][data-liquid] .intro-sheet {
+  background: none;
+}
+html[data-intro=""][data-liquid] :is(#track, .veil, .act) {
+  opacity: 0;
+}
 .intro-run {
   --lean: 24vh;
   position: absolute;
@@ -571,9 +579,13 @@ html[data-intro="going"] .intro-run {
   position: sticky;
   top: 0;
   min-height: 100svh;
-  padding: calc(var(--hud-h) + 1rem) var(--gutter) calc(var(--map-h) + 1rem);
+  /* Its margins, and where its words stand in it: its page has the same, on a canvas or not. */
+  --over: calc(var(--hud-h) + 1rem);
+  --under: calc(var(--map-h) + 1rem);
+  --stand: center;
+  padding: var(--over) var(--gutter) var(--under);
   display: grid;
-  align-content: center;
+  align-content: var(--stand);
   color: var(--text);
 }
 /* While the lap runs (src/lap/panels.ts): over the scene, one at a time. */
@@ -583,7 +595,8 @@ html[data-live] .panel {
   min-height: 0;
   height: 100svh;
   overflow: clip;
-  opacity: var(--at, 0);
+  /* On its way by the lens it is all there for most of the way. */
+  opacity: min(1, var(--at, 0) * 1.7);
   pointer-events: none;
   /* Over the next stop's section, which has come up the screen by a stop's last panel and would take its clicks. */
   z-index: 1;
@@ -593,7 +606,7 @@ html[data-live] .panel[data-on] :is(a, button, .words > *) {
 }
 /* One longer than the screen starts at its top, and rolls. */
 .panel[data-tall] {
-  align-content: start;
+  --stand: start;
 }
 .words {
   display: grid;
@@ -634,7 +647,7 @@ html[data-live] .panel[data-on] :is(a, button, .words > *) {
 
 /* A project's name along the foot, under the whole of the car: across the screen, not at a side of it. */
 html[data-live] .panel[data-side="foot"] {
-  align-content: end;
+  --stand: end;
 }
 .panel[data-side="foot"] .words {
   max-width: none;
@@ -643,19 +656,49 @@ html[data-live] .panel[data-side="foot"] {
 .panel[data-side="foot"]::before {
   background: linear-gradient(0deg, rgba(var(--shade), 0.8), rgba(var(--shade), 0.62) calc(var(--map-h) + 7rem), rgba(var(--shade), 0) calc(var(--map-h) + 17rem));
 }
-/* The words come in from their own side of the screen, one after another, and go out past it: what doesn't travel
-   by itself (src/lap/glide.ts) moves with the scroll. */
-html[data-live] .words > * {
-  translate: calc((1 - var(--at, 0)) * var(--way, 1) * var(--step, 3rem)) 0;
+/* The page the words are on: as laid out until the lap runs, and then a sheet over the whole screen that turns in depth
+   (src/lap/pages.ts, whose LENS_PX the perspective is). */
+.page {
+  display: contents;
 }
-html[data-live] .words > :nth-child(2) {
-  --step: 6rem;
+html[data-live] .panel {
+  perspective: 1200px;
 }
-html[data-live] .words > :nth-child(3) {
-  --step: 8rem;
+html[data-live] .page {
+  position: absolute;
+  inset: 0;
+  padding: var(--over) var(--gutter) var(--under);
+  display: grid;
+  align-content: var(--stand);
 }
-html[data-live] .words > :nth-child(n + 4) {
-  --step: 10rem;
+/* Where the browser can hand a page over to the picture, it stands on a canvas of its own, which turns as it would
+   (src/lap/panes.ts); once the picture shows it, that isn't seen, but it is still what is pressed and read. */
+.pane,
+.pane-shade {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.pane-shade {
+  pointer-events: none;
+}
+.pane > .page {
+  position: static;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+}
+.pane-shade,
+.panel[data-drawn] .pane {
+  opacity: 0;
+}
+.panel[data-drawn]::before {
+  visibility: hidden;
+}
+/* While the way between two pages is measured (src/lap/glide.ts). */
+html[data-flat] :is(.page, .pane) {
+  transform: none !important;
 }
 
 /* ── The lap's two halves, by name (src/lap/acts.ts): across the screen while the car falls into one, then beside the
@@ -848,7 +891,7 @@ html[data-live] :is(.stop-f1-simulator, .stop-lap-delta, .stop-vehicle-counter, 
 }
 /* The picture has gone to black: the words have the screen to themselves (src/lap/finale.ts). */
 html[data-live] .panel[data-middle]:not([data-tall]) {
-  align-content: center;
+  --stand: center;
 }
 .panel[data-middle] .words {
   margin-inline: auto;
@@ -931,7 +974,7 @@ html[data-live] .panel[data-middle]:not([data-tall]) {
     left: var(--gutter);
   }
   html[data-live] .panel[data-side="whole"] {
-    align-content: stretch;
+    --stand: stretch;
   }
   html[data-live] .panel[data-side="whole"] .words {
     max-width: none;
@@ -1131,7 +1174,8 @@ html[data-live] .panel[data-middle]:not([data-tall]) {
 /* ── Short wide windows: a little closer, so every panel still fits whole ── */
 @media (min-width: 60rem) and (max-height: 37.99rem) {
   .panel {
-    padding-block: calc(var(--hud-h) + 0.382rem) calc(var(--map-h) + 0.382rem);
+    --over: calc(var(--hud-h) + 0.382rem);
+    --under: calc(var(--map-h) + 0.382rem);
   }
   .words {
     gap: 0.618rem;
@@ -1153,7 +1197,7 @@ html[data-live] .panel[data-middle]:not([data-tall]) {
 }
 @media (max-width: 59.99rem) and (orientation: portrait) {
   html[data-live] .panel:not([data-tall]) {
-    align-content: end;
+    --stand: end;
   }
   .panel[data-side="right"] .words {
     margin-left: 0;
@@ -1356,8 +1400,8 @@ html[data-dialog] :is(.cursor, .cursor-dot, .cursor-trail) {
   html[data-live] .words {
     transform: none !important;
   }
-  html[data-live] .words > * {
-    translate: none;
+  html[data-live] .page {
+    display: contents;
   }
   .act {
     display: none;

@@ -3,7 +3,7 @@ import { BLOOM } from "./bloom";
 import type { FxName } from "./fx";
 import { HAZE, HAZE_GLSL, PLUMES } from "./haze";
 import { COMMON } from "./shaders";
-import { SLIP } from "./slip";
+import { LIQUID_GLSL } from "./liquid";
 
 /** Film grain, in display space: its amplitude in the shadows and in the highlights. Fine enough that two
     frames at the same pose differ by more than 3 levels in under 40% of pixels. It changes only on frames
@@ -80,8 +80,13 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
       uDirt: { value: 0 },
       uWarp: { value: 0 },
       uRush: { value: 0 },
-      tSlip: { value: null as Texture | null },
-      uSlip: { value: 0 },
+      tLiquid: { value: null as Texture | null },
+      uCell: { value: new Vector2(1, 1) },
+      uHue: { value: new Vector3(1, 1, 1) },
+      uLiquid: { value: 0 },
+      tLeaves: { value: null as Texture | null },
+      uLeaves: { value: 0 },
+      uCover: { value: new Vector4(0, 0, 0, 0) },
       uFlash: { value: new Vector3(1, 1, 1) },
       uHazeFrom: { value: Array.from({ length: PLUMES }, () => new Vector4()) },
       uHazeTo: { value: Array.from({ length: PLUMES }, () => new Vector4()) },
@@ -111,12 +116,17 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
       uniform float uDirt;
       uniform float uWarp;
       uniform float uRush;
-      uniform sampler2D tSlip;
-      uniform float uSlip;
+      uniform float uLiquid;
+      uniform vec4 uCover;
+      uniform sampler2D tLeaves;
+      uniform float uLeaves;
       uniform vec3 uFlash;
       uniform vec2 uVignette;
       varying vec2 vUv;
       ${COMMON}
+      #ifdef FX_LIQUID
+        ${LIQUID_GLSL}
+      #endif
       #ifdef FX_HAZE
         uniform float uTime;
         ${HAZE_GLSL}
@@ -134,12 +144,16 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
         #endif
         vec2 off = d * uCA * split;
         vec2 from = vUv;
-        #ifdef FX_SLIP
-          // Behind the pointer the picture is drawn along, and its colours come apart.
-          if (uSlip > 0.0) {
-            vec2 air = texture2D(tSlip, vUv).rg * uSlip;
-            from -= air * ${SLIP.bend.toFixed(4)};
-            off += air * ${SLIP.split.toFixed(4)};
+        #ifdef FX_LIQUID
+          // The liquid stands on the glass: what is behind it is seen through a lens, its colours a little apart.
+          vec3 skin = vec3(0.0);
+          float wet = 0.0;
+          if (uLiquid > 0.0) {
+            skin = skinAt(gl_FragCoord.xy / uResolution);
+            wet = smoothstep(0.02, 0.2, skin.z);
+            vec2 lean = skin.xy * wet;
+            from -= lean * 0.2;
+            off += lean * 0.012;
           }
         #endif
         #ifdef FX_HAZE
@@ -201,7 +215,42 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
         #else
           c = clamp(c, 0.0, 1.0);
         #endif
-        c = linearToSrgb(c);
+        // Under the startup screen, and once the finish has gone to black, there is only the liquid to see.
+        c = mix(c, uCover.rgb, uCover.a);
+        // The pages of words, where the picture has them: through the same glass, a little less bent, and their
+        // colours apart in the warp. Laid over it as the browser would, in its own colours.
+        if (uLeaves > 0.0) {
+          vec2 at = gl_FragCoord.xy / uResolution;
+          #ifdef FX_LIQUID
+            at -= skin.xy * wet * 0.05;
+          #endif
+          vec2 apart = d * (0.012 * uWarp);
+          #ifdef FX_LIQUID
+            apart += skin.xy * wet * 0.006;
+          #endif
+          vec4 page = texture2D(tLeaves, at);
+          if (dot(apart, apart) > 1e-9) {
+            vec4 red = texture2D(tLeaves, at + apart), blue = texture2D(tLeaves, at - apart);
+            page = vec4(red.r, page.g, blue.b, (red.a + page.a + blue.a) / 3.0);
+          }
+          vec3 under = linearToSrgb(clamp(c, 0.0, 1.0));
+          c = srgbToLinear(clamp(under * (1.0 - page.a) + page.rgb, 0.0, 1.0));
+        }
+        #ifdef FX_LIQUID
+          if (wet > 0.0) {
+            vec3 n = normalize(vec3(-skin.xy * 7.0, 1.0));
+            // Deep in the middle, a thin bright line where its skin turns down at the edge.
+            float rim = wet * pow(1.0 - n.z, 1.5);
+            // It takes light out of what is bright behind it, and has a little of its own on black.
+            c *= mix(vec3(1.0), 0.2 + 0.8 * uHue, wet * (0.45 + 0.5 * rim));
+            c += uHue * (wet * 0.035 + 1.9 * rim) * (1.0 - 0.9 * dot(c, vec3(0.333)));
+            // Two lamps in it: a long one above, and a soft one from below.
+            float lamp = pow(max(dot(n, normalize(vec3(-0.5, 0.75, 0.62))), 0.0), 46.0);
+            float low = pow(max(dot(n, normalize(vec3(0.6, -0.6, 0.55))), 0.0), 18.0);
+            c += wet * (lamp * vec3(0.95) + low * 0.28 * uHue);
+          }
+        #endif
+        c = linearToSrgb(clamp(c, 0.0, 1.0));
         #ifdef FX_GRAIN
           // Triangular noise, a new pattern each drawn frame; stronger in the shadows, as on film.
           vec2 g = gl_FragCoord.xy + vec2(uSeed * 7.31, uSeed * 3.17);

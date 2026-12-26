@@ -90,6 +90,13 @@ describe("old addresses", () => {
   });
 });
 
+describe("?pages=css", () => {
+  it("keeps the words' pages out of the picture, for comparing the two", () => {
+    expect(parseFlags("?pages=css").pages).toBe("css");
+    for (const other of ["", "?pages", "?pages=x"]) expect(parseFlags(other).pages, other).toBeUndefined();
+  });
+});
+
 describe("?watchdog", () => {
   it("turns the watchdog on where it would be off, or has it take every frame as that slow", () => {
     expect(parseFlags("?watchdog").watchdog).toBe(true);

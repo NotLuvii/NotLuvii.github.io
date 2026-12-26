@@ -1,7 +1,7 @@
 import { createTrail, ribbon, smooth, TRAIL, widths } from "./trail";
 
 /* A cursor for mice, trackpads and pens: a dot where the pointer is, a ring that comes after it and grows over what
-   can be clicked, a line of light where it has been, and sparks at a click (trail.ts; .cursor in lap.css). The
+   can be clicked, a line of light where it has been (or liquid, where the picture can have it: look/liquid.ts), and sparks at a click (trail.ts; .cursor in lap.css). The
    system's own pointer stands in for it while the lap loads, which can hold the page and with it anything the page
    draws; over text fields; and while a sheet is open. It draws only while something of it moves. */
 
@@ -38,7 +38,7 @@ function spot(doc: Document, color: string): HTMLCanvasElement {
 }
 
 /** What a ring over this element should be: a link or button grows it, a text field hides it. */
-function stateOver(el: Element | null): "" | "link" | "text" {
+export function stateOver(el: Element | null): "" | "link" | "text" {
   if (!el) return "";
   if (el.closest("input, textarea, select, [contenteditable]:not([contenteditable=false])")) return "text";
   if (el.closest("a[href], button, label, summary, [role=button]")) return "link";
@@ -107,7 +107,8 @@ export function mountCursor(doc: Document = document): HTMLElement | null {
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     } else if (drawn) ctx.clearRect(...drawn);
     drawn = undefined;
-    const line = smooth(trail.at(now));
+    // Where the picture has liquid behind the pointer (look/liquid.ts), that is its line.
+    const line = html.hasAttribute("data-liquid") ? [] : smooth(trail.at(now));
     const sparks = trail.sparks(now);
     if (line.length < 3 && !sparks.length) return;
     ctx.fillStyle = ctx.strokeStyle = hue;

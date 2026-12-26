@@ -365,7 +365,7 @@ test.describe("the look", () => {
     await open(page, "&q=med");
     await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toContain("dof");
     // (The streaks, the dirt and the occlusion may have arrived after it, too.)
-    expect((await look(page)).passes.filter((n) => !["streaks", "dirt", "ao"].includes(n))).toEqual(["tone", "bloom", "grain", "vignette", "dof", "ca", "warp", "slip", "haze"]);
+    expect((await look(page)).passes.filter((n) => !["streaks", "dirt", "ao"].includes(n))).toEqual(["tone", "bloom", "grain", "vignette", "dof", "ca", "warp", "liquid", "haze"]);
     expect((await canvasStats(page)).spread).toBeGreaterThan(20);
     await open(page, "&q=low");
     await page.waitForTimeout(1000);
@@ -561,7 +561,7 @@ test.describe("the look", () => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(String(e)));
     await open(page, "&q=med");
-    await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toEqual(["tone", "bloom", "grain", "vignette", "ao", "dof", "ca", "warp", "slip", "haze", "streaks", "dirt"]);
+    await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toEqual(["tone", "bloom", "grain", "vignette", "ao", "dof", "ca", "warp", "liquid", "haze", "streaks", "dirt"]);
     expect((await canvasStats(page)).spread).toBeGreaterThan(20);
     await open(page, "&q=low");
     await page.waitForTimeout(1000);

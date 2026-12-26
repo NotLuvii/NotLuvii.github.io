@@ -43,9 +43,9 @@ function stop(id: StopId, beats: Beat[], sheets = "", labelledBy = `${id}-title`
   <section class="stop stop-${id}" id="${id}" data-stop="${stopIndex(id)}" style="--span:${SPANS[id]}" aria-labelledby="${labelledBy}">${beats
     .map(
       (b, i) => `
-    <div class="stick"${b.id ? ` id="${b.id}"` : ""}${id === "pit-lane" ? ` style="flex-grow:${+(panelFrom(id, i + 1) - panelFrom(id, i)).toFixed(3)}"` : ""}><div class="panel" data-side="${sideOf(id, i)}"><div class="words">${b.html}${b.why ? `
+    <div class="stick"${b.id ? ` id="${b.id}"` : ""}${id === "pit-lane" ? ` style="flex-grow:${+(panelFrom(id, i + 1) - panelFrom(id, i)).toFixed(3)}"` : ""}><div class="panel" data-side="${sideOf(id, i)}"><div class="page"><div class="words">${b.html}${b.why ? `
       <p class="why" data-part="${b.why.part}"><strong>${esc(b.why.name)}:</strong> ${esc(b.why.text)}</p>` : ""}
-    </div>${b.why || b.lines ? leaders(b.lines ?? 1) : ""}</div></div>`
+    </div></div>${b.why || b.lines ? leaders(b.lines ?? 1) : ""}</div></div>`
     )
     .join("")}${sheets}
   </section>`;

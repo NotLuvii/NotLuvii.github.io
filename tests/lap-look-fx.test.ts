@@ -4,7 +4,7 @@ import { ALL_FX, fxFor } from "../src/lap/look/fx";
 
 describe("the passes each tier runs", () => {
   it("runs every pass on med and high, in the spec's order", () => {
-    expect(fxFor("med")).toEqual(["tone", "bloom", "grain", "vignette", "ao", "dof", "ca", "warp", "slip", "haze", "streaks", "dirt"]);
+    expect(fxFor("med")).toEqual(["tone", "bloom", "grain", "vignette", "ao", "dof", "ca", "warp", "liquid", "haze", "streaks", "dirt"]);
     expect(fxFor("high")).toEqual(fxFor("med"));
     expect(ALL_FX).toEqual(fxFor("med"));
   });

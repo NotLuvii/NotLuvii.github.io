@@ -19,7 +19,7 @@ export type Director = {
 /** How far the pulse's level may drift before the music is told again. */
 const PULSE_STEP = 0.02;
 
-export function createDirector(sound: Sound, projects: number): Director {
+export function createDirector(sound: Sound): Director {
   let sent: Mood | null = null;
   let last = 0;
   // As if the car had gone: what the finish shows as the sound begins isn't sounded.
@@ -47,7 +47,7 @@ export function createDirector(sound: Sound, projects: number): Director {
       sound.paddock(STOP_IDS[chapterAt(t).index] === "paddock");
       // A sector line crossed is as loud as the crossing was fast; a cut, at full strength.
       const cut = isCut(last, t);
-      for (const cue of cuesBetween(last, t, projects)) sound.play(cue, cue === "sector" && !cut ? speed : 1, projectAt(chapterAt(t).local, projects));
+      for (const cue of cuesBetween(last, t)) sound.play(cue, cue === "sector" && !cut ? speed : 1, projectAt(chapterAt(t).local));
       for (const cue of finishCues(was, launch)) sound.play(cue);
       // The car is back, or on its way back: its launch is undone.
       if (launch.gone < was.gone) sound.hush("launch");

@@ -1,13 +1,13 @@
 import { BoxGeometry, type CanvasTexture, Color, CylinderGeometry, EdgesGeometry, Group, InstancedMesh, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, Quaternion, ShaderMaterial, Vector3 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { lap } from "../../content";
-import { PANEL, type StopId } from "../chapters";
+import { PANEL, panelFrom, type StopId } from "../chapters";
 import { pit } from "../../content";
 import { dissolve } from "./air";
 import type { Vec3 } from "../keyframes";
 import { PARTS, PIT } from "../path";
 import { projectAt } from "../projects";
-import { READING, PIT_READ } from "../screens";
+import { pitRead, READING } from "../screens";
 import { braking, type Drawing, signs, template, view, ways } from "./evidence";
 import { ledPanel, panelTexture } from "./led";
 import { beside, during, HUES, lightsLit, lowered } from "./sets";
@@ -319,24 +319,27 @@ function pits(): SetProps {
   group.add(panel.group);
   const drawings: Drawing[] = [signs, template, ways].map((d) => d(HUES["pit-lane"]));
   for (const d of drawings) group.add(...d.meshes);
-  const n = pit.length;
   /** Where the air leaves the rear wing many ways, the light behind the car would be a second answer. */
-  const last = 2 * PANEL * (n - 1);
-  const head = ({ local }: Moment) => clamp01((local * n - projectAt(local, n) - PIT_READ[0] + 0.03) / (PIT_READ[1] - PIT_READ[0]));
+  const last = pit.length - 1;
+  /** Drawn a moment before the recording gets there. */
+  const head = ({ local }: Moment) => {
+    const [from, to] = pitRead(projectAt(local));
+    return clamp01((local - from) / (to - from) + 0.13);
+  };
   return {
     group,
     head,
-    hush: (m) => 0.85 * during(m.into - last, PANEL, m.left),
+    hush: (m) => 0.85 * during(m.into, panelFrom("pit-lane", 2 * last + 1), m.left),
     update(m) {
       const { local, into, left, wide } = m;
-      const k = projectAt(local, n);
+      const k = projectAt(local);
       const { at, turn } = places[k][Number(wide)];
-      const here = into - 2 * PANEL * k;
-      const down = beside(here, 2 * PANEL - here + 0.5, PANEL) * lowered(into, left);
+      const [name, does, end] = [0, 1, 2].map((b) => panelFrom("pit-lane", 2 * k + b));
+      const down = beside(into - name, end - into + 0.5, does - name) * lowered(into, left);
       panel.group.position.set(at[0], at[1] + LIFT * (1 - down), at[2]);
       panel.group.visible = down > 0;
       panel.group.rotation.y = turn;
-      drawings.forEach((d, i) => d.set({ head: head(m), power: i === k ? during(here, PANEL, k === n - 1 ? left : 2 * PANEL - here + 0.7) : 0, close: 0 }));
+      drawings.forEach((d, i) => d.set({ head: head(m), power: i === k ? during(into, does, k === last ? left : end - into + 0.7) : 0, close: 0 }));
     },
   };
 }

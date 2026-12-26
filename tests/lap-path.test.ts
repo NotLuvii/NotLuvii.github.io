@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { lap, pit } from "../src/content";
-import { BEATS, chapterAt, chapterStart, globalT, isName, TOTAL_SPAN, type StopId } from "../src/lap/chapters";
+import { beatAt, BEATS, chapterAt, chapterStart, globalT, isName, TOTAL_SPAN, type StopId } from "../src/lap/chapters";
 import type { Vec3 } from "../src/lap/keyframes";
 import { isStay, LEAP, passageAt } from "../src/lap/look/passage";
 import { KEYFRAMES, LINES, PATH, PIT } from "../src/lap/path";
@@ -117,7 +117,7 @@ describe("the camera path", () => {
   it("keeps the car in the middle for the projects, and leaves a side of the frame for the words elsewhere", () => {
     stops.forEach((id, i) => {
       for (let b = 0; b < BEATS[id]; b++) {
-        const { shift } = PATH(globalT(i, (b + 0.5) / BEATS[id]));
+        const { shift } = PATH(globalT(i, beatAt(id, b + 0.5)));
         if (id === "paddock" && b === BEATS[id] - 1) expect(Math.abs(shift), "skills").toBeLessThan(0.1);
         // A project's name is under the whole of the car, and its part has the middle of the picture, or nearly.
         else if (isName(id, b)) expect(Math.abs(shift), id).toBeLessThan(0.1);

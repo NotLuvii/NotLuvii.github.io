@@ -1,8 +1,7 @@
-import { pit } from "../../content";
 import { chapterAt, globalT } from "../chapters";
 import { isCut } from "../look/warp";
 import { projectAt } from "../projects";
-import { PIT_READ } from "../screens";
+import { pitRead } from "../screens";
 import { STOP_IDS } from "./mix";
 
 /* The lap's moments that sound (spec 5.7), found between two points of the lap. Pure. */
@@ -23,7 +22,7 @@ export const landingCue = (from: { t: number; since: number }, to: { t: number; 
     result.scam.at), of the 23 of its moment. */
 const VERDICT: [number, number] = [11, 23];
 /** Where that is, in the pit lane's local progress. */
-export const VERDICT_LOCAL = (PIT_READ[0] + ((VERDICT[0] - 0.5) / (VERDICT[1] - 1)) * (PIT_READ[1] - PIT_READ[0])) / pit.length;
+export const VERDICT_LOCAL = pitRead(0)[0] + ((VERDICT[0] - 0.5) / (VERDICT[1] - 1)) * (pitRead(0)[1] - pitRead(0)[0]);
 
 const PIT = STOP_IDS.indexOf("pit-lane");
 const LAST = STOP_IDS.length - 1;
@@ -33,7 +32,7 @@ const LAST = STOP_IDS.length - 1;
     - "finish" arriving at the finish (by a cut too);
     - going forward and not by a cut: "verdict" passing the verdict's frame, "garage" arriving at a project's screen.
     `projects` is how many there are. */
-export function cuesBetween(from: number, to: number, projects: number): Cue[] {
+export function cuesBetween(from: number, to: number): Cue[] {
   if (from === to) return [];
   const a = chapterAt(from);
   const b = chapterAt(to);
@@ -43,8 +42,8 @@ export function cuesBetween(from: number, to: number, projects: number): Cue[] {
     const verdict = globalT(PIT, VERDICT_LOCAL);
     if (from < verdict && to >= verdict) cues.push("verdict");
     if (b.index === PIT) {
-      const g = projectAt(b.local, projects);
-      const was = a.index === PIT ? projectAt(a.local, projects) : -1;
+      const g = projectAt(b.local);
+      const was = a.index === PIT ? projectAt(a.local) : -1;
       if (g >= 0 && g !== was) cues.push("garage");
     }
   }

@@ -2,13 +2,14 @@ import { describe, expect, it } from "vitest";
 import { lap } from "../src/content";
 import { BEATS, globalT, type StopId } from "../src/lap/chapters";
 import { gradeFor, GRADES, NEUTRAL } from "../src/lap/look/grade";
+import { standsAt } from "./lap-stands";
 
 const ids = lap.stops.map((s) => s.id) as StopId[];
 
 describe("the grade per chapter", () => {
   it("is each chapter's own while its panels are read", () => {
     ids.forEach((id, i) => {
-      for (let b = 0; b < BEATS[id]; b++) expect(gradeFor(globalT(i, (b + (b ? 0.45 : 0.55)) / BEATS[id])), id).toBe(GRADES[id]);
+      for (let b = 0; b < BEATS[id]; b++) expect(gradeFor(globalT(i, standsAt(id, b))), id).toBe(GRADES[id]);
     });
   });
 

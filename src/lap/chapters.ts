@@ -3,7 +3,7 @@ import { lap, pit, roles } from "../content";
 /** One stop on the lap: the grid, the three sectors, the pit lane, the paddock and the finish. */
 export type StopId = (typeof lap.stops)[number]["id"];
 
-/** The panels each stop shows, one at a time, each for an equal share of the stop: for a tool, its name with the
+/** The panels each stop shows, one at a time (how long each: LENGTHS): for a tool, its name with the
     whole car, what it does with the part of the car that does the same, and its limits; the first two for each
     project in the pit lane; and a role each. */
 export const BEATS: Record<StopId, number> = {
@@ -20,19 +20,33 @@ export const BEATS: Record<StopId, number> = {
 /** A project's panel, in viewport heights of scrolling. */
 export const PANEL = 1.4;
 
-/** How long each stop lasts, in viewport heights of scrolling: about a turn of the wheel a panel for the
-    tools, whose camera moves on in its own time (swings.ts), and more for the roles; the drive to the next takes some of it (look/passage.ts). Its
-    section is this tall, so the text and the camera stay together. */
-export const SPANS: Record<StopId, number> = {
-  grid: 2.4,
-  "f1-simulator": 3 * PANEL,
-  "lap-delta": 3 * PANEL,
-  "vehicle-counter": 3 * PANEL,
-  "pit-lane": 2 * pit.length * PANEL,
+const each = (stop: StopId, length: number) => Array.from({ length: BEATS[stop] }, () => length);
+/** How long each stop's panels last, in viewport heights of scrolling: about a turn of the wheel each for the
+    tools, whose camera moves on in its own time (swings.ts), and more for the roles; the drive to the next takes some of it (look/passage.ts). */
+const LENGTHS: Record<StopId, number[]> = {
+  grid: [2.4],
+  "f1-simulator": each("f1-simulator", PANEL),
+  "lap-delta": each("lap-delta", PANEL),
+  "vehicle-counter": each("vehicle-counter", PANEL),
+  // Quicker: a name is read at a glance, and what its project does soon after. The first name waits for the car to
+  // come down, and the last project gives way to it as it goes.
+  "pit-lane": pit.flatMap((_, k) => [k === 0 ? 1.2 : 0.7, k === pit.length - 1 ? 1.4 : 1]),
   // Long enough for the skills to be read before the car comes together again.
-  paddock: 1.75 * (roles.length + 2),
-  contact: 2.5,
+  paddock: each("paddock", 1.75),
+  contact: [2.5],
 };
+const sum = (lengths: number[]) => +lengths.reduce((a, b) => a + b, 0).toFixed(6);
+
+/** Where panel `beat` of a stop starts, in screens from the stop's line; with a fraction, a place that far through the panel. */
+export function panelFrom(stop: StopId, beat: number): number {
+  const lengths = LENGTHS[stop];
+  const k = Math.min(lengths.length - 1, Math.floor(beat));
+  return sum(lengths.slice(0, k)) + (beat - k) * lengths[k];
+}
+/** How long each stop lasts, in viewport heights of scrolling. Its section is this tall, so the text and the camera stay together. */
+export const SPANS = Object.fromEntries((Object.keys(LENGTHS) as StopId[]).map((id) => [id, sum(LENGTHS[id])])) as Record<StopId, number>;
+/** The same place as panelFrom's, as the stop's local progress (0 to 1). */
+export const beatAt = (stop: StopId, beat: number) => panelFrom(stop, beat) / SPANS[stop];
 
 /** Whether panel `beat` of a stop is a project's name, over the whole car. */
 export const isName = (stop: StopId, beat: number) => (stop === "pit-lane" ? beat % 2 === 0 : beat === 0 && ["f1-simulator", "lap-delta", "vehicle-counter"].includes(stop));

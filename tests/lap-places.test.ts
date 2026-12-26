@@ -1,7 +1,7 @@
 import { Box3, type Mesh, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { lap, pit } from "../src/content";
-import { globalT, PANEL, SPANS, type StopId } from "../src/lap/chapters";
+import { globalT, PANEL, panelFrom, SPANS, type StopId } from "../src/lap/chapters";
 import { PATH } from "../src/lap/path";
 import { passageAt } from "../src/lap/look/passage";
 import { buildPlaces, crossing, PLACES, placesAt } from "../src/lap/set/places";
@@ -10,7 +10,7 @@ import { buildPlaces, crossing, PLACES, placesAt } from "../src/lap/set/places";
 
 const order = lap.stops.map((s) => s.id) as StopId[];
 const at = (stop: StopId, screens: number) => globalT(order.indexOf(stop), screens / SPANS[stop]);
-const pitAt = (k: number, screens = PANEL) => at("pit-lane", 2 * PANEL * k + screens);
+const pitAt = (k: number) => at("pit-lane", panelFrom("pit-lane", 2 * k + 1));
 
 describe("the projects' places", () => {
   it("are six, one for each project", () => {

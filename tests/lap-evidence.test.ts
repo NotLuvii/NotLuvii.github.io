@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { lap, pit } from "../src/content";
-import { chapterStart, PANEL, SPANS, type StopId } from "../src/lap/chapters";
+import { chapterStart, panelFrom, SPANS, type StopId } from "../src/lap/chapters";
 import { buildSet, type Moment } from "../src/lap/set/build";
 import { LAPS, placeAt, SAMPLE, samples, speedAt } from "../src/lap/set/braking";
 import { braking, SIGNS, signs, template } from "../src/lap/set/evidence";
@@ -84,9 +84,9 @@ describe("a project's drawing in its set", () => {
       expect(drawn(stop, 4), stop).toEqual([]);
     }
     expect(drawn("pit-lane", 1)).toEqual([]);
-    expect(drawn("pit-lane", 2.5)).toEqual(["drawing:signs"]);
-    expect(drawn("pit-lane", 2 * PANEL + 2.5)[0]).toMatch("drawing:frame");
-    expect(drawn("pit-lane", 4 * PANEL + 2)).toEqual(["drawing:ways"]);
+    expect(drawn("pit-lane", panelFrom("pit-lane", 1.5))).toEqual(["drawing:signs"]);
+    expect(drawn("pit-lane", panelFrom("pit-lane", 3.5))[0]).toMatch("drawing:frame");
+    expect(drawn("pit-lane", panelFrom("pit-lane", 5.3))).toEqual(["drawing:ways"]);
   });
 });
 

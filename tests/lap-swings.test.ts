@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { lap, pit } from "../src/content";
-import { BEATS, chapterStart, globalT, TOTAL_SPAN, type StopId } from "../src/lap/chapters";
+import { beatAt, chapterStart, globalT, TOTAL_SPAN, type StopId } from "../src/lap/chapters";
 import type { Vec3 } from "../src/lap/keyframes";
 import { isDrop, isStay, passageAt } from "../src/lap/look/passage";
 import { LINES, PATH } from "../src/lap/path";
@@ -10,7 +10,7 @@ const ids = lap.stops.map((s) => s.id) as StopId[];
 const LANE = ids.indexOf("pit-lane");
 const SECTORS: StopId[] = ["f1-simulator", "lap-delta", "vehicle-counter"];
 const at = (id: StopId, screens: number) => chapterStart(ids.indexOf(id)) + screens / (TOTAL_SPAN - 1);
-const line = (id: StopId, b: number) => globalT(ids.indexOf(id), b / BEATS[id]);
+const line = (id: StopId, b: number) => globalT(ids.indexOf(id), beatAt(id, b));
 const sub = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 describe("the car stays where it landed, through the sectors", () => {

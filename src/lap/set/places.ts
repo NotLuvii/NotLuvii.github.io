@@ -1,7 +1,7 @@
 import { CircleGeometry, CylinderGeometry, Group, type IUniform, Mesh, PlaneGeometry, RingGeometry, type ShaderMaterial } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { pit } from "../../content";
-import { chapterAt, PANEL, SPANS, type StopId } from "../chapters";
+import { chapterAt, panelFrom, SPANS, type StopId } from "../chapters";
 import type { Vec3 } from "../keyframes";
 import { passageAt } from "../look/passage";
 import { projectAt } from "../projects";
@@ -16,7 +16,7 @@ import { HUES } from "./sets";
 export type Place = { id: string; stop: StopId; /** Where it stands in its stop, in screens. */ from: number; to: number };
 export const PLACES: Place[] = [
   ...(["f1-simulator", "lap-delta", "vehicle-counter"] as const).map((id) => ({ id, stop: id, from: 0, to: SPANS[id] })),
-  ...pit.map((p, k) => ({ id: p.id, stop: "pit-lane" as const, from: 2 * PANEL * k, to: 2 * PANEL * (k + 1) })),
+  ...pit.map((p, k) => ({ id: p.id, stop: "pit-lane" as const, from: panelFrom("pit-lane", 2 * k), to: panelFrom("pit-lane", 2 * k + 2) })),
 ];
 
 /** How much of each is there at lap progress t, 0–1. One that takes another's place while the car stands still does so
@@ -26,7 +26,7 @@ export function placesAt(t: number): Record<string, number> {
   const { index, local } = chapterAt(t);
   const here = PLACES.findIndex((p) => p.stop === "pit-lane");
   const lane = PLACES.slice(0, here).length + 1;
-  const project = index < lane ? 0 : index > lane ? pit.length - 1 : projectAt(local, pit.length);
+  const project = index < lane ? 0 : index > lane ? pit.length - 1 : projectAt(local);
   return Object.fromEntries(
     PLACES.map((p, i) => {
       const set = way.sets.find((s) => s.id === p.stop);

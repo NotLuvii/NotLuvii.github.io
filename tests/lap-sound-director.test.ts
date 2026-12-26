@@ -7,7 +7,7 @@ import type { Sound } from "../src/lap/sound/sound";
 const at = (id: string, local: number) => globalT(STOP_IDS.indexOf(id as never), local);
 const make = () => {
   const sound = { song: true, mood: vi.fn(), cutoff: vi.fn(), hat: vi.fn(), engine: vi.fn(), ambience: vi.fn(), play: vi.fn(), hush: vi.fn(), fade: vi.fn(), paddock: vi.fn() };
-  return { sound, director: createDirector(sound as unknown as Sound, 3) };
+  return { sound, director: createDirector(sound as unknown as Sound) };
 };
 const still = { lit: 0, gone: 0, black: 0 };
 

@@ -527,7 +527,7 @@ html[data-intro="going"] .intro-run {
   text-underline-offset: 0.25em;
 }
 
-/* ── The stops: each a section as tall as its span, its panels an equal share of it each ── */
+/* ── The stops: each a section as tall as its span, its panels an equal share of it each, but in the pit lane (render.ts) ── */
 .stop {
   position: relative;
   min-height: calc(var(--span) * 100svh);
@@ -550,6 +550,10 @@ html[data-intro="going"] .intro-run {
 }
 .stop-grid .stick:first-child {
   scroll-margin-top: 0;
+}
+/* The names there are over in less than a screen. */
+.stop-pit-lane .stick:not(:first-child) {
+  scroll-margin-top: -40svh;
 }
 .panel {
   position: sticky;

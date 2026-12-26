@@ -1,4 +1,3 @@
-import { pit } from "../../content";
 import type { Tier } from "../tier";
 import { readChoice, writeChoice, type Choice } from "./choice";
 import type { Director, Sound, Tapes } from "./sound";
@@ -171,7 +170,7 @@ export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promis
       try {
         if (!sound) {
           sound = m.createSound(ctx, opts.tier, tapes);
-          director = m.createDirector(sound, pit.length);
+          director = m.createDirector(sound);
           debug.pads++;
         }
         // A hidden tab stays quiet; it starts when the tab comes back.

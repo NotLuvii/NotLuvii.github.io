@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { lap, roles } from "../src/content";
-import { BEATS, chapterStart, SPANS, TOTAL_SPAN, type StopId } from "../src/lap/chapters";
+import { lap, pit, roles } from "../src/content";
+import { beatAt, BEATS, chapterStart, SPANS, TOTAL_SPAN, type StopId } from "../src/lap/chapters";
 import { passageAt, TOP } from "../src/lap/look/passage";
 import { projectAt } from "../src/lap/projects";
 import { carAt, during, lightsLit, LOOKS } from "../src/lap/set/sets";
@@ -89,10 +89,11 @@ describe("the sets", () => {
 });
 
 describe("the pit lane's projects", () => {
-  it("each has an equal share of the chapter", () => {
-    expect(projectAt(0, 7)).toBe(0);
-    expect(projectAt(0.5, 7)).toBe(3);
-    expect(projectAt(1, 7)).toBe(6);
-    expect(projectAt(-1, 7)).toBe(0);
+  it("each has the panels of its name and of what it does", () => {
+    pit.forEach((_, k) => {
+      expect(projectAt(beatAt("pit-lane", 2 * k) + 1e-6)).toBe(k);
+      expect(projectAt(beatAt("pit-lane", 2 * k + 2) - 1e-6)).toBe(k);
+    });
+    expect([projectAt(-1), projectAt(0), projectAt(1)]).toEqual([0, 0, pit.length - 1]);
   });
 });

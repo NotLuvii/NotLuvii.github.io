@@ -95,7 +95,7 @@ describe("the lap page as written at build time", () => {
       for (const l of p.links ?? []) expect(details).toContain(`href="${esc(l.href)}"`);
     });
     expect(panels("pit-lane")).toHaveLength(2 * pit.length);
-    for (const p of pit) expect(section("pit-lane")).toContain(`<div class="stick" id="${p.id}">`);
+    for (const p of pit) expect(section("pit-lane")).toMatch(new RegExp(`<div class="stick" id="${p.id}"[^>]*>`));
   });
 
   it("the paddock tells each role by one point, and holds them all in the full history", () => {

@@ -1,5 +1,5 @@
 import { lap } from "../content";
-import { BEATS, globalT, PANEL, SPANS, type StopId } from "./chapters";
+import { beatAt, BEATS, globalT, panelFrom, SPANS, type StopId } from "./chapters";
 import { createPath, type Keyframe, type Pose, type Vec3 } from "./keyframes";
 
 /* The camera: one shot, round one car. In the sectors the car stays where it landed, and in the pit lane where it
@@ -134,12 +134,12 @@ const shots: Record<StopId, Shot[]> = {
     { at: lane(0.3), pos: [-0.5, 0.42, -6.0], look: [0, 0.6, 0], fov: 50, shift: 0 },
     { at: lane(0.55), pos: [-1.0, 0.7, -6.8], look: [0, 0.4, 0], fov: 44, shift: 0 },
     ...PIT.flatMap(({ whole, part }, i): Shot[] => {
-      const start = 2 * PANEL * i;
+      const [name, does, end] = [0, 1, 2].map((b) => panelFrom("pit-lane", 2 * i + b));
       return [
-        { ...whole, at: i === 0 ? lane(ROUND) : (2 * i) / BEATS["pit-lane"], swing: true },
-        { ...whole, at: lane(start + PANEL - 0.05), pos: turned(whole.pos, 7) },
-        { ...part, at: (2 * i + 1) / BEATS["pit-lane"], swing: true },
-        { ...part, at: lane(start + 2 * PANEL - (i === PIT.length - 1 ? 0.6 : 0.05)), pos: turned(part.pos, 5) },
+        { ...whole, at: i === 0 ? lane(ROUND) : lane(name), swing: true },
+        { ...whole, at: lane(does - 0.05), pos: turned(whole.pos, 7) },
+        { ...part, at: beatAt("pit-lane", 2 * i + 1), swing: true },
+        { ...part, at: lane(end - (i === PIT.length - 1 ? 0.6 : 0.05)), pos: turned(part.pos, 5) },
       ];
     }),
   ],

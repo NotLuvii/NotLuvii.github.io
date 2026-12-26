@@ -1,6 +1,6 @@
 import { about, atWork, chapters, checkerCopy, education, greeting, labels, lap, pit, pitRecorded, roles, site, type Chapter, type PitProject, type Role } from "../content";
 import { checkerCard, entry, esc, link, pitStill, renderHead, stillSize, totals } from "../render";
-import { BEATS, globalT, isName, SPANS, type StopId } from "./chapters";
+import { beatAt, BEATS, globalT, isName, panelFrom, SPANS, type StopId } from "./chapters";
 import { PATH } from "./path";
 
 /* The 3D lap's HTML, written from src/content.ts at build time. Every word and figure is real text in the
@@ -32,18 +32,18 @@ const leaders = (n: number) => `<svg class="leaders" data-leaders aria-hidden="t
 export function sideOf(stop: StopId, beat: number): "left" | "right" | "whole" | "foot" | "beside" {
   if (isName(stop, beat)) return "foot";
   if (stop === "pit-lane" || chapters.some((c) => c.id === stop)) return "beside";
-  const { shift } = PATH(globalT(stopIndex(stop), (beat + 0.5) / BEATS[stop]));
+  const { shift } = PATH(globalT(stopIndex(stop), beatAt(stop, beat + 0.5)));
   return shift > 0.3 ? "left" : shift < -0.3 ? "right" : "whole";
 }
 
-/** A stop's section: its panels, each for an equal share of the stop, then its sheets. */
+/** A stop's section: its panels, each as tall as it lasts, then its sheets. */
 function stop(id: StopId, beats: Beat[], sheets = "", labelledBy = `${id}-title`) {
   if (beats.length !== BEATS[id]) throw new Error(`${id} shows ${beats.length} panels; src/lap/chapters.ts gives it ${BEATS[id]}`);
   return `
   <section class="stop stop-${id}" id="${id}" data-stop="${stopIndex(id)}" style="--span:${SPANS[id]}" aria-labelledby="${labelledBy}">${beats
     .map(
       (b, i) => `
-    <div class="stick"${b.id ? ` id="${b.id}"` : ""}><div class="panel" data-side="${sideOf(id, i)}"><div class="words">${b.html}${b.why ? `
+    <div class="stick"${b.id ? ` id="${b.id}"` : ""}${id === "pit-lane" ? ` style="flex-grow:${+(panelFrom(id, i + 1) - panelFrom(id, i)).toFixed(3)}"` : ""}><div class="panel" data-side="${sideOf(id, i)}"><div class="words">${b.html}${b.why ? `
       <p class="why" data-part="${b.why.part}"><strong>${esc(b.why.name)}:</strong> ${esc(b.why.text)}</p>` : ""}
     </div>${b.why || b.lines ? leaders(b.lines ?? 1) : ""}</div></div>`
     )

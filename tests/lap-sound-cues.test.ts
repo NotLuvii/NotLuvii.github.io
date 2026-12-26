@@ -12,7 +12,7 @@ function drive(a: number, b: number, steps = 4000) {
   let prev = a;
   for (let k = 1; k <= steps; k++) {
     const t = a + ((b - a) * k) / steps;
-    for (const c of cuesBetween(prev, t, PROJECTS)) n[c] = (n[c] ?? 0) + 1;
+    for (const c of cuesBetween(prev, t)) n[c] = (n[c] ?? 0) + 1;
     prev = t;
   }
   return n;
@@ -28,13 +28,13 @@ describe("the lap's moments, between two points of it", () => {
   });
 
   it("a cut sounds one whoosh and the arrival", () => {
-    expect(cuesBetween(globalT(0, 0.2), globalT(6, 0.1), PROJECTS)).toEqual(["sector", "finish"]);
-    expect(cuesBetween(globalT(6, 0.5), globalT(0, 0), PROJECTS)).toEqual(["sector"]);
-    expect(cuesBetween(globalT(0, 0.5), globalT(4, 0.5), PROJECTS)).toEqual(["sector"]);
+    expect(cuesBetween(globalT(0, 0.2), globalT(6, 0.1))).toEqual(["sector", "finish"]);
+    expect(cuesBetween(globalT(6, 0.5), globalT(0, 0))).toEqual(["sector"]);
+    expect(cuesBetween(globalT(0, 0.5), globalT(4, 0.5))).toEqual(["sector"]);
   });
 
   it("standing still sounds nothing", () => {
-    expect(cuesBetween(0.3, 0.3, PROJECTS)).toEqual([]);
+    expect(cuesBetween(0.3, 0.3)).toEqual([]);
   });
 
   it("the finish sounds each lamp, and the launch once", () => {
@@ -57,6 +57,6 @@ describe("the lap's moments, between two points of it", () => {
     const { desktop, result } = JSON.parse(readFileSync("public/sequences/pit/manifest.json", "utf8"));
     expect(screenFrame("pit-lane", VERDICT_LOCAL + 0.002, desktop)).toBe(result.scam.at);
     expect(screenFrame("pit-lane", VERDICT_LOCAL - 0.012, desktop)).toBeLessThan(result.scam.at);
-    expect(cuesBetween(globalT(4, VERDICT_LOCAL - 0.01), globalT(4, VERDICT_LOCAL + 0.01), PROJECTS)).toEqual(["verdict"]);
+    expect(cuesBetween(globalT(4, VERDICT_LOCAL - 0.01), globalT(4, VERDICT_LOCAL + 0.01))).toEqual(["verdict"]);
   });
 });

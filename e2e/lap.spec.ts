@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { chapters, checkerCopy, lap, pit, site } from "../src/content";
 import { chapterAt, globalT } from "../src/lap/chapters";
-import { frameAt, PIT_READ, READING, screenFrame, type ToolStop } from "../src/lap/screens";
+import { frameAt, pitRead, READING, screenFrame, type ToolStop } from "../src/lap/screens";
 import { towerRows } from "../src/lap/set/tower";
 import type { Form } from "../src/sequence";
 import { axe } from "./helpers";
@@ -362,7 +362,7 @@ test.describe("the running lap", () => {
     await screensIn(page);
     for (const stop of ["f1-simulator", "lap-delta", "pit-lane"] as const) {
       // The pit lane's, in its first project's share.
-      const w = stop === "pit-lane" ? (PIT_READ.map((x) => x / pit.length) as [number, number]) : READING[stop];
+      const w = stop === "pit-lane" ? pitRead(0) : READING[stop];
       await toLocal(page, stop, (w[0] + w[1]) / 2);
       // Every frame in, and the camera at rest: then the frame shown is the one for where the camera is.
       await expect.poll(async () => { const s = await screen(page, stop); return s && s.loaded === s.frames && s.frames > 0; }, { timeout: 90_000 }).toBe(true);

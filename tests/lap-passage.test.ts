@@ -3,6 +3,7 @@ import { lap } from "../src/content";
 import { BEATS, chapterStart, globalT, screensAt, SPANS, TOTAL_SPAN, type StopId } from "../src/lap/chapters";
 import { APART, DEPTH, dropAt, FLOATS, isDrop, isStay, kmh, LAND, passageAt, REACH, runAt } from "../src/lap/look/passage";
 import { LOOKS, mixLook } from "../src/lap/set/sets";
+import { standsAt } from "./lap-stands";
 
 const ids = lap.stops.map((s) => s.id) as StopId[];
 const drives = ids.flatMap((id, i) => (i > 0 && !isDrop(id) && !isStay(id) ? [i] : []));
@@ -39,7 +40,7 @@ describe("the drive from one section to the next", () => {
   it("stands still while any panel is read", () => {
     ids.forEach((id, i) => {
       for (let b = 0; b < BEATS[id]; b++) {
-        const p = passageAt(globalT(i, (b + (b ? 0.45 : 0.55)) / BEATS[id]));
+        const p = passageAt(globalT(i, standsAt(id, b)));
         expect([p.flood, p.push, p.gate], `${id} ${b}`).toEqual([0, 0, undefined]);
         const up = id === FLOATS;
         expect(p.sets).toEqual([{ id, y: 0, z: 0 }]);

@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { lap, pit } from "../src/content";
-import { globalT } from "../src/lap/chapters";
+import { beatAt, globalT } from "../src/lap/chapters";
 import { passageAt } from "../src/lap/look/passage";
-import { canvasSize, coverRect, frameAt, PIT_READ, READING, screenFrame, type ToolStop } from "../src/lap/screens";
+import { canvasSize, coverRect, frameAt, pitRead, READING, screenFrame, type ToolStop } from "../src/lap/screens";
 import { ROW, ROWS, rowSize, rowsLit, towerRows } from "../src/lap/set/tower";
 
 const read = (name: string) => JSON.parse(readFileSync(`public/sequences/${name}/manifest.json`, "utf8"));
@@ -23,7 +23,7 @@ describe("the screens", () => {
 
   it("every recording starts once the car has stopped, and is done before it leaves", () => {
     const n = pit.length;
-    const all = [...Object.entries(READING), ["pit-lane", [PIT_READ[0] / n, (n - 1 + PIT_READ[1]) / n]]] as [ToolStop, [number, number]][];
+    const all = [...Object.entries(READING), ["pit-lane", [pitRead(0)[0], pitRead(n - 1)[1]]]] as [ToolStop, [number, number]][];
     for (const [stop, [from, to]] of all) {
       const i = stops.indexOf(stop);
       expect(passageAt(globalT(i, from)).flood, stop).toBeLessThan(0.5);
@@ -37,10 +37,10 @@ describe("the screens", () => {
     const n = pit.length;
     for (let k = 0; k < n; k++) {
       const [a, b] = form.moments[k];
-      expect(screenFrame("pit-lane", (k + PIT_READ[0]) / n, form)).toBe(a);
-      expect(screenFrame("pit-lane", (k + PIT_READ[1]) / n, form)).toBe(b - 1);
+      expect(screenFrame("pit-lane", pitRead(k)[0], form)).toBe(a);
+      expect(screenFrame("pit-lane", pitRead(k)[1], form)).toBe(b - 1);
       for (let x = 0; x < 1; x += 0.05) {
-        const f = screenFrame("pit-lane", (k + x + 1e-9) / n, form);
+        const f = screenFrame("pit-lane", beatAt("pit-lane", 2 * (k + x) + 1e-9), form);
         expect(f >= a && f < b, `${k} at ${x}: ${f}`).toBe(true);
       }
     }

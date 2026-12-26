@@ -1,5 +1,5 @@
 import { roles } from "../../content";
-import { BEATS, PANEL, SPANS, type StopId } from "../chapters";
+import { BEATS, panelFrom, SPANS, type StopId } from "../chapters";
 import type { Vec3 } from "../keyframes";
 import type { Air } from "./dust";
 import type { FloorLook } from "./floor";
@@ -173,7 +173,7 @@ export function carAt(stop: StopId, local: number, time: number, launch?: Launch
     // The scam detector's sheet of light goes over the wing and back, and rests a moment at each end.
     const sweep = Math.sin(time * 1.1);
     const into = local * SPANS["pit-lane"];
-    return { ...rest, scan: [Math.sign(sweep) * Math.abs(sweep) ** 0.7 * 1.05, during(into, PANEL, 2 * PANEL - into + 0.7)] };
+    return { ...rest, scan: [Math.sign(sweep) * Math.abs(sweep) ** 0.7 * 1.05, during(into, panelFrom(stop, 1), panelFrom(stop, 2) - into + 0.7)] };
   }
   return rest;
 }

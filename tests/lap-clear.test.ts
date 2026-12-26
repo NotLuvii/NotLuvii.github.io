@@ -4,7 +4,7 @@ import { MeshoptDecoder } from "meshoptimizer";
 import { MathUtils, PerspectiveCamera, Quaternion, Vector3 } from "three";
 import { beforeAll, describe, expect, it } from "vitest";
 import { lap, pit } from "../src/content";
-import { BEATS, globalT, PANEL, SPANS, type StopId } from "../src/lap/chapters";
+import { BEATS, globalT, PANEL, panelFrom, SPANS, type StopId } from "../src/lap/chapters";
 import { frameFov, frameShift, PHI } from "../src/lap/framing";
 import type { Vec3 } from "../src/lap/keyframes";
 import { shown } from "../src/lap/panels";
@@ -21,10 +21,10 @@ import { beside, carAt } from "../src/lap/set/sets";
 /** The most of the screen's width the words take. */
 const WORDS = 1 / PHI ** 2;
 const SECTORS: StopId[] = ["f1-simulator", "lap-delta", "vehicle-counter"];
-/** Every project: its stop, how many screens in it starts, and the part of the car it is about. */
-const PROJECTS: { stop: StopId; from: number; opens: number; part: string }[] = [
-  ...SECTORS.map((stop) => ({ stop, from: 0, opens: 0.8, part: lap.car.why[stop as keyof typeof lap.car.why].part })),
-  ...pit.map((p, k) => ({ stop: "pit-lane" as const, from: 2 * PANEL * k, opens: k ? 0.05 : 0.7, part: lap.car.whyPit[p.id as keyof typeof lap.car.whyPit].part })),
+/** Every project: its stop, how many screens in it starts, for how many it is named, and the part of the car it is about. */
+const PROJECTS: { stop: StopId; from: number; name: number; opens: number; part: string }[] = [
+  ...SECTORS.map((stop) => ({ stop, from: 0, name: PANEL, opens: 0.8, part: lap.car.why[stop as keyof typeof lap.car.why].part })),
+  ...pit.map((p, k) => ({ stop: "pit-lane" as const, from: panelFrom("pit-lane", 2 * k), name: panelFrom("pit-lane", 2 * k + 1) - panelFrom("pit-lane", 2 * k), opens: k ? 0.05 : 0.7, part: lap.car.whyPit[p.id as keyof typeof lap.car.whyPit].part })),
 ];
 /** The words beside a part take no more than this of the screen (--words in lap.css, at its widest share). */
 const BESIDE = 0.33;
@@ -69,8 +69,8 @@ const SCREENS: [string, number][] = [
 
 describe("a project", () => {
   const all = PROJECTS.flatMap((p) => SCREENS.map(([name, aspect]) => [`${p.stop} at ${p.from.toFixed(1)}`, name, aspect, p] as const));
-  it.each(all)("%s, on a %s screen: the whole car, large, in the middle, over its name", (_, __, aspect, { stop, from: start, opens }) => {
-    for (let s = opens; s < PANEL; s += 0.05) {
+  it.each(all)("%s, on a %s screen: the whole car, large, in the middle, over its name", (_, __, aspect, { stop, from: start, name, opens }) => {
+    for (let s = opens; s < name; s += 0.05) {
       const { from, to, foot, head } = ends(stop, (start + s) / SPANS[stop], aspect);
       const where = `${s.toFixed(2)} screens in: ${from.toFixed(3)}–${to.toFixed(3)}, down to ${foot.toFixed(3)}`;
       expect(from, where).toBeGreaterThan(0);
@@ -85,7 +85,7 @@ describe("a project", () => {
   });
 
   it("no two are named from the same place round the car", () => {
-    const from = PROJECTS.map(({ stop, from: start }) => PATH(globalT(order.indexOf(stop), (start + 1) / SPANS[stop])).pos.map((v, i) => v - [0, 0.4, 0][i]));
+    const from = PROJECTS.map(({ stop, from: start, name }) => PATH(globalT(order.indexOf(stop), (start + name - 0.1) / SPANS[stop])).pos.map((v, i) => v - [0, 0.4, 0][i]));
     from.forEach((a, i) =>
       from.slice(i + 1).forEach((b, k) => {
         const apart = new Vector3(...a).angleTo(new Vector3(...b)) * MathUtils.RAD2DEG;
@@ -94,8 +94,8 @@ describe("a project", () => {
     );
   });
 
-  it.each(all)("%s, on a %s screen: its part, close up, right by the middle and clear of the words", (_, __, aspect, { stop, from: start, part }) => {
-    for (let s = PANEL + 0.05; s < 1.5 * PANEL; s += 0.05) {
+  it.each(all)("%s, on a %s screen: its part, close up, right by the middle and clear of the words", (_, __, aspect, { stop, from: start, name, part }) => {
+    for (let s = name + 0.05; s < name + 0.7; s += 0.05) {
       const pose = PATH(globalT(order.indexOf(stop), (start + s) / SPANS[stop]));
       const camera = new PerspectiveCamera(frameFov(pose.fov, aspect), aspect, 0.1, 1000);
       camera.position.set(...pose.pos);

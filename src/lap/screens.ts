@@ -1,4 +1,5 @@
 import type { Form, View } from "../sequence";
+import { panelFrom, SPANS } from "./chapters";
 import { projectAt } from "./projects";
 import { isLight, type Tier } from "./tier";
 
@@ -15,9 +16,12 @@ export const READING: Record<Exclude<ToolStop, "pit-lane">, [number, number]> = 
   "lap-delta": [0.35, 0.6],
   "vehicle-counter": [0.35, 0.6],
 };
-/** The pit lane's three projects share a recording, a moment each: where in its own share of the lane each plays, once
-    the camera has swung from the whole car to its part. */
-export const PIT_READ: [number, number] = [0.52, 0.745];
+/** The pit lane's three projects share a recording, a moment each: where project k's plays, in the lane's local
+    progress, once the camera has swung from the whole car to its part. */
+export function pitRead(k: number): [number, number] {
+  const does = panelFrom("pit-lane", 2 * k + 1);
+  return [(does + 0.06) / SPANS["pit-lane"], (does + 0.48) / SPANS["pit-lane"]];
+}
 
 /** The recording's frame at local progress `local`: the first before the window, the last after it. */
 export function frameAt(local: number, window: [number, number], frames: number): number {
@@ -28,10 +32,9 @@ export function frameAt(local: number, window: [number, number], frames: number)
 /** The frame a stop's screen shows at local progress `local`. */
 export function screenFrame(stop: ToolStop, local: number, form: Pick<Form, "frames" | "moments">): number {
   if (stop !== "pit-lane") return frameAt(local, READING[stop], form.frames);
-  const n = form.moments.length;
-  const k = projectAt(local, n);
+  const k = projectAt(local);
   const [a, b] = form.moments[k];
-  return a + frameAt(local * n - k, PIT_READ, b - a);
+  return a + frameAt(local, pitRead(k), b - a);
 }
 
 /** The source rectangle that fills a face of `aspect` (w/h) without stretching: `view` (or the whole

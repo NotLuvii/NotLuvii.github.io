@@ -5,7 +5,7 @@ import { frameAt, pitRead, READING, screenFrame, type ToolStop } from "../src/la
 import { towerRows } from "../src/lap/set/tower";
 import type { Form } from "../src/sequence";
 import { axe } from "./helpers";
-import { atRest, canvasSpread, canvasStats, goTo, lapState, PANELS, revealed, running, settled, SMALL, toChecker } from "./lap-helpers";
+import { atRest, canvasSpread, canvasStats, goTo, lapState, PANELS, revealed, running, settled, SMALL, smaller, toChecker } from "./lap-helpers";
 import { GO_AT, LIGHTS_AT, STEP } from "../src/lap/set/launch";
 
 /** The lap, with the WebGL checks skipped so it can be tested on browsers with software GL. */
@@ -465,6 +465,8 @@ test.describe("the running lap", () => {
       test.setTimeout(180_000);
       // With the floor's mirror, which draws the scene once more: the car alone is 30 calls, twice.
       const cap = q === "low" ? { calls: 110, triangles: 250_000 } : { calls: 120, triangles: 400_000 };
+      // At the medium tier a smaller window draws the very same things at every keyframe, and sooner.
+      if (q === "med") await smaller(page);
       await page.goto(`/?force3d&still&q=${q}`);
       await running(page);
       await settled(page);
@@ -662,6 +664,8 @@ test.describe("the running lap", () => {
   for (const url of [LAP, "/?force3d&q=med&still"]) {
     test(`no frame of the lap compiles a shader or makes a reflection (${url})`, async ({ page }) => {
       test.setTimeout(180_000);
+      // What is compiled doesn't depend on how large the window is.
+      await smaller(page);
       await page.goto(url);
       await running(page);
       await settled(page);

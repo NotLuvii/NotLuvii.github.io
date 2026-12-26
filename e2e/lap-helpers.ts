@@ -28,6 +28,12 @@ export const settled = (page: Page) =>
 /** A small window, for tests of what the lap does rather than how it looks: the software renderer draws it
     several times sooner, and the camera moves by the frame (at most a tenth of a second each). */
 export const SMALL = { width: 640, height: 400 };
+/** The project's own window, made smaller in the same shape: the same things are in every frame, drawn sooner. */
+export const smaller = async (page: Page) => {
+  const { width, height } = page.viewportSize()!;
+  const k = 640 / Math.max(width, height);
+  await page.setViewportSize({ width: Math.round(width * k), height: Math.round(height * k) });
+};
 /** Waits until the camera has come to rest where the scroll put it: some 35 frames, so on a small CI machine,
     at a frame every two seconds, over a minute. */
 export const atRest = (page: Page) =>

@@ -32,6 +32,25 @@ What the profiles can't stand in for: a mid-range phone's GPU. A desktop CPU slo
 CPU, but the drawing here is done by a laptop RTX 4070. The phone profiles get the low tier, as a phone would,
 and the low tier caps drawing at 30 fps, so their scroll rate shows the cap held, not the headroom a phone has.
 
+## Particles, haze and occlusion
+
+Measured 2026-12-25, once the car stayed through the projects and the particles, the heat haze, the ambient occlusion and
+the seeping light were in. This time the browser drew on the laptop's integrated GPU (an AMD Radeon 780M), on a 165 Hz
+screen, so the rows below aren't directly comparable with the older ones.
+
+| Profile | First contentful paint | First frame | Scene in | KB to scene in | All loaded | KB to all loaded | Scrolling fps | p50 / p95 interval |
+|---|---|---|---|---|---|---|---|---|
+| phone-slow | 1.14 s | 3.04 s | 6.06 s | 661 | 14.3 s | 2,078 | 26.0 | 36.4 / 42.5 ms |
+| phone | 0.56 s | 1.56 s | 2.27 s | 2,067 | 2.45 s | 2,077 | 26.9 | 36.4 / 42.5 ms |
+| desktop-med | 0.13 s | 0.40 s | 0.58 s | 2,369 | 0.66 s | 2,380 | 162.3 | 6.1 / 6.2 ms |
+| desktop-high | 0.13 s | 0.31 s | 0.50 s | 2,369 | 0.58 s | 2,380 | 158.9 | 6.1 / 6.3 ms |
+
+The version before it, measured in turn with this one on the same machine, twice each on phone-slow: first frame 2.97
+and 2.98 s, against 3.08 and 3.09 s; scrolling 26.8 and 26.9 fps, against 26.3 and 26.0. So on that slow connection the
+first frame is now about 0.1 s later, a little over the 3 s budget: there are some 30 KB more to download. The phone's
+scroll rate is the low tier's cap of 30 fps, which a 165 Hz screen can only hold at every sixth refresh (27.5 fps); a
+60 Hz phone's falls on every second one. A real mid-range phone has still to be measured.
+
 ## The drive
 
 Measured 2026-12-23, the same way on the same machine, once the car drove from chapter to chapter and the new

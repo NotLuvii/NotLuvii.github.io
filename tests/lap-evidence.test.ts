@@ -4,8 +4,8 @@ import { chapterStart, panelFrom, SPANS, type StopId } from "../src/lap/chapters
 import { buildSet, type Moment } from "../src/lap/set/build";
 import { LAPS, placeAt, SAMPLE, samples, speedAt } from "../src/lap/set/braking";
 import { braking, SIGNS, signs, template } from "../src/lap/set/evidence";
-import { ductAt } from "../src/lap/set/through";
-import { passageAt } from "../src/lap/look/passage";
+import { lightAt, openAt } from "../src/lap/set/through";
+import { DUCT, passageAt } from "../src/lap/look/passage";
 import { TOTAL_SPAN } from "../src/lap/chapters";
 
 // The screens' own pictures are drawn on canvases, which there are none of here.
@@ -91,10 +91,11 @@ describe("a project's drawing in its set", () => {
 });
 
 describe("the light on the way through the car", () => {
-  it("is there while the car is dark, and gone when the next project's name is read", () => {
+  it("shows the way out before the line, and opens it only past it, where the next sector stands", () => {
     const line = chapterStart(ids.indexOf("vehicle-counter"));
-    for (let x = -0.12; x <= 0.12; x += 0.02) expect(ductAt(x), `${x}`).toBeGreaterThan(0.95);
-    for (const x of [-0.31, 0.6, 1]) expect(ductAt(x)).toBe(0);
+    expect([lightAt(DUCT.in), openAt(-0.001)]).toEqual([0, 0]);
+    expect(lightAt(0)).toBe(1);
+    expect(openAt(DUCT.out)).toBe(1);
     expect(passageAt(line + 0.6 / (TOTAL_SPAN - 1)).inside).toBeLessThan(0.5);
   });
 });

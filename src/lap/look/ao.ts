@@ -28,8 +28,12 @@ export function hidden(v: readonly [number, number, number], n: readonly [number
 const PLACE = /* glsl */ `
   uniform sampler2D tDepth;
   uniform mat4 uBack;
+  // At the middle of a pixel of the depth, always: a point of the half size picture lies where four of them meet, and
+  // which of them is read there changes from one place to the next, in bands down whatever is near the lens.
   vec3 placeAt(vec2 uv) {
-    vec4 p = uBack * vec4(uv * 2.0 - 1.0, textureLod(tDepth, uv, 0.0).x * 2.0 - 1.0, 1.0);
+    vec2 size = vec2(textureSize(tDepth, 0));
+    vec2 at = clamp(floor(uv * size + 0.25), vec2(0.0), size - 1.0);
+    vec4 p = uBack * vec4((at + 0.5) / size * 2.0 - 1.0, texelFetch(tDepth, ivec2(at), 0).x * 2.0 - 1.0, 1.0);
     return p.xyz / p.w;
   }`;
 
@@ -52,7 +56,9 @@ const FIND = /* glsl */ `
     // Its reach on the picture, at most a sixth of it: near the lens it would be read from too far apart.
     float wide = min(reach * uScale / far, 0.16);
     vec2 shape = vec2(uTexel.x / uTexel.y, 1.0);
-    float turn = 6.2831853 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    // Sixteen turns over each four by four, which the evening-out takes together: what they differ by cancels.
+    vec2 cell = mod(floor(gl_FragCoord.xy), 4.0);
+    float turn = 6.2831853 / 16.0 * (4.0 * mod(cell.x + 2.0 * cell.y, 4.0) + mod(3.0 * cell.x + cell.y, 4.0));
     float taken = 0.0;
     for (int i = 0; i < 12; i++) {
       float k = (float(i) + 0.5) / 12.0;
@@ -73,8 +79,8 @@ const EVEN = /* glsl */ `
     vec2 c = texture2D(tFound, vUv).rg;
     float sum = c.r;
     float weight = 1.0;
-    for (int x = -2; x <= 2; x++)
-      for (int y = -2; y <= 2; y++) {
+    for (int x = -2; x <= 1; x++)
+      for (int y = -2; y <= 1; y++) {
         if (x == 0 && y == 0) continue;
         vec2 s = texture2D(tFound, vUv + vec2(float(x), float(y)) * uTexel).rg;
         float w = max(0.0, 1.0 - abs(s.g - c.g) * 28.0 / 0.14);

@@ -5,7 +5,7 @@ import { createPath, type Keyframe, type Pose, type Vec3 } from "./keyframes";
 /* The camera: one shot, round one car. In the sectors the car stays where it landed, and in the pit lane where it
    stopped: each project starts with the whole of it, then the camera swings round it to the part that does what the
    project does, close up and in the middle of the frame (swings.ts). From one sector to the next it goes through the
-   car: down the cockpit and out of the nose, and in by a side pod and out where the exhaust goes. Where the car
+   car: down the cockpit and out by a front wheel, and in by a side pod and out of the exhaust. Where the car
    drives, the camera goes along with it, with the car in the middle of the frame (look/passage.ts). */
 
 /** A shot within a stop: `at` its place in the stop (0–1). `swing`: the camera doesn't follow the scroll there from
@@ -50,11 +50,11 @@ const turned = ([x, y, z]: Vec3, by: number): Vec3 => round((Math.atan2(x, z) * 
 const sector = (screens: number) => screens / SPANS["f1-simulator"];
 const STEP = [0, 1, 2].map((b) => b / BEATS["f1-simulator"]);
 const lane = (screens: number) => screens / SPANS["pit-lane"];
-/** Where the camera is on the line between two sectors: down the cockpit, among the pedals; and inside a side pod.
-    Nothing but dark is to be seen from either (tests/lap-swings.test.ts), but the lines of light that show the way
-    (set/through.ts). */
-const FOOTWELL: View = { pos: [0, 0.47, 1.0], look: [0, 0.42, 2.4], fov: 52, shift: 0, focus: 0.6 };
-const POD: View = { pos: [-0.44, 0.38, -0.3], look: [-0.4, 0.42, -1.6], fov: 52, shift: 0, focus: 0.6 };
+/** Inside the car, between two sectors, it is dark but for the air that shows the way (set/through.ts), sharp all along it. */
+const DARK = { shift: 0, focus: 0.5, deep: 6 };
+/** Where the camera is on the line: down the cockpit, where the way bends to the left front wheel; and inside a side pod. */
+const FOOTWELL: View = { pos: [-0.05, 0.42, 1.13], look: [0.11, 0.44, 1.46], fov: 56, ...DARK };
+const POD: View = { pos: [-0.45, 0.38, -0.3], look: [-0.38, 0.45, -0.75], fov: 56, ...DARK };
 
 /** Where the camera swings to the car's nose after its leap, in screens past the pit lane's line. */
 const ROUND = 0.62;
@@ -87,14 +87,18 @@ const shots: Record<StopId, Shot[]> = {
     { at: STEP[2], swing: true, pos: [-0.75, 1.5, 1.45], look: [0, 0.55, 0.25], fov: 44, shift: 0.2, focus: 1.6 },
     { at: sector(3.4), pos: [-1.0, 1.45, 1.1], look: [0, 0.55, 0.25], fov: 44, shift: 0.2, focus: 1.6 },
     // Into the cockpit, and down it.
-    { at: sector(3.88), pos: [-0.03, 0.88, 0.1], look: [0, 0.46, 1.0], fov: 48, shift: 0, focus: 0.7 },
+    { at: sector(3.8), pos: [-0.16, 1.02, 0.06], look: [0, 0.5, 0.9], fov: 48, shift: 0, focus: 0.7 },
+    // Over the wheel, and under the edge of the bodywork.
+    { at: sector(3.95), pos: [-0.02, 0.77, 0.42], look: [0, 0.45, 0.86], fov: 52, shift: 0, focus: 0.5 },
+    { at: sector(4.05), pos: [0, 0.545, 0.64], look: [0, 0.4, 1.0], fov: 56, ...DARK },
   ],
   "lap-delta": [
     { at: 0, ...FOOTWELL },
-    // Along the nose, out of its tip, and round to see the car it came out of.
-    { at: sector(0.13), pos: [0, 0.42, 2.0], look: [0, 0.44, 3.4], fov: 52, shift: 0, focus: 0.8 },
-    { at: sector(0.27), pos: [0.12, 0.5, 3.1], look: [-0.4, 0.5, 4.6], fov: 50, shift: 0, focus: 1.6 },
-    { at: sector(0.45), pos: [1.0, 0.8, 4.3], look: [-1.4, 0.5, 4.4], fov: 46, shift: 0 },
+    // Out by the front wheel, which this sector is about, and round it, until the whole car is behind it.
+    { at: sector(0.08), pos: [0.06, 0.47, 1.45], look: [0.42, 0.45, 1.66], fov: 56, ...DARK },
+    { at: sector(0.15), pos: [0.27, 0.52, 1.58], look: [0.74, 0.4, 1.62], fov: 56, shift: 0, focus: 0.5, deep: 2 },
+    { at: sector(0.29), pos: [0.47, 0.66, 2.2], look: [0.8, 0.38, 1.55], fov: 52, shift: 0, focus: 0.6, deep: 2 },
+    { at: sector(0.43), pos: [1.1, 0.9, 3.4], look: [0.4, 0.35, 1.4], fov: 46, shift: 0 },
     { at: sector(0.66), pos: round(32, 5.5, 1.15), look: [-0.12, -0.177, 0.725], fov: 40, shift: 0 },
     { at: sector(0.85), pos: round(42, 5.9, 1.2), look: [-0.301, -0.227, 0.378], fov: 37, shift: 0 },
     { at: sector(1.35), pos: round(52, 5.8, 1.15), look: [-0.208, -0.17, 0.366], fov: 37, shift: 0 },
@@ -105,14 +109,16 @@ const shots: Record<StopId, Shot[]> = {
     { at: sector(3.36), pos: [-2.42, 1.3, 1.15], look: [-0.7, 0.98, 1.95], fov: 44, shift: 0.2, focus: 1.8, deep: 7 },
     // Into the side pod's inlet.
     { at: sector(3.74), pos: [-1.1, 0.74, 1.5], look: [-0.5, 0.42, 0.3], fov: 44, shift: 0, focus: 1.2 },
-    { at: sector(3.97), pos: [-0.5, 0.43, 0.68], look: [-0.43, 0.38, -0.6], fov: 48, shift: 0, focus: 0.7 },
+    { at: sector(3.9), pos: [-0.62, 0.48, 0.92], look: [-0.49, 0.37, 0.1], fov: 48, shift: 0, focus: 0.7 },
+    { at: sector(4.05), pos: [-0.5, 0.35, 0.29], look: [-0.48, 0.36, -0.3], fov: 54, ...DARK },
   ],
   "vehicle-counter": [
     { at: 0, ...POD },
-    // Through the pod, out where the exhaust goes, over the rear wing, and round behind the car.
-    { at: sector(0.14), pos: [-0.35, 0.56, -1.0], look: [-0.36, 0.86, -2.3], fov: 52, shift: 0, focus: 0.8 },
-    { at: sector(0.28), pos: [-0.4, 1.0, -1.9], look: [-0.1, 1.1, -3.4], fov: 50, shift: 0, focus: 1.6 },
-    { at: sector(0.46), pos: [-1.3, 1.25, -3.6], look: [1.1, 0.7, -4.1], fov: 46, shift: 0 },
+    // Out of the exhaust, to the rear wing, and round it, until the whole car is behind it.
+    { at: sector(0.08), pos: [-0.37, 0.46, -0.68], look: [-0.24, 0.6, -1.2], fov: 56, ...DARK },
+    { at: sector(0.15), pos: [-0.27, 0.6, -1.02], look: [0.0, 0.72, -1.8], fov: 56, shift: 0, focus: 0.5, deep: 2 },
+    { at: sector(0.27), pos: [-0.62, 1.0, -1.5], look: [-0.05, 0.72, -1.83], fov: 52, shift: 0, focus: 0.6, deep: 2 },
+    { at: sector(0.46), pos: [-1.7, 1.4, -2.8], look: [-0.1, 0.62, -1.6], fov: 46, shift: 0 },
     { at: sector(0.67), pos: round(-156, 5.6, 2.3), look: [-0.03, -0.24, -0.83], fov: 40, shift: 0 },
     { at: sector(0.86), pos: round(-145, 5.6, 3.2), look: [0.002, -0.602, -0.336], fov: 35.5, shift: 0 },
     { at: sector(1.35), pos: round(-134, 5.6, 3.5), look: [-0.084, -0.626, -0.26], fov: 35.5, shift: 0 },

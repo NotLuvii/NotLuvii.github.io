@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { lap, pit } from "../src/content";
 import { beatAt, chapterStart, globalT, TOTAL_SPAN, type StopId } from "../src/lap/chapters";
 import type { Vec3 } from "../src/lap/keyframes";
-import { isDrop, isStay, passageAt } from "../src/lap/look/passage";
+import { DUCT, isDrop, isStay, passageAt } from "../src/lap/look/passage";
 import { LINES, PATH } from "../src/lap/path";
 import { blend, createSwings, SWING, turnBetween } from "../src/lap/swings";
 
@@ -35,6 +35,43 @@ describe("the car stays where it landed, through the sectors", () => {
       const [x, y, z] = PATH(at(id, 0)).pos;
       expect(Math.abs(x) < 0.7 && y < 0.62 && Math.abs(z) < 1.9, `${id}: ${[x, y, z]}`).toBe(true);
       for (const far of [-0.75, 0.7]) expect(sub(PATH(at(id, far)).pos, [x, y, z])).toBeGreaterThan(0.9);
+    }
+  });
+});
+
+describe("the way through the car", () => {
+  const BOTH = ["lap-delta", "vehicle-counter"] as const;
+  /** The middles of its parts: wheels, wings, nose, seat, airbox. */
+  const CAR: Vec3[] = [...[-1, 1].flatMap((s): Vec3[] => [[0.72 * s, 0.33, 1.55], [0.72 * s, 0.33, -1.55], [0.5 * s, 0.35, -0.3]]), [0, 0.3, 2.2], [0, 0.45, 1.6], [0, 0.55, 0.3], [0, 0.75, -0.6], [0, 0.65, -1.85]];
+  const looking = (id: StopId, x: number) => {
+    const { pos, look } = PATH(at(id, x));
+    const way = look.map((v, i) => (v - pos[i]) / sub(look, pos)) as unknown as Vec3;
+    return { pos, way };
+  };
+  const off = (pos: Vec3, way: Vec3, p: Vec3) => (Math.acos(way.reduce((s, v, i) => s + (v * (p[i] - pos[i])) / sub(p, pos), 0)) * 180) / Math.PI;
+
+  it("is dark all the way: the colour changes in there, and nowhere else", () => {
+    for (const id of BOTH) expect([passageAt(at(id, DUCT.in)).turn, passageAt(at(id, DUCT.out)).turn]).toEqual([0, 1]);
+  });
+
+  it("comes out facing the car, and has it in the picture from there on", () => {
+    for (const id of BOTH)
+      for (let x = DUCT.out; x < 0.8; x += 0.01) {
+        const { pos, way } = looking(id, x);
+        expect(Math.min(...CAR.map((p) => off(pos, way, p))), `${id} ${x.toFixed(2)}: at ${pos.map((v) => v.toFixed(2))}`).toBeLessThan(17);
+      }
+  });
+
+  it("goes the way it looks inside, and turns evenly outside: never faster than the eye can follow", () => {
+    for (const id of BOTH) {
+      for (let x = DUCT.in; x < DUCT.out - 0.02; x += 0.01) {
+        const { pos, way } = looking(id, x);
+        expect(off(pos, way, looking(id, x + 0.02).pos), `${id} ${x.toFixed(2)}`).toBeLessThan(35);
+      }
+      for (let x = DUCT.out; x < 0.8; x += 0.01) {
+        const [a, b] = [looking(id, x).way, looking(id, x + 0.01).way];
+        expect(off([0, 0, 0], a, b), `${id} ${x.toFixed(2)}`).toBeLessThan(9);
+      }
     }
   });
 });

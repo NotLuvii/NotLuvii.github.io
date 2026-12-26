@@ -305,7 +305,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       spray.set({ since, color: hues[1].map((c) => 0.35 + 0.65 * c) as unknown as Vec3, height: renderer.domElement.height });
       // Down from a leap it comes on the road at speed: sparks, more than spray.
       sparks.set(landing.line === ids.indexOf(LEAP.to) ? since : NaN);
-      for (const [i, w] of throughs) w.set(screensAt(t, i), ...hues);
+      for (const [i, w] of throughs) w.set(screensAt(t, i), ...hues, time);
       gate.set({ z: way.gate, solid: way.solid, to: way.to, turn: way.turn, from: hues[0], hue: hues[1], time });
       // The air round the car, which its lines go by: once it is down, however far the scroll still has to go.
       const turned = steer(face[0], camera) * (1 - way.flood) * Math.max(0, 1 - launch.gone);

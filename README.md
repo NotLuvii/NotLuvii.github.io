@@ -35,8 +35,9 @@ There are two pages, and each links to the other:
   whole of it over the project's name; one scroll on, the camera swings round it in under half a second, however fast
   the page is scrolled, to the part that does what the project does, close up (`src/lap/swings.ts`). The name
   travels along, word by word (`src/lap/glide.ts`). From one sector to the next the camera goes through the car, in at
-  the cockpit and out of the nose, or in at a side pod and out of the exhaust, inside a tunnel of light that changes to
-  the next one's colour (`src/lap/set/through.ts`), then circles back round. The pit lane's projects swing the same way.
+  the cockpit and out by a front wheel, or in at a side pod and out of the exhaust. Inside it is black but for fine
+  lines of air, which take the next one's colour on the way to the light at the end; that opens on the next sector
+  (`src/lap/set/through.ts`), and the camera circles back round. The pit lane's projects swing the same way.
 - **A part for each project, still on the car.** The camera never cuts: it is one shot round one car. What a project
   does is drawn in light on the part that stands for it (`src/lap/set/evidence.ts`): Lap Delta's two laps into turn 1
   over the front wheel, from real telemetry (`src/lap/set/braking.ts`); what the onboard camera sees, for the vehicle

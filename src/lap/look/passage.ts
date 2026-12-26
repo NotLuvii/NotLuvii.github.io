@@ -117,6 +117,11 @@ const braked = (v: number) => {
 const [CLEAR, LOST] = [13, 30];
 /** The gantry's shadow, its half-length on the road in metres; and the dark in a fall, in screens. */
 const [SHADOW, DARK] = [5, 0.16];
+/** The same as the camera goes through the car, whose way is dark by itself. */
+const DIMS = 0.09;
+/** Where the camera is in the dark of the car, between two sectors, in screens past the line: nothing of the outside is
+    seen from there but by the way out (set/through.ts). */
+export const DUCT = { in: -0.15, out: 0.15 };
 /** How far either side of its line the colour changes in the car, in screens. */
 const TURNS = 0.1;
 /** How much of the light is left in the darkest of it. */
@@ -152,7 +157,7 @@ export function passageAt(t: number): Passage {
     return {
       ...still,
       turn: smooth(clamp01((x + TURNS) / (2 * TURNS))),
-      shade: dark(x / DARK),
+      shade: dark(x / DIMS),
       inside: 1 - smooth(clamp01((Math.abs(x) - 0.1) / 0.35)),
       from,
       to,

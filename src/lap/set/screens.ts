@@ -52,9 +52,9 @@ export function createScreens(world: Group, tier: Tier, base: string) {
   let found: Row[] | undefined;
   const screens: Screen[] = [];
   const unpacker = createUnpacker();
-  /** The tower needs both its model and what the recording found, in whichever order they come. */
+  /** The tower needs both its place and what the recording found, in whichever order they come. */
   function raiseTower() {
-    const prop = found && !tower ? world.getObjectByName("tower-row-0")?.parent : undefined;
+    const prop = found && !tower ? world.getObjectByName("tower") : undefined;
     if (found && prop) tower = { rows: found, paint: paintTower(prop, found, tier), lit: -1 };
   }
 

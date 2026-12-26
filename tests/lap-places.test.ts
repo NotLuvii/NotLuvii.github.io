@@ -76,7 +76,7 @@ describe("the projects' places", () => {
   it("come and go in time when one takes another's place, and at once when time stands still", () => {
     const places = buildPlaces(true);
     const [a, b] = [pitAt(0), pitAt(1)];
-    const show = (t: number, dt?: number) => places.set({ t, time: 1, dt, head: 1, keep: [0, 0], shade: 1, height: 900 });
+    const show = (t: number, dt?: number) => places.set({ t, time: 1, dt, head: 1, keep: [0, 0], shade: 1 });
     show(a, undefined);
     expect(places.of("scam-detection")!.solid).toBe(1);
     show(b, 0.1);

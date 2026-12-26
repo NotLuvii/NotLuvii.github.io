@@ -4,7 +4,7 @@ import { lap, pit } from "../src/content";
 import { beatAt, globalT } from "../src/lap/chapters";
 import { passageAt } from "../src/lap/look/passage";
 import { canvasSize, coverRect, frameAt, pitRead, READING, screenFrame, type ToolStop } from "../src/lap/screens";
-import { ROW, ROWS, rowSize, rowsLit, towerRows } from "../src/lap/set/tower";
+import { ROWS, rowsLit, towerRows } from "../src/lap/set/tower";
 
 const read = (name: string) => JSON.parse(readFileSync(`public/sequences/${name}/manifest.json`, "utf8"));
 const delta = read("delta").result;
@@ -98,11 +98,5 @@ describe("the timing tower", () => {
     expect(rowsLit(1, w, 10)).toBe(10);
     expect(rowsLit((w[0] + w[1]) / 2, w, 10)).toBe(5);
     for (let l = 0; l < 1; l += 0.01) expect(rowsLit(l + 0.01, w, 10)).toBeGreaterThanOrEqual(rowsLit(l, w, 10));
-  });
-
-  it("sizes each row's canvas to the row's face, so its words aren't stretched", () => {
-    for (const tier of ["low", "med"] as const) expect(rowSize(tier)[0] / rowSize(tier)[1], tier).toBeCloseTo(ROW[0] / ROW[1], 1);
-    expect(rowSize("low")[0]).toBe(256);
-    expect(rowSize("high")[0]).toBe(512);
   });
 });

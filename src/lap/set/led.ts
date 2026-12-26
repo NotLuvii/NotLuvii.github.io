@@ -1,5 +1,5 @@
-import { BoxGeometry, CanvasTexture, Color, Group, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshStandardMaterial, PlaneGeometry, ShaderMaterial, SRGBColorSpace, Texture } from "three";
-import { AIR, dissolve, VEIL } from "./air";
+import { CanvasTexture, Color, Group, LinearFilter, LinearMipmapLinearFilter, Mesh, PlaneGeometry, ShaderMaterial, SRGBColorSpace, Texture } from "three";
+import { AIR, VEIL } from "./air";
 
 /* An LED wall, as stands beside a track: lamps in rows, seen when close, that turn into a picture when not.
    It burns brighter than white, so it glows, and shows in the floor. */
@@ -64,9 +64,7 @@ export function ledMaterial(hue: Color, lamps: [number, number], power = 1.5): S
   });
 }
 
-const HOUSING = dissolve(new MeshStandardMaterial({ name: "set:housing", color: 0x0b0b0d, roughness: 0.5, metalness: 0.4 }));
-
-/** A panel `w` × `h` metres, its face at the group's middle looking along +z, in a thin black frame. `name`
+/** A panel `w` × `h` metres, its face at the group's middle looking along +z. `name`
     names the face, so a recording finds it. */
 export function ledPanel(w: number, h: number, hue: Color, name: string, o: { power?: number; pitch?: number } = {}): { group: Group; face: Mesh<PlaneGeometry, ShaderMaterial> } {
   const group = new Group();
@@ -77,9 +75,7 @@ export function ledPanel(w: number, h: number, hue: Color, name: string, o: { po
   for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
   const face = new Mesh(geometry, ledMaterial(hue, [Math.round(w / pitch), Math.round(h / pitch)], o.power));
   face.name = name;
-  const box = new Mesh(new BoxGeometry(w + 0.08, h + 0.08, 0.1), HOUSING);
-  box.position.z = -0.055;
-  group.add(face, box);
+  group.add(face);
   return { group, face };
 }
 

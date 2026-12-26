@@ -141,10 +141,10 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
   const spray = buildSpray(isLight(tier) ? 160 : 420);
   const sparks = buildSparks(isLight(tier) ? 140 : 420);
   const racing = buildRacingLine(isLight(tier));
-  const gate = buildGate();
+  const gate = buildGate(isLight(tier));
   void document.fonts?.load(`800 40px "Archivo Variable"`).then(gate.paint);
   group.add(floor.mesh, rig.group, dust.group, stream.mesh, spray.points, sparks.mesh, racing.mesh, gate.group);
-  const sets = new Map<StopId, SetProps>(ids.map((id) => [id, buildSet(id)]));
+  const sets = new Map<StopId, SetProps>(ids.map((id) => [id, buildSet(id, isLight(tier))]));
   for (const [id, s] of sets) {
     s.group.name = `set:${id}`;
     s.group.visible = false;
@@ -236,6 +236,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       let heat = 0;
       let hush = 0;
       let head = 0;
+      let quiet = 0;
       for (const { id: which, y, z } of way.sets) {
         const set = sets.get(which)!;
         // One the fog hides whole isn't drawn (nor in the wet floor, which draws everything twice).
@@ -246,14 +247,14 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
         const at = Math.min(1, Math.max(0, into / SPANS[which]));
         const moment = { local: at, into, left, time, started: time - started, lit: launch.lit, wide };
         set.update(moment);
-        if (which === id) [head, heat, hush] = [set.head?.(moment) ?? 0, set.heat?.(moment) ?? 0, set.hush?.(moment) ?? 0];
+        if (which === id) [head, heat, hush, quiet] = [set.head?.(moment) ?? 0, set.heat?.(moment) ?? 0, set.hush?.(moment) ?? 0, set.quiet?.(moment) ?? 0];
       }
       stream.set({ from: hues[0], to: hues[1], turn: way.turn, speed: way.flood, run, ...(!way.falls ? {} : { fall: way.sets[0].y, floor: [way.floor, way.floor < 0 || way.sets[1].y === 0 ? way.ground : 0] }) });
       spray.set({ since, color: hues[1].map((c) => 0.35 + 0.65 * c) as unknown as Vec3, height: renderer.domElement.height });
       // Down from a leap it comes on the road at speed: sparks, more than spray.
       sparks.set(landing.line === ids.indexOf(LEAP.to) ? since : NaN);
       for (const [i, w] of throughs) w.set(screensAt(t, i), ...hues);
-      gate.set({ z: way.gate, solid: way.solid, to: way.to, turn: way.turn, from: hues[0], hue: hues[1] });
+      gate.set({ z: way.gate, solid: way.solid, to: way.to, turn: way.turn, from: hues[0], hue: hues[1], time });
       // The air round the car, which its lines go by: once it is down, however far the scroll still has to go.
       const turned = steer(face[0], camera) * (1 - way.flood) * Math.max(0, 1 - launch.gone);
       const air = windFor({ falls: way.falls, flood: way.falls && !Number.isNaN(since) ? 0 : way.flood, climb: way.climb, steer: turned, speed: launch.speed });
@@ -269,7 +270,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       // At the foot both the line and the lights along the car give way; at the left the panel's own shade covers the thin ones.
       const foot = wide ? 0.8 * (1 - beside) * words : 0;
       const keep: [number, number] = wide ? [beside * words, foot] : [0, words];
-      places?.set({ t, time, dt: still || cut ? undefined : dt, head, keep, shade: seen, height: renderer.domElement.height });
+      places?.set({ t, time, dt: still || cut ? undefined : dt, head, keep, shade: seen * (1 - quiet) });
       // It blows the way the light on the car runs, harder behind a car that is launched.
       dust.set({ ...look.dust, gust: launch.speed / 45, time, dt: still ? undefined : cut ? 0 : dt, camera, height: renderer.domElement.height, run, keep });
       racing.set({

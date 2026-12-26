@@ -99,8 +99,8 @@ const shots: Record<StopId, Shot[]> = {
     { at: STEP[1], swing: true, ...PARTS["lap-delta"] },
     { at: sector(2.75), ...PARTS["lap-delta"], pos: [-3.05, 1.02, 2.0] },
     // Closer on the same two lines: as few as the samples they are drawn from.
-    { at: STEP[2], swing: true, pos: [-2.5, 1.35, 1.0], look: [-0.7, 1.0, 1.95], fov: 44, shift: 0.2, focus: 2 },
-    { at: sector(3.36), pos: [-2.42, 1.3, 1.15], look: [-0.7, 0.98, 1.95], fov: 44, shift: 0.2, focus: 2 },
+    { at: STEP[2], swing: true, pos: [-2.5, 1.35, 1.0], look: [-0.7, 1.0, 1.95], fov: 44, shift: 0.2, focus: 3.4 },
+    { at: sector(3.36), pos: [-2.42, 1.3, 1.15], look: [-0.7, 0.98, 1.95], fov: 44, shift: 0.2, focus: 3.4 },
     // Into the side pod's inlet.
     { at: sector(3.74), pos: [-1.1, 0.74, 1.5], look: [-0.5, 0.42, 0.3], fov: 44, shift: 0, focus: 1.2 },
     { at: sector(3.97), pos: [-0.5, 0.43, 0.68], look: [-0.43, 0.38, -0.6], fov: 48, shift: 0, focus: 0.7 },

@@ -52,9 +52,10 @@ There are two pages, and each links to the other:
   does: the same race run again and again for the race simulator, smoke that parts round the car for Lap Delta, night
   traffic for the vehicle counter, a wall of letters with warning marks in it for the scam detector, a pillar for each
   skill found or missing for the resume, and one line that fans out into many guesses for the price guess
-  (`src/lap/set/places.ts`). Each is one draw. They fly into place as the camera comes. A test
-  keeps them to particles: no scenery is modelled for them. The start lights, the gates between chapters and the timing
-  tower are still plain shapes (`src/lap/set/build.ts`), until there are real models for them.
+  (`src/lap/set/places.ts`). Each is one draw. They fly into place as the camera comes. The start
+  lights, the gates between chapters, the timing rows and the pole the vehicle counter's camera hangs on are particles too
+  (`src/lap/set/dots.ts`). Nothing is modelled in code, and tests keep it so: what particles can't show waits for a real
+  model.
 - **Light along the bodywork.** The lines of light hold to the car's own lines, from the nose to the tail and off it, as
   smoke does in a wind tunnel, in bursts that run while nobody scrolls (`src/lap/set/flow.ts`). They are traced off the model by `npm run bodylines`. What is
   loose of them goes where the air does: back as the car drives, up as it falls, down after it as it lands
@@ -71,7 +72,7 @@ There are two pages, and each links to the other:
   suspension and throws up spray, in real time (`src/lap/set/landing.ts`). In the paddock there is no ground: it
   floats, turns to the mouse and drifts, its loose parts each on their own (`src/lap/set/hover.ts`), until the ground
   comes up to its wheels as it pulls away. Where it stands, its front wheels steer to the mouse. Into the pit lane and out to the finish
-  it drives, with streaks of light at track level, under a gantry that names the next stop. Both follow the
+  it drives, with streaks of light at track level, under a gate of light that names the next stop. Both follow the
   scroll, so they play both ways, at any speed. The car stays at the middle of the world and the sets move past
   it (`src/lap/look/passage.ts`, `src/lap/set/world.ts`, `src/lap/set/stream.ts`).
 - **One thing to look at.** While there are words to read, the camera is never quite still, in neutral light that

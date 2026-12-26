@@ -6,6 +6,7 @@ import { passageAt } from "../look/passage";
 import { projectAt } from "../projects";
 import { rng } from "../random";
 import { AIR, KEEP, VEIL } from "./air";
+import { pixelsHigh } from "./dots";
 import { HUES } from "./sets";
 
 /* What is round the car for each project: particles, and nothing else, in a shape that does what the project does.
@@ -304,8 +305,6 @@ export type Moment = {
   head: number;
   keep: [number, number];
   shade: number;
-  /** The picture's height, in pixels. */
-  height: number;
 };
 export type Places = {
   readonly all: readonly { id: string; stop: StopId; group: Group }[];
@@ -329,6 +328,11 @@ export function buildPlaces(light: boolean): Places {
     points.name = `place:${place.id}`;
     points.frustumCulled = false;
     points.renderOrder = 2;
+    const { material: m } = points;
+    points.onBeforeRender = (renderer) => {
+      m.uniforms.uHeight.value = pixelsHigh(renderer);
+      m.uniformsNeedUpdate = true;
+    };
     const group = new Group();
     group.add(points);
     group.visible = false;
@@ -337,7 +341,7 @@ export function buildPlaces(light: boolean): Places {
   return {
     all: made,
     of: (id) => made.find((p) => p.id === id),
-    set({ t, time, dt, head, keep, shade, height }) {
+    set({ t, time, dt, head, keep, shade }) {
       const want = placesAt(t);
       for (const p of made) {
         const to = want[p.id];
@@ -352,7 +356,6 @@ export function buildPlaces(light: boolean): Places {
         u.uTime.value = time;
         u.uHead.value = to > 0 ? head : 1;
         u.uKeep.value = keep;
-        u.uHeight.value = height;
       }
     },
   };

@@ -1,7 +1,7 @@
-import { CanvasTexture, LinearFilter, Mesh, MeshBasicMaterial, type Object3D, SRGBColorSpace } from "three";
+import type { Object3D } from "three";
 import { lap } from "../../content";
 import { isLight, type Tier } from "../tier";
-import { dissolve } from "./air";
+import { buildDots, inked } from "./dots";
 
 /* The timing tower in Sector 2: a row for each part of the lap, in lap order, with who gains there and how
    much, as the recording found them. They light one by one as the laps run. A gain is in its driver's colour, as
@@ -12,6 +12,8 @@ export type Row = { name: string; says: string; color?: string };
 /** How many rows the tower has, and one's face in metres. */
 export const ROWS = 8;
 export const ROW: [number, number] = [1.1, 0.27];
+/** From one row to the next, and how high the lowest one's foot is. */
+const [STEP, FOOT] = [ROW[1] + 0.035, 0.32];
 
 /** The parts of the lap, in order. A driver's code is the start of their surname, as in the timing. */
 export function towerRows(result: { rows: { name: string; gain: string; who: string | null }[]; drivers: string[]; colours: string[] }): Row[] {
@@ -26,46 +28,24 @@ export function rowsLit(local: number, window: [number, number], n: number): num
   return Math.min(n, Math.floor(f * n + 1e-6));
 }
 
-/** A row's canvas, the shape of its face. Half size on low. */
+/** A row's picture, the shape of its face: a dot to a pixel. */
 export function rowSize(tier: Tier): [number, number] {
-  return isLight(tier) ? [256, 63] : [512, 126];
+  return isLight(tier) ? [138, 34] : [220, 54];
 }
 
 const TEXT = "#f4f1ea";
 const QUIET = "rgba(244, 241, 234, 0.62)";
-const DARK = "#04070f";
 
+/** Draws the rows in particles, each a group of its own: scattered and faint until it is lit. */
 export function paintTower(tower: Object3D, rows: Row[], tier: Tier) {
   const [w, h] = rowSize(tier);
   const family = getComputedStyle(document.body).fontFamily;
-  const faces: { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; texture: CanvasTexture; lit: boolean | undefined }[] = [];
-  for (let i = 0; i < rows.length; i++) {
-    const mesh = tower.getObjectByName(`tower-row-${i}`);
-    if (!(mesh instanceof Mesh)) continue;
-    const canvas = document.createElement("canvas");
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext("2d")!;
-    const texture = new CanvasTexture(canvas);
-    texture.name = `tower-row:${i}`;
-    texture.colorSpace = SRGBColorSpace;
-    // The faces are mapped as glTF maps them: v = 0 at the picture's top.
-    texture.flipY = false;
-    texture.generateMipmaps = false;
-    texture.minFilter = LinearFilter;
-    (mesh.material as { dispose?: () => void }).dispose?.();
-    mesh.material = dissolve(new MeshBasicMaterial({ map: texture }));
-    faces[i] = { canvas, ctx, texture, lit: undefined };
-  }
-
-  function paint(i: number, lit: boolean) {
-    const f = faces[i];
-    if (!f) return;
-    const { ctx } = f;
-    const row = rows[i];
-    ctx.fillStyle = DARK;
-    ctx.fillRect(0, 0, w, h);
-    if (lit) {
+  const canvas = document.createElement("canvas");
+  [canvas.width, canvas.height] = [w, h];
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+  const paint = () =>
+    rows.slice(0, ROWS).flatMap((row, i) => {
+      ctx.clearRect(0, 0, w, h);
       // The part on the first line, who gains beneath it, both after a bar in their colour: a row is narrow and
       // seen at an angle, so the two can't share a line.
       const x = h * 0.3;
@@ -74,42 +54,38 @@ export function paintTower(tower: Object3D, rows: Row[], tier: Tier) {
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
       ctx.fillStyle = row.color ? TEXT : QUIET;
-      ctx.font = `700 ${Math.round(h * 0.36)}px ${family}`;
-      ctx.fillText(row.name, x, h * 0.32, w - x * 1.2);
+      ctx.font = `700 ${Math.round(h * 0.38)}px ${family}`;
+      ctx.fillText(row.name, x, h * 0.3, w - x * 1.2);
       ctx.fillStyle = row.color ?? QUIET;
-      ctx.font = `600 ${Math.round(h * 0.3)}px ${family}`;
-      ctx.fillText(row.says, x, h * 0.74, w - x * 1.2);
-    }
-    f.texture.needsUpdate = true;
-    f.lit = lit;
-  }
+      ctx.font = `600 ${Math.round(h * 0.34)}px ${family}`;
+      ctx.fillText(row.says, x, h * 0.75, w - x * 1.2);
+      const y = FOOT + (ROWS - i - 0.5) * STEP;
+      return inked(ctx.getImageData(0, 0, w, h), ROW[0] / w, i, 1.5).map((d) => ({ ...d, at: [d.at[0], d.at[1] + y, 0] as [number, number, number] }));
+    });
+  const dots = buildDots("tower", paint(), { dim: 0.12, loose: 0.07, read: true });
+  tower.add(dots.points);
 
   // The rows' words in the site's own typeface, repainted once it's ready (and reported at the next light()).
   let repainted = false;
   void document.fonts?.load(`700 40px ${family}`).then(() => {
-    for (let i = 0; i < faces.length; i++)
-      if (faces[i]?.lit) {
-        paint(i, true);
-        repainted = true;
-      }
+    dots.put(paint());
+    repainted = true;
   });
 
+  let shown = -1;
   return {
-    /** Lights the top `n` rows and darkens the rest, repainting only the rows that change. True if any did. */
+    /** Lights the top `n` rows and lets the rest drift. True if any changed. */
     light(n: number): boolean {
-      let changed = repainted;
+      const changed = repainted || n !== shown;
       repainted = false;
-      for (let i = 0; i < faces.length; i++) {
-        const lit = i < n;
-        if (faces[i] && faces[i].lit !== lit) {
-          paint(i, lit);
-          changed = true;
-        }
-      }
+      shown = n;
+      dots.light((i) => Number(i < n), undefined);
       return changed;
     },
     dispose() {
-      for (const f of faces) f?.texture.dispose();
+      dots.points.removeFromParent();
+      dots.points.geometry.dispose();
+      (dots.points.material as { dispose(): void }).dispose();
     },
   };
 }

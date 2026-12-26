@@ -52,8 +52,9 @@ There are two pages, and each links to the other:
   does: the same race run again and again for the race simulator, smoke that parts round the car for Lap Delta, night
   traffic for the vehicle counter, a wall of letters with warning marks in it for the scam detector, a pillar for each
   skill found or missing for the resume, and one line that fans out into many guesses for the price guess
-  (`src/lap/set/places.ts`). Each is one draw. They fly into place as the camera comes. No scenery is modelled in code:
-  a test keeps it so, and what particles can't show waits for a real model.
+  (`src/lap/set/places.ts`). Each is one draw. They fly into place as the camera comes. A test
+  keeps them to particles: no scenery is modelled for them. The start lights, the gates between chapters and the timing
+  tower are still plain shapes (`src/lap/set/build.ts`), until there are real models for them.
 - **Light along the bodywork.** The lines of light hold to the car's own lines, from the nose to the tail and off it, as
   smoke does in a wind tunnel, in bursts that run while nobody scrolls (`src/lap/set/flow.ts`). They are traced off the model by `npm run bodylines`. What is
   loose of them goes where the air does: back as the car drives, up as it falls, down after it as it lands

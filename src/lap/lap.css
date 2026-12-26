@@ -654,7 +654,7 @@ html[data-live] .panel[data-side="foot"] {
   gap: 0.382rem;
 }
 .panel[data-side="foot"]::before {
-  background: linear-gradient(0deg, rgba(var(--shade), 0.8), rgba(var(--shade), 0.62) calc(var(--map-h) + 7rem), rgba(var(--shade), 0) calc(var(--map-h) + 17rem));
+  background: linear-gradient(0deg, rgba(var(--shade), 0.8), rgba(var(--shade), 0.7) calc(var(--map-h) + 8.5rem), rgba(var(--shade), 0) calc(var(--map-h) + 18rem));
 }
 /* The page the words are on: as laid out until the lap runs, and then a sheet over the whole screen that turns in depth
    (src/lap/pages.ts, whose LENS_PX the perspective is). */

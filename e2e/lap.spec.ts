@@ -465,8 +465,8 @@ test.describe("the running lap", () => {
       test.setTimeout(180_000);
       // With the floor's mirror, which draws the scene once more: the car alone is 30 calls, twice.
       const cap = q === "low" ? { calls: 110, triangles: 250_000 } : { calls: 120, triangles: 400_000 };
-      // At the medium tier a smaller window draws the very same things at every keyframe, and sooner.
-      if (q === "med") await smaller(page);
+      // On a desktop a smaller window of the same shape draws the same scene at every keyframe, and sooner.
+      if (info.project.name === "desktop") await smaller(page);
       await page.goto(`/?force3d&still&q=${q}`);
       await running(page);
       await settled(page);

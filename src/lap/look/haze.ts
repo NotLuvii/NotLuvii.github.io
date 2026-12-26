@@ -99,7 +99,13 @@ export const HAZE_GLSL = /* glsl */ `
       bend += e * moves * hot * uHazeFrom[i].z * ${HAZE.bend.toFixed(2)};
     }
     bend /= shape;
-    // What is nearer is not drawn out into the distance beside it.
-    if (dot(bend, bend) > 0.0 && farAt(uv + bend) < farAt(uv) - 0.5) bend = vec2(0.0);
+    // What is nearer is not drawn out into the distance beside it: nor its edge, which is blended with that distance
+    // for a pixel or two round it.
+    if (dot(bend, bend) > 0.0) {
+      vec2 to = uv + bend;
+      vec2 px = 2.0 / uResolution;
+      float near = min(min(farAt(to + px), farAt(to - px)), min(farAt(to + vec2(px.x, -px.y)), farAt(to + vec2(-px.x, px.y))));
+      if (min(near, farAt(to)) < farAt(uv) - 0.5) bend = vec2(0.0);
+    }
     return vec3(bend, shows);
   }`;

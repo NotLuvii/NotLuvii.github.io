@@ -485,8 +485,17 @@ html[data-intro="going"] .intro-run {
   html[data-intro=""] .entry .pill {
     justify-content: center;
   }
+}
+/* Where the foot of the screen has no room under the buttons, the role stands over the lamps instead. */
+@media (orientation: portrait), (max-height: 640px) {
   .intro-role {
-    bottom: calc(100lvh - 100svh + 1.5rem + env(safe-area-inset-bottom));
+    --name: calc((100vw - 2 * var(--gutter)) / 9.05 * 0.9);
+    bottom: calc(50lvh + (var(--name) + clamp(0.875rem, 3.2vw, 4.236rem) + clamp(1rem, 3.2vh, 2.058rem)) / 2 + clamp(0.75rem, 3.2vh, 2.058rem));
+  }
+}
+@media (orientation: portrait) {
+  .intro-role {
+    --name: calc((100vw - 2 * var(--gutter)) / 4.7 * 1.8);
   }
 }
 

@@ -130,7 +130,7 @@ export function startLamps(step: number, z: number, x: number, light: boolean): 
           if (off > 1) continue;
           // Brightest at its middle.
           const k = 1.15 - 0.55 * off * off;
-          out.push({ at: [x + (2 - i) * step + dx + px, HIGH + dy + py, z], tint: [5.2 * k, 0.24 * k, 0.05 * k], size: apart * 0.62, group: i });
+          out.push({ at: [x + (2 - i) * step + dx + px, HIGH + dy + py, z], tint: [8 * k, 0.37 * k, 0.08 * k], size: apart * 0.62, group: i });
         }
   return out;
 }

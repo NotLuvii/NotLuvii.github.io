@@ -10,3 +10,11 @@ art/export/
 # Downloaded models, as they came: the built copies are in public/models/ (credits in the README)
 art/*.zip
 art/source/
+
+# Recordings put in by `npm run sounds`: nothing is added here until its licence allows it on a public site (then
+# `git add -f` it, with a row in the README's credits)
+src/lap/sound/files/
+
+# Working notes and pictures, kept on this computer
+.superpowers/
+docs/previews/

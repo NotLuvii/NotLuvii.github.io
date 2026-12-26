@@ -426,6 +426,26 @@ test.describe("the startup screen", () => {
   const intro = (page: Page) => page.evaluate(() => document.documentElement.dataset.intro);
   const gone = (page: Page) => expect.poll(() => intro(page), { timeout: 15_000 }).toBeUndefined();
 
+  test("its words and its buttons never touch, on any screen", async ({ page }) => {
+    await page.goto(FIRST);
+    await expect(page.locator("[data-enter=off]")).toBeVisible();
+    const touching: string[] = [];
+    for (const [width, height] of [[844, 390], [667, 375], [568, 320], [390, 664], [390, 844], [375, 553], [320, 568], [768, 1024], [1024, 600], [1440, 900], [1920, 600], [2560, 1440]]) {
+      await page.setViewportSize({ width, height });
+      const found = await page.evaluate(() => {
+        const box = (s: string) => ({ s, ...document.querySelector(s)!.getBoundingClientRect().toJSON() }) as DOMRect & { s: string };
+        const all = [".hud", ".intro-role", ".revs", ".intro-name", "[data-enter=on]", "[data-enter=off]"].map(box);
+        const out = all.filter((a) => a.top < 0 || a.bottom > innerHeight).map((a) => `${a.s} is cut off`);
+        for (const [i, a] of all.entries())
+          // (The name's line is tighter than its letters are tall: its box touches nothing they do.)
+          for (const b of all.slice(i + 1)) if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) out.push(`${a.s} on ${b.s}`);
+        return out;
+      });
+      touching.push(...found.map((f) => `${width}x${height}: ${f}`));
+    }
+    expect(touching).toEqual([]);
+  });
+
   test("covers the lap until the visitor starts, with the ways out on it", async ({ page }) => {
     await page.goto(FIRST);
     await running(page);

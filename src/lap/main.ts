@@ -48,7 +48,7 @@ type LapDebug = {
   cuts: number;
   /** Each keyframe's lap progress, for ?s and tests. */
   keys: number[];
-  /** Frames drawn so far: every frame while something moves, 30 a second at rest (none with ?still, or in a
+  /** Frames drawn so far: every frame while something moves, fewer at rest (none with ?still, or in a
       hidden tab). */
   frames: number;
   /** The ambient clock, in seconds: what moves at rest moves with it. It stands still with ?still. */

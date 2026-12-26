@@ -63,10 +63,10 @@ export type Post = {
 
 /** The passes built so far. */
 const BUILT: readonly FxName[] = ["tone", "bloom", "grain", "vignette", "ca", "warp", "slip", "haze"];
-/** The ones that arrive after the first frame, in a chunk of their own: the composite has a place for the
-    streaks and the dirt from the start, unlit until they arrive. */
 /** How long a pass that comes later waits for its shaders, in ms. */
 const PASS_MS = 3000;
+/** The ones that arrive after the first frame, in a chunk of their own: the composite has a place for the
+    streaks and the dirt from the start, unlit until they arrive. */
 const LATER: readonly FxName[] = ["ao", "dof", "streaks", "dirt"];
 
 /** A float colour buffer to draw into: WebGL2 needs one of these extensions to render to half floats. */

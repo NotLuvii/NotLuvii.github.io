@@ -1,4 +1,4 @@
-import { type BufferAttribute, Color, Fog, Group, Mesh, MeshStandardMaterial, type Object3D, type PerspectiveCamera, type Scene, type ShaderMaterial, type Texture, Vector3, type WebGLRenderer } from "three";
+import { type BufferAttribute, Color, Fog, Group, Mesh, MeshStandardMaterial, type Object3D, type PerspectiveCamera, type Scene, type Texture, Vector3, type WebGLRenderer } from "three";
 import { lap } from "../../content";
 import { chapterAt, screensAt, SPANS, type StopId } from "../chapters";
 import type { Vec3 } from "../keyframes";
@@ -47,7 +47,7 @@ export type World = {
   car(model: Object3D, shadow: Texture | undefined, ready: (o: Object3D) => Promise<void>): Promise<void>;
   /** The vehicle counter's camera has, the same way. */
   camera(model: Object3D, ready: (o: Object3D) => Promise<void>): Promise<void>;
-  /** The projects' places have, the same way. */
+  /** What is round the car for each project has, the same way. */
   places(built: Places, ready: (o: Object3D) => Promise<void>): Promise<void>;
   /** The asphalt's grain has. */
   dress(maps: Parameters<Floor["dress"]>[0]): void;
@@ -71,7 +71,7 @@ const FINISH = lap.stops.length - 1;
 const ids = lap.stops.map((s) => s.id) as StopId[];
 /** How far a set stands out towards the camera from its middle, in metres. */
 const BEHIND = 4;
-/** And with a project's place round it. */
+/** And with a project's particles round it. */
 const PLACE = 24;
 /** A wheel's radius, for how far it turns as the car rolls. */
 const WHEEL = 0.33;
@@ -269,7 +269,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       // At the foot both the line and the lights along the car give way; at the left the panel's own shade covers the thin ones.
       const foot = wide ? 0.8 * (1 - beside) * words : 0;
       const keep: [number, number] = wide ? [beside * words, foot] : [0, words];
-      places?.set({ t, time, dt: still || cut ? undefined : dt, head, keep, shade: seen });
+      places?.set({ t, time, dt: still || cut ? undefined : dt, head, keep, shade: seen, height: renderer.domElement.height });
       // It blows the way the light on the car runs, harder behind a car that is launched.
       dust.set({ ...look.dust, gust: launch.speed / 45, time, dt: still ? undefined : cut ? 0 : dt, camera, height: renderer.domElement.height, run, keep });
       racing.set({
@@ -327,8 +327,6 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       model.visible = true;
     },
     async places(built, ready) {
-      const screen = sets.get("pit-lane")!.group.getObjectByName("screen:pit-lane") as Mesh;
-      built.show((screen.material as ShaderMaterial).uniforms.map);
       for (const { stop, group: g } of built.all) {
         sets.get(stop)!.group.add(g);
         await ready(g);

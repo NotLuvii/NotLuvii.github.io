@@ -48,11 +48,12 @@ There are two pages, and each links to the other:
   colour is only in its lights. The hues are the ones a race is read by: the start lights' red, caution's yellow, the pit
   wall's blue, go's green, the fastest lap's purple, all a little muted, with embers at the finish. The paddock is the
   exception, and all white (`src/lap/set/room.ts`).
-- **A place for each project.** Round the car stands somewhere that does what the project does: a circuit at night for
-  the race simulator, a wind tunnel for Lap Delta, a wet street with traffic for the vehicle counter, trackside warning
-  panels for the scam detector, a garage where every tool has its outline for the resume, and a pit wall whose monitors
-  show the recording for the price guess (`src/lap/set/places.ts`, made of the plain shapes in `src/lap/set/kit.ts`). Each is one
-  or two draws, close by, and gone into black a few metres on. Unit tests keep them clear of the car and the camera.
+- **Particles for each project.** Round the car hang thousands of points of light, in a shape that does what the project
+  does: the same race run again and again for the race simulator, smoke that parts round the car for Lap Delta, night
+  traffic for the vehicle counter, a wall of letters with warning marks in it for the scam detector, a pillar for each
+  skill found or missing for the resume, and one line that fans out into many guesses for the price guess
+  (`src/lap/set/places.ts`). Each is one draw. They fly into place as the camera comes. No scenery is modelled in code:
+  a test keeps it so, and what particles can't show waits for a real model.
 - **Light along the bodywork.** The lines of light hold to the car's own lines, from the nose to the tail and off it, as
   smoke does in a wind tunnel, in bursts that run while nobody scrolls (`src/lap/set/flow.ts`). They are traced off the model by `npm run bodylines`. What is
   loose of them goes where the air does: back as the car drives, up as it falls, down after it as it lands

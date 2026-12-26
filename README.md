@@ -88,16 +88,21 @@ There are two pages, and each links to the other:
   point at the choice; tabbing into the page or using the scroll bar goes past it. A link into the lap goes
   straight there (`src/lap/intro.ts`).
 - **The pointer.** With a mouse, a dot and a lagging ring stand in for the system's pointer once the lap is in,
-  with a line of light behind them and sparks at a click (`src/lap/cursor.ts`, `src/lap/trail.ts`). Moving it stirs a
-  slipstream that bends the picture, on the higher quality tiers (`src/lap/look/slip.ts`). Text boxes and dialogs
-  keep the system's pointer.
+  and sparks at a click (`src/lap/cursor.ts`). It trails liquid in the section's colour, which flows, thins into drops
+  and dries, and bends what is behind it (`src/lap/look/liquid.ts`, on the medium and high tiers); elsewhere it trails a
+  line of light (`src/lap/trail.ts`). Text boxes and dialogs keep the system's pointer.
+- **Pages in 3D.** On a wide screen the words stand turned in the room, lean a little with the mouse and the scroll, and
+  fly past the lens as the next ones come out of the depth (`src/lap/pages.ts`). CSS does it in every browser. Where the
+  browser has [HTML in canvas](https://github.com/WICG/html-in-canvas) (Chrome from 157, and Edge), the same pages are
+  drawn into the 3D picture, where they curl and the liquid runs over them, and they are still the page's own text, links
+  and buttons (`src/lap/panes.ts`, `src/lap/look/leaves.ts`). On a phone the words lie flat, and come and go in depth.
 - **Something in the air.** Each dark section has its own particles, near and far: embers, brake dust, wind, rain
   and hanging dust (`src/lap/set/dust.ts`). The white paddock has none.
 - **The golden ratio.** On a wide screen the words have 38.2% of the width and the car stands at the middle of
   the other 61.8%; on a tall one it is the same upwards (`src/lap/framing.ts`). Type goes up by the ratio's
   square root.
 - **The look.** The passes over the scene are tone mapping, bloom, grain, vignette, ambient occlusion,
-  depth of field, chromatic aberration, a speed warp, the pointer's slipstream, heat haze, streaks and lens dirt
+  depth of field, chromatic aberration, a speed warp, the pointer's liquid, heat haze, streaks and lens dirt
   (`src/lap/look/`).
 - **Heat, light and air.** The air shimmers behind the exhausts and over glowing brakes, and bends only what is behind it
   (`src/lap/look/haze.ts`). Soft shadow gathers where the car's parts meet, found from the picture's depth, on the medium
@@ -130,9 +135,10 @@ Add these to the lap's address, for example `/?chapter=pit-lane&perf`.
 | `?q=min`, `low`, `med` or `high` | Sets the quality tier, and leaves it there |
 | `?clean` | Hides the words, the header and the strip, for a clear picture of the scene |
 | `?perf` | Shows frames a second (the screen's refreshes, not the lap's drawn frames), and logs the start-up times |
-| `?fx=tone,bloom` or `?fx=none` | Draws with only these passes (`tone`, `bloom`, `grain`, `vignette`, `ao`, `dof`, `ca`, `warp`, `slip`, `haze`, `streaks`, `dirt`), or none |
+| `?fx=tone,bloom` or `?fx=none` | Draws with only these passes (`tone`, `bloom`, `grain`, `vignette`, `ao`, `dof`, `ca`, `warp`, `liquid`, `haze`, `streaks`, `dirt`), or none |
 | `?grade=none` | Leaves each chapter's finish (contrast, colour, bloom) neutral |
 | `?still` | Stops time: no grain, particles or breathing between frames, and no wake behind the pointer |
+| `?pages=css` | Leaves the words' pages to CSS where the browser could draw them into the picture |
 | `?time=<seconds>` | Starts the clock at a later moment (with `?still`, it stays there) |
 | `?watchdog` or `?watchdog=<ms>` | Watches for slow frames even with a tier set; with a number, takes every moving frame as that slow |
 | `?force3d` | Skips the WebGL checks. Reduced motion still goes to the basic portfolio |

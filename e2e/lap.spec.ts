@@ -985,6 +985,8 @@ test.describe("the cursor", () => {
     await page.mouse.move(1000, 400, { steps: 4 });
     expect(await shape("body")).toBe("none");
     expect(await shape(".map a")).toBe("none");
+    // The line of light passes behind the words, not over them.
+    expect(await page.evaluate(() => +getComputedStyle(document.querySelector(".cursor-trail")!).zIndex)).toBeLessThan(await page.evaluate(() => +getComputedStyle(document.querySelector("#track")!).zIndex));
     // The dot is where the pointer is, at once.
     const dot = (await page.locator(".cursor-dot").boundingBox())!;
     expect([dot.x + dot.width / 2, dot.y + dot.height / 2]).toEqual([1000, 400]);

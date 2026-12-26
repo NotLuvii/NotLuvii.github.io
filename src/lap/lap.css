@@ -1247,10 +1247,15 @@ html[data-live] .panel[data-middle]:not([data-tall]) {
   z-index: 40;
   pointer-events: none;
 }
+/* Over the picture and behind the words, so that they stay easy to read. The startup screen has no picture: over that. */
 .cursor-trail {
+  z-index: 0;
   width: 100vw;
   height: 100vh;
   color: var(--hue);
+}
+html[data-intro] .cursor-trail {
+  z-index: 40;
 }
 .cursor,
 .cursor-dot {

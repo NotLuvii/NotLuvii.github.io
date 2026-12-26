@@ -75,7 +75,10 @@ describe("a project", () => {
       const where = `${s.toFixed(2)} screens in: ${from.toFixed(3)}–${to.toFixed(3)}, down to ${foot.toFixed(3)}`;
       expect(from, where).toBeGreaterThan(0);
       expect(to, where).toBeLessThan(1);
-      expect(Math.abs((from + to) / 2 - 0.5), where).toBeLessThan(0.09);
+      // In the middle: of the screen across, and between the menu and the name down it.
+      expect(Math.abs((from + to) / 2 - 0.5), where).toBeLessThan(0.022);
+      expect((head + foot) / 2, where).toBeGreaterThan(0.32);
+      expect((head + foot) / 2, where).toBeLessThan(0.43);
       // Nose to nose it is tall for its width.
       expect(Math.max(to - from, foot - head + 0.05), where).toBeGreaterThan(aspect > 2 ? 0.4 : 0.5);
       expect(to - from, where).toBeGreaterThan(0.32);

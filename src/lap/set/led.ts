@@ -64,16 +64,17 @@ export function ledMaterial(hue: Color, lamps: [number, number], power = 1.5): S
   });
 }
 
+/** How many lamps across it and down. */
+const LAMPS: [number, number] = [960, 600];
 /** A panel `w` × `h` metres, its face at the group's middle looking along +z. `name`
     names the face, so a recording finds it. */
-export function ledPanel(w: number, h: number, hue: Color, name: string, o: { power?: number; pitch?: number } = {}): { group: Group; face: Mesh<PlaneGeometry, ShaderMaterial> } {
+export function ledPanel(w: number, h: number, hue: Color, name: string, o: { power?: number } = {}): { group: Group; face: Mesh<PlaneGeometry, ShaderMaterial> } {
   const group = new Group();
-  const pitch = o.pitch ?? 0.012;
   const geometry = new PlaneGeometry(w, h);
   // v = 0 at the picture's top, as glTF and the recordings have it.
   const uv = geometry.getAttribute("uv");
   for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
-  const face = new Mesh(geometry, ledMaterial(hue, [Math.round(w / pitch), Math.round(h / pitch)], o.power));
+  const face = new Mesh(geometry, ledMaterial(hue, LAMPS, o.power));
   face.name = name;
   group.add(face);
   return { group, face };

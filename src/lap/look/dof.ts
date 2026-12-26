@@ -2,18 +2,18 @@ import { HalfFloatType, LinearFilter, Mesh, OrthographicCamera, Scene, ShaderMat
 import type { LazyPass } from "./post";
 import { FULLSCREEN_VERT, fullScreenTriangle } from "./shaders";
 
-/** Depth of field (spec 6.4), loaded after the first frame: sharp at the pose's focus distance, softer
-    behind it and in front of it. `far` and `near` scale the blur behind and in front; `radius` is the
+/** Depth of field (spec 6.4), loaded after the first frame: sharp from the pose's focus distance to as
+    far as it is deep, softer behind that and in front of it. `far` and `near` scale the blur behind and in front; `radius` is the
     widest blur, in pixels of the blur's own (half-size) target. */
 export const DOF = { far: 0.7, near: 0.35, radius: 6, sky: 0.2 };
 /** Below this circle of confusion a pixel is drawn wholly sharp; from `SOFT` up, wholly blurred. */
 export const SHARP = 0.06;
 const SOFT = 0.45;
 
-/** The circle of confusion for a point `z` metres away with the focus at `focus` metres: signed, behind
-    the focus +, in front −, within −1…1. The shader's formula (below), for the tests. */
-export function cocAt(z: number, focus: number): number {
-  const c = (z - focus) / z;
+/** The circle of confusion for a point `z` metres away with all sharp from `focus` to `deep` metres: signed,
+    behind +, in front −, within −1…1. The shader's formula (below), for the tests. */
+export function cocAt(z: number, focus: number, deep = focus): number {
+  const c = z < focus ? (z - focus) / z : Math.max(0, z - deep) / z;
   return c > 0 ? Math.min(c * DOF.far, 1) : Math.max(c * DOF.near, -1);
 }
 
@@ -29,7 +29,7 @@ const COC = /* glsl */ `
   uniform sampler2D tDepth;
   uniform float uNear;
   uniform float uFar;
-  uniform float uFocus;
+  uniform vec2 uFocus;
   uniform vec2 uBlur;
   uniform float uSky;
   float coc(vec2 uv) {
@@ -37,7 +37,7 @@ const COC = /* glsl */ `
     // The black behind it all writes no depth: it gets a light, fixed blur.
     if (d > 0.99999) return uSky;
     float z = (uNear * uFar) / (uFar - d * (uFar - uNear));
-    float c = (z - uFocus) / z;
+    float c = z < uFocus.x ? (z - uFocus.x) / z : max(0.0, z - uFocus.y) / z;
     return c > 0.0 ? min(c * uBlur.x, 1.0) : max(c * uBlur.y, -1.0);
   }`;
 
@@ -91,7 +91,7 @@ const cocUniforms = () => ({
   tDepth: { value: null },
   uNear: { value: 0.1 },
   uFar: { value: 1000 },
-  uFocus: { value: 50 },
+  uFocus: { value: new Vector2(50, 50) },
   uBlur: { value: new Vector2(DOF.far, DOF.near) },
   uSky: { value: DOF.sky },
 });
@@ -126,7 +126,7 @@ export function createDof(renderer: WebGLRenderer, scale = 0.5): LazyPass {
         u.tDepth.value = depth;
         u.uNear.value = view.near;
         u.uFar.value = view.far;
-        u.uFocus.value = frame.focus;
+        (u.uFocus.value as Vector2).set(frame.focus, Math.max(frame.focus, frame.deep ?? 0));
       }
       prep.uniforms.tColor.value = color;
       mix.uniforms.tColor.value = color;

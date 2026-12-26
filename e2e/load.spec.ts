@@ -1,7 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { lap } from "../src/content";
 import { axe } from "./helpers";
-import { atRest, goTo, PANELS, revealed, running, settled, SMALL } from "./lap-helpers";
+import { atRest, goTo, PANELS, revealed, running, settled, SMALL, STUDIOS } from "./lap-helpers";
 
 /* How the lap loads after its first frame: its models and surfaces, in parts, the visitor's chapter
    first and then ahead in lap order. force3d: the test browsers draw WebGL in software. */
@@ -391,7 +390,7 @@ test.describe("the watchdog", () => {
     await expect.poll(() => passes(page), { timeout: 30_000 }).toContain("dirt");
     // The other chapters' reflections come one by one while the lap rests, each with its shapes: all in first,
     // so none arrives between the two counts.
-    await expect.poll(() => page.evaluate(() => window.__lap!.set().studios), { timeout: 60_000 }).toBe(lap.stops.length);
+    await expect.poll(() => page.evaluate(() => window.__lap!.set().studios), { timeout: 60_000 }).toBe(STUDIOS);
     // The same view before and after: the low tier's chain has fewer targets than the one it replaces, so
     // anything the old one left behind would show as more.
     const atGrid = async () => {

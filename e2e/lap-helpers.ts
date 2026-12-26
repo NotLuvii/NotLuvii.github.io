@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import { lap } from "../src/content";
+import { lap, pit } from "../src/content";
 import { BEATS, globalT } from "../src/lap/chapters";
 import { standsAt } from "../tests/lap-stands";
 
@@ -25,6 +25,8 @@ export const settled = (page: Page) =>
       { timeout: 30_000 },
     )
     .toBe(true);
+/** The reflections the lap makes: one for each stop, and one more for each of the pit lane's projects after its first. */
+export const STUDIOS = lap.stops.length + pit.length - 1;
 /** A small window, for tests of what the lap does rather than how it looks: the software renderer draws it
     several times sooner, and the camera moves by the frame (at most a tenth of a second each). */
 export const SMALL = { width: 640, height: 400 };

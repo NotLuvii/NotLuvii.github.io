@@ -52,10 +52,10 @@ describe("the projects' places", () => {
         expect(p.length, id).toBe(tint.length);
         expect(p.every(Number.isFinite) && tint.every((v) => v >= 0), id).toBe(true);
         // On the ground or over it, and near enough to come out of the dark.
-        for (let i = 0; i < p.length; i += 3) {
-          expect(p[i + 1], id).toBeGreaterThan(0);
-          expect(Math.hypot(p[i], p[i + 2]), id).toBeLessThan(26);
-        }
+        let [low, far] = [Infinity, 0];
+        for (let i = 0; i < p.length; i += 3) [low, far] = [Math.min(low, p[i + 1]), Math.max(far, Math.hypot(p[i], p[i + 2]))];
+        expect(low, id).toBeGreaterThan(0);
+        expect(far, id).toBeLessThan(26);
         seen.add(Array.from(p.slice(0, 30)).join());
       }
     expect(seen.size).toBe(12);
@@ -65,7 +65,9 @@ describe("the projects' places", () => {
     for (const { id } of PLACES) {
       if (id === "lap-delta") continue;
       const { position: p } = shape(id, false);
-      for (let i = 0; i < p.length; i += 3) expect(Math.hypot(p[i], p[i + 2]), id).toBeGreaterThan(4.5);
+      let near = Infinity;
+      for (let i = 0; i < p.length; i += 3) near = Math.min(near, Math.hypot(p[i], p[i + 2]));
+      expect(near, id).toBeGreaterThan(4.5);
     }
   });
 

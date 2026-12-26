@@ -24,21 +24,22 @@ const GRID_SHOT: Omit<Shot, "at"> = { pos: [-3.5, 0.62, -5.5], look: [0.1, 1.0, 
 const LAUNCH_SHOT: Omit<Shot, "at"> = { pos: [-3.9, 0.7, -6.2], look: [0.2, 1.05, 1.0], fov: 38, shift: 1, focus: 6 };
 
 type View = Omit<Shot, "at" | "swing">;
-/** The part each sector is about, close up, as its recording plays. Its screen stands beyond (set/build.ts). */
+/** The part each sector is about, close up, low in the picture as its recording plays over it (set/wall.ts): it is sharp
+    from the part to as `deep` as the recording. */
 export const PARTS: Record<"f1-simulator" | "lap-delta" | "vehicle-counter", View> = {
   // The driver's own eyes: over the wheel, to the race ahead.
-  "f1-simulator": { pos: [-0.02, 0.84, 0.06], look: [0, 0.68, 2], fov: 62, shift: 0.2, focus: 3 },
+  "f1-simulator": { pos: [-0.02, 0.77, 0.04], look: [0, 1.05, 2], fov: 62, shift: 0.2, focus: 1.6, deep: 7 },
   // The front wheel, with the two laps' speeds standing on it. Seen from the right, the car goes the way they read.
-  "lap-delta": { pos: [-3.1, 1.0, 2.35], look: [-0.7, 0.88, 1.75], fov: 43, shift: 0.2, focus: 2.5 },
+  "lap-delta": { pos: [-3.1, 1.0, 2.35], look: [-0.7, 1.08, 1.75], fov: 43, shift: 0.2, focus: 2.4, deep: 6.8 },
   // Over the camera's shoulder, to the road it watches.
-  "vehicle-counter": { pos: [0.42, 1.36, -1.7], look: [0, 1.06, 0.3], fov: 42, shift: 0.2, focus: 1.6 },
+  "vehicle-counter": { pos: [0.42, 1.36, -1.7], look: [0, 1.32, 0.3], fov: 42, shift: 0.2, focus: 1.5, deep: 7 },
 };
 /** The pit lane's projects: the whole car for the name, then the part, close up. No two of the six projects are named
-    from the same place: from behind, from ahead, from above; here, nose to nose, square from the side, and low at its tail. */
+    from the same place: from behind, from ahead, from above; here, nose to nose, laid out from over it, and low at its tail. */
 export const PIT: { whole: View; part: View }[] = [
-  { whole: { pos: round(17, 5.2, 0.42), look: [0, -0.3, 0.8], fov: 37, shift: 0 }, part: { pos: [-1.0, 0.62, 4.3], look: [0, 0.46, 2.15], fov: 42, shift: 0.2, focus: 2.1 } },
-  { whole: { pos: round(85, 6, 0.6), look: [0, -0.5, 0.05], fov: 37, shift: 0 }, part: { pos: [-1.35, 0.92, 3.75], look: [0, 0.6, 1.6], fov: 42, shift: 0.2, focus: 2.4 } },
-  { whole: { pos: round(-162, 5.4, 0.65), look: [0, -0.2, -0.4], fov: 34, shift: 0 }, part: { pos: [2.3, 1.12, -3.57], look: [0, 0.8, -2.05], fov: 40, shift: 0.2, focus: 2.9 } },
+  { whole: { pos: round(17, 5.2, 0.42), look: [0, -0.3, 0.8], fov: 37, shift: 0 }, part: { pos: [-1.0, 0.62, 4.3], look: [0, 0.84, 2.15], fov: 42, shift: 0.2, focus: 2.1, deep: 8.2 } },
+  { whole: { pos: [2.9, 6.2, 0.1], look: [0, -0.75, 0.05], fov: 35, shift: 0 }, part: { pos: [-1.35, 0.92, 3.75], look: [0, 1.03, 1.6], fov: 42, shift: 0.2, focus: 2.3, deep: 8 } },
+  { whole: { pos: round(-162, 5.4, 0.65), look: [0, -0.2, -0.4], fov: 34, shift: 0 }, part: { pos: [2.3, 1.12, -3.57], look: [0, 1.15, -2.05], fov: 42, shift: 0.2, focus: 2.6, deep: 7.8 } },
 ];
 
 /** The same place, `by` degrees further round the car. */
@@ -81,7 +82,7 @@ const shots: Record<StopId, Shot[]> = {
     { at: sector(0.6), pos: round(-128, 6, 1.15), look: [0, 0.02, 0.05], fov: 36, shift: 0 },
     { at: sector(1.35), pos: round(-119, 5.9, 1.05), look: [0, 0.02, 0.05], fov: 36, shift: 0 },
     { at: STEP[1], swing: true, ...PARTS["f1-simulator"] },
-    { at: sector(2.75), ...PARTS["f1-simulator"], pos: [-0.02, 0.82, 0.12] },
+    { at: sector(2.75), ...PARTS["f1-simulator"], pos: [0.015, 0.75, 0.09] },
     { at: STEP[2], swing: true, pos: [-0.75, 1.5, 1.45], look: [0, 0.55, 0.25], fov: 44, shift: 0.2, focus: 1.6 },
     { at: sector(3.4), pos: [-1.0, 1.45, 1.1], look: [0, 0.55, 0.25], fov: 44, shift: 0.2, focus: 1.6 },
     // Into the cockpit, and down it.
@@ -97,10 +98,10 @@ const shots: Record<StopId, Shot[]> = {
     { at: sector(0.85), pos: round(42, 5.9, 1.2), look: [0, 0.0, 0.05], fov: 37, shift: 0 },
     { at: sector(1.35), pos: round(52, 5.8, 1.15), look: [0, 0.0, 0.05], fov: 37, shift: 0 },
     { at: STEP[1], swing: true, ...PARTS["lap-delta"] },
-    { at: sector(2.75), ...PARTS["lap-delta"], pos: [-3.05, 1.02, 2.0] },
+    { at: sector(2.75), ...PARTS["lap-delta"], pos: [-3.07, 1.02, 2.17] },
     // Closer on the same two lines: as few as the samples they are drawn from.
-    { at: STEP[2], swing: true, pos: [-2.5, 1.35, 1.0], look: [-0.7, 1.0, 1.95], fov: 44, shift: 0.2, focus: 3.4 },
-    { at: sector(3.36), pos: [-2.42, 1.3, 1.15], look: [-0.7, 0.98, 1.95], fov: 44, shift: 0.2, focus: 3.4 },
+    { at: STEP[2], swing: true, pos: [-2.5, 1.35, 1.0], look: [-0.7, 1.0, 1.95], fov: 44, shift: 0.2, focus: 1.8, deep: 7 },
+    { at: sector(3.36), pos: [-2.42, 1.3, 1.15], look: [-0.7, 0.98, 1.95], fov: 44, shift: 0.2, focus: 1.8, deep: 7 },
     // Into the side pod's inlet.
     { at: sector(3.74), pos: [-1.1, 0.74, 1.5], look: [-0.5, 0.42, 0.3], fov: 44, shift: 0, focus: 1.2 },
     { at: sector(3.97), pos: [-0.5, 0.43, 0.68], look: [-0.43, 0.38, -0.6], fov: 48, shift: 0, focus: 0.7 },
@@ -139,7 +140,7 @@ const shots: Record<StopId, Shot[]> = {
         { ...whole, at: i === 0 ? lane(ROUND) : lane(name), swing: true },
         { ...whole, at: lane(does - 0.05), pos: turned(whole.pos, 7) },
         { ...part, at: beatAt("pit-lane", 2 * i + 1), swing: true },
-        { ...part, at: lane(end - (i === PIT.length - 1 ? 0.6 : 0.05)), pos: turned(part.pos, 5) },
+        { ...part, at: lane(end - (i === PIT.length - 1 ? 0.6 : 0.05)), pos: turned(part.pos, 2.4) },
       ];
     }),
   ],

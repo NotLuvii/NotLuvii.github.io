@@ -46,6 +46,7 @@ export function blend(a: Pose, b: Pose, k: number): Pose {
     fov: lerp(a.fov, b.fov, look),
     roll: lerp(a.roll, b.roll, look),
     focus: lerp(a.focus, b.focus, look),
+    deep: lerp(a.deep, b.deep, look),
     shift: lerp(a.shift, b.shift, look),
   };
 }

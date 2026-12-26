@@ -3,8 +3,8 @@ export type Vec3 = readonly [number, number, number];
     field of view `fov` and a `roll` about its view axis, both in degrees, and focuses `focus` metres away
     (the depth of field's sharp distance; by default the look point's). `shift` moves the picture aside to
     leave room for the words: 1 when they stand at the left, -1 at the right, 0 for none. */
-export type Keyframe = { at: number; pos: Vec3; look: Vec3; fov: number; roll?: number; focus?: number; shift?: number };
-export type Pose = { pos: Vec3; look: Vec3; fov: number; roll: number; focus: number; shift: number; centre?: number };
+export type Keyframe = { at: number; pos: Vec3; look: Vec3; fov: number; roll?: number; focus?: number; deep?: number; shift?: number };
+export type Pose = { pos: Vec3; look: Vec3; fov: number; roll: number; focus: number; deep: number; shift: number; centre?: number };
 
 type V = [number, number, number];
 const sub = (a: Vec3, b: Vec3): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -49,8 +49,9 @@ export function createPath(frames: Keyframe[]): (t: number) => Pose {
   const fov = (k: Keyframe) => k.fov;
   const roll = (k: Keyframe) => k.roll ?? 0;
   const focus = (k: Keyframe) => k.focus ?? len(sub(k.look, k.pos));
+  const deep = (k: Keyframe) => Math.max(focus(k), k.deep ?? 0);
   const shift = (k: Keyframe) => k.shift ?? 0;
-  const hold = (k: Keyframe): Pose => ({ pos: k.pos, look: k.look, fov: k.fov, roll: roll(k), focus: focus(k), shift: shift(k) });
+  const hold = (k: Keyframe): Pose => ({ pos: k.pos, look: k.look, fov: k.fov, roll: roll(k), focus: focus(k), deep: deep(k), shift: shift(k) });
 
   return (t: number): Pose => {
     if (!(t > frames[0].at)) return hold(frames[0]);
@@ -64,6 +65,7 @@ export function createPath(frames: Keyframe[]): (t: number) => Pose {
       fov: scalar(num(i - 1, fov), num(i, fov), num(i + 1, fov), num(i + 2, fov), s),
       roll: scalar(num(i - 1, roll), num(i, roll), num(i + 1, roll), num(i + 2, roll), s),
       focus: scalar(num(i - 1, focus), num(i, focus), num(i + 1, focus), num(i + 2, focus), s),
+      deep: scalar(num(i - 1, deep), num(i, deep), num(i + 1, deep), num(i + 2, deep), s),
       shift: Math.min(1, Math.max(-1, scalar(num(i - 1, shift), num(i, shift), num(i + 1, shift), num(i + 2, shift), s))),
     };
   };

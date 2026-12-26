@@ -14,6 +14,8 @@ const quiet = (c: Vec3, k: number): Vec3 => [c[0] * k, c[1] * k, c[2] * k];
 /** Lap Delta, on the front wheel: how fast each lap goes on its way into the corner. The road runs along the car, and
     where both have begun to brake stands over the hub. */
 const WHEEL: Vec3 = [-0.7, 0.67, 1.55];
+/** How they lie before the camera is close: how tall, their foot (m), and how far out from the middle of the tyre. */
+const LOW = { tall: 0.36, foot: 0.33, out: -0.24 };
 const [PER_STEP, PER_KMH, HUB] = [0.105, 0.0031, 10];
 const onWheel = (place: number, speed: number): Vec3 => [WHEEL[0], WHEEL[1] + speed * PER_KMH, WHEEL[2] + (place - HUB) * PER_STEP];
 export function braking(hue: Vec3): Drawing & { heat(head: number): number } {
@@ -33,6 +35,11 @@ export function braking(hue: Vec3): Drawing & { heat(head: number): number } {
     meshes: [drawn.mesh, dots.mesh],
     // Close to, they are only as good as the samples they are drawn through.
     set({ head, power, close }) {
+      // From further off they lie low on the face of the tyre, under the recording; they rise as the camera comes in.
+      for (const { mesh } of [drawn, dots]) {
+        mesh.scale.y = LOW.tall + (1 - LOW.tall) * close;
+        mesh.position.set(LOW.out * (1 - close), (LOW.foot - WHEEL[1] * LOW.tall) * (1 - close), 0);
+      }
       drawn.set(head, power * (1 - 0.72 * close));
       dots.set(1, power * close);
     },
@@ -47,12 +54,14 @@ export function braking(hue: Vec3): Drawing & { heat(head: number): number } {
 }
 
 /** The vehicle counter, from the camera on the car: what it takes in, out to the picture of the junction. `corners`: the
-    screen's, round its edge. */
+    screen's, round its edge from the top left. */
 export function view(corners: Vec3[], color: Vec3): Drawing {
   const lens: Vec3 = [0, 1.045, -0.23];
   const edge = (k: number): Vec3[] => corners.map((c) => [0, 1, 2].map((i) => lens[i] + (c[i] - lens[i]) * k) as unknown as Vec3);
-  const wires: Wire[] = corners.map((c) => ({ line: [lens, c], color, r: 0.003, from: 0, to: 0.96 }));
-  for (const k of [0.08, 0.24, 0.5]) {
+  // Its lower edges all the way; the upper ones only at the lens, or they would cross what it sees.
+  const start = edge(0.045);
+  const wires: Wire[] = corners.map((c, i) => (i < 2 ? { line: [lens, start[i]], color, r: 0.003, from: 0, to: 0.045 } : { line: [lens, c], color, r: 0.003, from: 0, to: 0.96 }));
+  for (const k of [0.02, 0.045]) {
     const e = edge(k);
     wires.push({ line: [...e, e[0]], color: quiet(color, 0.7), r: 0.0028, from: k, to: k + 0.12 });
   }
@@ -104,8 +113,8 @@ export function ways(color: Vec3): Drawing {
     wires.push({ curve: [[x, 1.32, 1.1], [x, 1.22, 0.1], [x, 1.08, -0.9], [x, 0.93, -1.5], [x, 0.87, -1.95]], color, r: 0.0055, from: 0, to: 0.45 });
     for (let i = 0; i < 5; i++) {
       const up = (i - 2) / 2;
-      const end = new Vector3(x * 1.4, 0.95 + 0.5 * up, -3.75);
-      wires.push({ curve: [[x, 0.87, -1.95], [x * 1.05, 0.9 + 0.05 * up, -2.25], [x * 1.2, 0.93 + 0.23 * up, -2.95], end.toArray() as unknown as Vec3], color: quiet(color, 0.8 - 0.5 * Math.abs(up)), r: 0.0042, from: 0.45, to: 1 });
+      const end = new Vector3(x * 1.4, 0.56 + 0.4 * up, -3.75);
+      wires.push({ curve: [[x, 0.87, -1.95], [x * 1.05, 0.84 + 0.05 * up, -2.25], [x * 1.2, 0.7 + 0.2 * up, -2.95], end.toArray() as unknown as Vec3], color: quiet(color, 0.8 - 0.5 * Math.abs(up)), r: 0.0042, from: 0.45, to: 1 });
     }
   }
   const w = buildWires("drawing:ways", wires, 1.2);

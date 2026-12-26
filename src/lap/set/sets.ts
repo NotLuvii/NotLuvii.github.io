@@ -1,4 +1,4 @@
-import { roles } from "../../content";
+import { pit, roles } from "../../content";
 import { BEATS, panelFrom, SPANS, type StopId } from "../chapters";
 import type { Vec3 } from "../keyframes";
 import type { Air } from "./dust";
@@ -44,12 +44,20 @@ const smooth = (a: number, b: number, x: number) => {
 };
 const times = (c: Vec3, k: number): Vec3 => [c[0] * k, c[1] * k, c[2] * k];
 
+/** The pit lane's projects have a colour each, unlike their neighbours': a warning's pink, a page's white, and the
+    fastest lap's purple for the one that guesses at what comes next. */
+export const PIT_HUES: Vec3[] = [
+  [0.8, 0.055, 0.27],
+  [0.46, 0.57, 0.66],
+  [0.46, 0.07, 0.72],
+];
+
 export const HUES: Record<StopId, Vec3> = {
   grid: [0.78, 0.06, 0.035],
   "f1-simulator": [0.8, 0.42, 0.06],
   "lap-delta": [0.07, 0.2, 0.7],
   "vehicle-counter": [0.06, 0.56, 0.24],
-  "pit-lane": [0.34, 0.1, 0.72],
+  "pit-lane": PIT_HUES[0],
   paddock: [0.9, 0.9, 0.86],
   contact: [0.82, 0.16, 0.05],
 };
@@ -59,13 +67,15 @@ const WHITE: Vec3 = [1, 0.95, 0.88];
 /** A set in the dark, with the car lit as a car is in a studio: long thin strips over it and beside it, that run its
     way, so that their reflections draw its lines from nose to tail; little light on its flat sides, which go
     dark; and the set's own colour from behind on both edges, so that it stands in the same light as the lines
-    round it. The floor is black glass: what is seen in it is only what stands on it. */
-function dark(hue: Vec3, o: { key?: Vec3; edge: Vec3; wet: number; flow: FlowLook; tail?: number; bends: Bends; dust?: Partial<SetLook["dust"]> }): SetLook {
+    round it. The floor is black, and wet: it shows what stands on it, and the pool of light the car stands in. `wet`: how
+    much of it is under water, from 0; past 1 it is all one sheet. */
+function dark(hue: Vec3, o: { key?: Vec3; edge: Vec3; wet: number; ground?: number; flow: FlowLook; tail?: number; bends: Bends; dust?: Partial<SetLook["dust"]> }): SetLook {
   const [kx, , kz] = (o.key ??= [2.4, 6.2, 3]);
   const side = Math.sign(o.edge[0]) || 1;
+  const ground = o.ground ?? 0.024;
   return {
     hue,
-    floor: { color: [0.0035, 0.0035, 0.0038], wet: o.wet, shine: 1, fade: [6, 24] },
+    floor: { color: [ground, ground, ground + 0.0005], wet: o.wet, shine: 2, fade: [6, 24] },
     rig: { key: lamp([0.5 * kx, 6.6, 0.4 * kz], WHITE, 11, [0, 0.4, 0]), rim: lamp(o.edge, hue, 56, [0, 0.5, 0]), fill: lamp([-0.8 * o.edge[0], 1.7, 0.9 * o.edge[2]], hue, 9), trail: lamp([0, 0.4, -3.4], hue, 3) },
     studio: {
       wall: [0.006, 0.006, 0.0065],
@@ -91,13 +101,28 @@ function dark(hue: Vec3, o: { key?: Vec3; edge: Vec3; wet: number; flow: FlowLoo
   };
 }
 
+/** The pit lane's projects, each lit in its own way as well: the first hard from the side it is looked at, over a wet road;
+    the second from over it, evenly, as a page is on a light table, over a floor like a mirror; the last from behind, so that it is mostly edges. */
+export const PIT_LOOKS: SetLook[] = [
+  dark(PIT_HUES[0], { key: [3, 6, 4], edge: [-4, 4, -5.5], wet: 0.95, flow: [1, 1, 1, 0.8], bends: [9, 7], dust: { amount: 1.5, fall: 0.03, wind: 0.15, sway: 1.1, flicker: 0.5 } }),
+  dark(PIT_HUES[1], { key: [1, 7, 0.5], edge: [4.5, 5, -3], wet: 1.6, ground: 0.006, flow: [0.7, 0.8, 0.8, 0.6], bends: [9, 7], dust: { amount: 0.8, fall: 0.35, wind: 0.05, sway: 0.1 } }),
+  dark(PIT_HUES[2], { key: [-2, 5, -4], edge: [3.4, 3.2, 6], wet: 0.7, flow: [1, 1, 1, 1], bends: [-8, 7], dust: { amount: 1.2, fall: 0, wind: 3.4, sway: 0.7, flicker: 0.3 } }),
+];
+/** The pit lane's look `k` projects in: between two while the camera swings from one to the next. */
+export function laneLook(k: number): SetLook {
+  const at = Math.min(pit.length - 1, Math.max(0, k));
+  const from = Math.min(pit.length - 2, Math.floor(at));
+  return at === from ? PIT_LOOKS[from] : at === from + 1 ? PIT_LOOKS[from + 1] : mixLook(PIT_LOOKS[from], PIT_LOOKS[from + 1], at - from);
+}
+
 export const LOOKS: Record<StopId, SetLook> = {
   // Its tail points at the words here, and at the finish: the lines stop short of them.
   grid: dark(HUES.grid, { edge: [-2.5, 4.2, -6.5], wet: 0.75, flow: [0.9, 1, 1, 0.8], tail: 1.9, bends: [-9, 7], dust: { amount: 1.5, fall: -0.24, wind: 0.35, sway: 0.6, flicker: 0.8 } }),
   "f1-simulator": dark(HUES["f1-simulator"], { key: [-3, 6.2, 3], edge: [5, 4, -5.5], wet: 0.6, flow: [1, 0.7, 0.8, 1], bends: [-8, -9], dust: { fall: 0.12, wind: 2.2, sway: 0.25, flicker: 0.45 } }),
   "lap-delta": dark(HUES["lap-delta"], { key: [3.4, 6, 2.4], edge: [-5.5, 4, -4.5], wet: 0.5, flow: [0.8, 1, 1, 0.6], bends: [10, -7], dust: { amount: 0.7, fall: 0, wind: 7, sway: 0.06 } }),
   "vehicle-counter": dark(HUES["vehicle-counter"], { key: [2.4, 6.4, 3], edge: [-4.5, 4, -5.5], wet: 0.95, flow: [0.8, 0.9, 0.9, 1], bends: [-9, 8], dust: { fall: 4.6, wind: 0.9, sway: 0.02, amount: 1.15 } }),
-  "pit-lane": dark(HUES["pit-lane"], { key: [2, 6, 2.6], edge: [-4, 4, -5.5], wet: 0.45, flow: [1, 1, 1, 0.8], bends: [9, 7], dust: { amount: 1.5, fall: 0.03, wind: 0.15, sway: 1.1, flicker: 0.5 } }),
+  // Its first project's, which the car comes down to; the others' follow (laneLook).
+  "pit-lane": PIT_LOOKS[0],
   // The one white set. Nothing round the car at all: it floats, in light from everywhere, with two dark panels for its
   // paintwork to show its shape by.
   paddock: {

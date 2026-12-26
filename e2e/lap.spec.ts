@@ -5,7 +5,7 @@ import { frameAt, pitRead, READING, screenFrame, type ToolStop } from "../src/la
 import { towerRows } from "../src/lap/set/tower";
 import type { Form } from "../src/sequence";
 import { axe } from "./helpers";
-import { atRest, canvasSpread, canvasStats, goTo, lapState, PANELS, revealed, running, settled, SMALL, smaller, toChecker } from "./lap-helpers";
+import { atRest, canvasSpread, canvasStats, goTo, lapState, PANELS, revealed, running, settled, SMALL, smaller, STUDIOS, toChecker } from "./lap-helpers";
 import { GO_AT, LIGHTS_AT, STEP } from "../src/lap/set/launch";
 
 /** The lap, with the WebGL checks skipped so it can be tested on browsers with software GL. */
@@ -671,7 +671,7 @@ test.describe("the running lap", () => {
       await settled(page);
       await screensIn(page);
       if (url !== LAP) await expect.poll(() => page.evaluate(() => window.__lap!.look().passes), { timeout: 20_000 }).toEqual(expect.arrayContaining(["dof", "streaks"]));
-      await expect.poll(() => page.evaluate(() => window.__lap!.set().studios), { timeout: 20_000 }).toBe(lap.stops.length);
+      await expect.poll(() => page.evaluate(() => window.__lap!.set().studios), { timeout: 20_000 }).toBe(STUDIOS);
       const keys = await page.evaluate(() => window.__lap!.keys.length);
       for (let k = 0; k < keys; k++) {
         await page.evaluate((k) => window.__lap!.jump(k), k);
@@ -839,7 +839,7 @@ test.describe("the running lap", () => {
     await settled(page);
     // The recordings' first pictures too, and the other sets' reflections, made while nothing else runs.
     await screensIn(page);
-    await expect.poll(() => page.evaluate(() => window.__lap!.set().studios), { timeout: 20_000 }).toBe(lap.stops.length);
+    await expect.poll(() => page.evaluate(() => window.__lap!.set().studios), { timeout: 20_000 }).toBe(STUDIOS);
     await page.waitForTimeout(1500);
     const a = (await lapState(page)).frames;
     await page.waitForTimeout(500);

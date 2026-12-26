@@ -19,7 +19,8 @@ import { createLanding, type Landing } from "./landing";
 import type { Places } from "./places";
 import { buildRacingLine } from "./racing-line";
 import { buildRig, createStudios } from "./rig";
-import { carAt, LOOKS, mixLook, type SetLook } from "./sets";
+import { projectAt } from "../projects";
+import { carAt, laneLook, LOOKS, mixLook, PIT_LOOKS, type SetLook } from "./sets";
 import { buildRoom, ROOM } from "./room";
 import { buildSparks } from "./sparks";
 import { buildSpray } from "./spray";
@@ -70,6 +71,9 @@ export type World = {
 
 const REST = createLaunch().still(0);
 const FINISH = lap.stops.length - 1;
+const LANE = lap.stops.findIndex((s) => s.id === "pit-lane");
+/** How long one project in the pit lane takes to give its light over to the next (s). */
+const CHANGE = 0.5;
 
 const ids = lap.stops.map((s) => s.id) as StopId[];
 /** How far a set stands out towards the camera from its middle, in metres. */
@@ -158,6 +162,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
   const throughs = ids.flatMap((id, i) => (isStay(id) ? [[i, buildThrough(i)] as const] : []));
   for (const [, w] of throughs) group.add(w.mesh);
   let wide = true;
+  let aspect = 1.6;
   const studios = createStudios(renderer, isLight(tier) ? 128 : 256);
   const fog = new Fog(0, 8, 30);
   scene.fog = fog;
@@ -179,6 +184,8 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
   const dealt = new Map<StopId, Float32Array>();
   const stillLines = (id: StopId) => dealt.get(id) ?? (dealt.set(id, createDeal(LINES, rng(11 + 7 * ids.indexOf(id))).lit), dealt.get(id)!);
   let clock = NaN;
+  /** Which of the pit lane's projects lights it: between two while it changes. */
+  let lane = 0;
   let started = NaN;
   let look: SetLook = LOOKS.grid;
   let shown: StopId[] = [];
@@ -203,9 +210,13 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       showing = id;
       const way = passageAt(t);
       const run = runAt(t);
-      look = way.from === way.to ? LOOKS[id] : mixLook(LOOKS[way.from], LOOKS[way.to], way.turn);
       const dt = Number.isNaN(clock) ? 0 : Math.max(0, time - clock);
       clock = time;
+      // The pit lane's projects have a look each, which changes in time, as the camera swings.
+      const project = index < LANE ? 0 : index > LANE ? PIT_LOOKS.length - 1 : projectAt(local);
+      lane += still || cut ? project - lane : Math.min(dt / CHANGE, Math.max(-dt / CHANGE, project - lane));
+      const lookOf = (stop: StopId) => (stop === "pit-lane" ? laneLook(lane) : LOOKS[stop]);
+      look = way.from === way.to ? lookOf(id) : mixLook(lookOf(way.from), lookOf(way.to), way.turn);
       const into = heard(screensAt(t, FINISH), screensAt(scroll, FINISH));
       launch = still ? finish.still(into) : finish.step(into, dt, there);
       // At the finish each column of lamps lights the set a little more, and lights out leaves it dim.
@@ -215,7 +226,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       const finishing = way.from !== way.to && way.to === ids[FINISH] ? way.turn : index === FINISH ? 1 : 0;
       const lit = 1 + (0.16 + 0.168 * launch.lit - 1) * finishing;
       const seen = way.shade;
-      const hues = [LOOKS[way.from].hue, LOOKS[way.to].hue] as const;
+      const hues = [lookOf(way.from).hue, lookOf(way.to).hue] as const;
       const { since } = landing;
       floor.set(look.floor, run + plotAt(t), {
         ground: way.ground,
@@ -252,7 +263,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
         const into = screensAt(t, ids.indexOf(which));
         const left = SPANS[which] - into;
         const at = Math.min(1, Math.max(0, into / SPANS[which]));
-        const moment = { local: at, into, left, time, started: time - started, lit: launch.lit, wide };
+        const moment = { local: at, into, left, time, started: time - started, lit: launch.lit, aspect };
         set.update(moment);
         if (which === id) [head, heat, hush, quiet] = [set.head?.(moment) ?? 0, set.heat?.(moment) ?? 0, set.hush?.(moment) ?? 0, set.quiet?.(moment) ?? 0];
       }
@@ -267,7 +278,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       const air = windFor({ falls: way.falls, flood: way.falls && !Number.isNaN(since) ? 0 : way.flood, climb: way.climb, steer: turned, speed: launch.speed });
       const wind = still || cut ? wake.put(air) : wake.step(air, dt);
       deal.step(dt);
-      const hueOf = (stop: StopId) => LOOKS[stop === "paddock" ? "grid" : stop].hue;
+      const hueOf = (stop: StopId) => lookOf(stop === "paddock" ? "grid" : stop).hue;
       // In the paddock its line is the grid's red again.
       const line = hueOf(way.from).map((c, i) => c + (hueOf(way.to)[i] - c) * way.turn) as unknown as Vec3;
       const words = 1 - Math.min(1, way.flood * 4);
@@ -279,7 +290,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       const keep: [number, number] = wide ? [beside * words, foot] : [0, words];
       places?.set({ t, time, dt: still || cut ? undefined : dt, head, keep, shade: seen * (1 - quiet) });
       // It blows the way the light on the car runs, harder behind a car that is launched.
-      dust.set({ ...look.dust, gust: launch.speed / 45, time, dt: still ? undefined : cut ? 0 : dt, camera, height: renderer.domElement.height, run, keep });
+      dust.set({ ...look.dust, amount: look.dust.amount * (1 - 0.9 * quiet), gust: launch.speed / 45, time, dt: still ? undefined : cut ? 0 : dt, camera, height: renderer.domElement.height, run, keep });
       racing.set({
         color: line,
         bends: look.bends,
@@ -348,6 +359,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
     resize(w, h) {
       floor.resize(w, h);
       wide = w > 1.2 * h;
+      aspect = w / h;
     },
     retier(next) {
       floor.retier(next);
@@ -357,7 +369,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       stream.mesh.visible = gate.group.visible = spray.points.visible = sparks.mesh.visible = show;
       if (show) floor.mesh.visible = true;
     },
-    ahead: () => studios.next(ids.map((id) => LOOKS[id].studio)),
+    ahead: () => studios.next([...ids.map((id) => LOOKS[id].studio), ...PIT_LOOKS.map((l) => l.studio)]),
     refresh: () => studios.clear(),
     state: () => ({ stop: showing, car: !!car, open, apart, studios: studios.count(), mirror: floor.width(), place: places?.all.find((p) => p.group.visible)?.id }),
     part(name) {

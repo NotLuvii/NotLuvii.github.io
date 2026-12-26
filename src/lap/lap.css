@@ -34,7 +34,10 @@
 html[data-at="f1-simulator"] { --hue: #dfb24c; }
 html[data-at="lap-delta"] { --hue: #88a6e6; }
 html[data-at="vehicle-counter"] { --hue: #74d6a2; }
-html[data-at="pit-lane"] { --hue: #b99ce4; }
+/* Its projects have one each (PIT_HUES in src/lap/set/sets.ts). */
+html[data-at="pit-lane"] { --hue: #ee8ca6; }
+html[data-at="pit-lane"][data-project="resume-analyzer"] { --hue: #cddae6; }
+html[data-at="pit-lane"][data-project="stock-predict"] { --hue: #b99ce4; }
 html[data-at="contact"] { --hue: #e39461; }
 /* The paddock is the one white set: dark words over it, in the header and the strip too. */
 html[data-at="paddock"] {

@@ -20,9 +20,9 @@ export const site = {
   resume: "Luvneet_Bamrah_Resume.pdf",
   url: "https://notluvii.github.io",
   title: "Software that shows its work.",
-  lede: "I build software that shows its work. Here are three tools that explain each answer they give.",
+  lede: "I build software that shows its work. Here are six projects, each with how it works and where it falls short.",
   description:
-    "Luvneet Bamrah, a software engineer in Fredericton, New Brunswick. Three tools that explain each answer they give: an F1 race simulator, a qualifying lap comparison and a vehicle counter.",
+    "Luvneet Bamrah, a software engineer in Fredericton, New Brunswick. Six projects, each with how it works and where it falls short, from an F1 race simulator to a scam detector.",
   /** What the image in a link's preview shows. */
   shareAlt: "A white racing car on the grid under five red start lights. Luvneet Bamrah: Software that shows its work.",
   availability: "Open to software engineering roles building web apps and data tools.",

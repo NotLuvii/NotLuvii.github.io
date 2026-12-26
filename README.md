@@ -4,10 +4,10 @@ Luvneet Bamrah's portfolio, live at **https://notluvii.github.io**.
 
 The site is a racing car, taken apart to show how it works, seen over one lap that the visitor drives by
 scrolling. The car drops or drives from each chapter to the next, and stops at a close, lit set: the start lights, then
-three tools I built that explain each answer they give (an F1 race simulator that shows the odds behind the
-result, Lap Delta, which finds where one driver gains time on another, and a vehicle counter that boxes and
-numbers what it counted). Then come the pit lane (a scam detector, a resume analyzer and a stock tracker), the
-paddock, where the car comes apart beside my experience and each of my skills is pinned to the part that does
+six projects, each with how it works and where it falls short. Three have a sector each (an F1 race simulator that
+shows the odds behind the result, Lap Delta, which finds where one driver gains time on another, and a vehicle counter
+that boxes and numbers what it counted), and three share the pit lane, each in a colour of its own (a scam detector, a
+resume analyzer and a stock tracker). Then come the paddock, where the car comes apart beside my experience and each of my skills is pinned to the part that does
 its job, and the finish, where five lights and one more scroll send it off. Real recordings of the projects play
 on the screens beside the car, and the scam detector's own rules run on the page.
 

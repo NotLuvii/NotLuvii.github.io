@@ -600,6 +600,7 @@ function boot() {
         warp: warpStrength,
         rush: fx.includes("warp") ? swings.rush : 0,
         focus: pose.focus,
+        deep: pose.deep,
         seed: debug.frames,
         time,
         slip,

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { lap } from "../src/content";
 import { chapterStart, globalT, type StopId } from "../src/lap/chapters";
-import { atRest, canvasStats, goTo, PANELS, revealed, running, settled, SMALL } from "./lap-helpers";
+import { atRest, canvasStats, goTo, PANELS, revealed, running, settled, SMALL, STUDIOS } from "./lap-helpers";
 
 /* The look: the post-processing chain behind the lap (spec 6.4). These run at q=med, where every pass
    is on, unless a test says otherwise. */
@@ -16,7 +16,7 @@ const HUES: Partial<Record<StopId, [from: number, to: number]>> = {
   "f1-simulator": [35, 65],
   "lap-delta": [205, 245],
   "vehicle-counter": [120, 170],
-  "pit-lane": [250, 295],
+  "pit-lane": [320, 355],
   contact: [5, 45],
 };
 
@@ -790,7 +790,7 @@ test.describe("the look", () => {
     await open(page, "&q=med");
     await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toContain("streaks");
     // Every set's reflections are in, so no texture is still to come.
-    await expect.poll(() => page.evaluate(() => window.__lap!.set().studios), { timeout: 30_000 }).toBe(7);
+    await expect.poll(() => page.evaluate(() => window.__lap!.set().studios), { timeout: 30_000 }).toBe(STUDIOS);
     const textures = () => page.evaluate(() => window.__lap!.info().textures);
     const frames = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 100)))));
     await page.setViewportSize({ width: 1440, height: 900 });

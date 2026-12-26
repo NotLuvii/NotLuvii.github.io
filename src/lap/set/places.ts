@@ -8,7 +8,7 @@ import { rng } from "../random";
 import { AIR, KEEP, VEIL } from "./air";
 import { pixelsHigh } from "./dots";
 import { SCATTER, SCATTERS } from "./scatter";
-import { HUES } from "./sets";
+import { HUES, PIT_HUES } from "./sets";
 
 /* What is round the car for each project: particles, and nothing else, in a shape that does what the project does.
    They fly into it as the camera comes, and apart again as it goes. No scenery is modelled here, by decision: what
@@ -132,7 +132,7 @@ const warns = (x: number, y: number) => x > 0 && x < 4 && (y > 4 || y < 3) && !(
 /** The scam detector: a wall of small quiet dots, a message's letters; and out of it, one with each of the five warning
     signs the tool finds, the marks that say so. */
 const signs: Make = (n, next) => {
-  const hue = HUES["pit-lane"];
+  const hue = PIT_HUES[0];
   const out: Particle[] = [];
   const marks = 15;
   for (let m = 0; m < marks; m++)
@@ -157,7 +157,7 @@ const signs: Make = (n, next) => {
 /** Resume Analyzer: a pillar for each skill a posting names. Those found fill up with light; those missing stay a few
     red dots adrift. */
 const skills: Make = (n, next) => {
-  const hue = HUES["pit-lane"];
+  const hue = PIT_HUES[1];
   const pillars = 30;
   const each = Math.floor(n / pillars);
   return many(each * pillars, (i) => {
@@ -179,7 +179,7 @@ const skills: Make = (n, next) => {
 /** StockPredict: one line up to today, and past it every way it could go on. It draws a guess, not a price: the line is
     made up. */
 const guesses: Make = (n, next) => {
-  const hue = HUES["pit-lane"];
+  const hue = PIT_HUES[2];
   const walk = [2.3];
   for (let i = 1; i < 90; i++) walk.push(Math.min(3.4, Math.max(1.2, walk[i - 1] + 0.42 * (next() - 0.5))));
   const y = (k: number) => {

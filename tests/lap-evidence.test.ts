@@ -69,7 +69,7 @@ describe("what is drawn on the pit lane's parts", () => {
 });
 
 describe("a project's drawing in its set", () => {
-  const moment = (stop: StopId, into: number): Moment => ({ local: into / SPANS[stop], into, left: SPANS[stop] - into, time: 0, started: 0, lit: 0, wide: true });
+  const moment = (stop: StopId, into: number): Moment => ({ local: into / SPANS[stop], into, left: SPANS[stop] - into, time: 0, started: 0, lit: 0, aspect: 1.6 });
   const drawn = (stop: StopId, into: number) => {
     const set = buildSet(stop);
     set.update(moment(stop, into));

@@ -4,7 +4,7 @@ import { lap, pit, roles } from "../src/content";
 import { beatAt, BEATS, chapterStart, SPANS, TOTAL_SPAN, type StopId } from "../src/lap/chapters";
 import { passageAt, TOP } from "../src/lap/look/passage";
 import { projectAt } from "../src/lap/projects";
-import { carAt, during, lightsLit, LOOKS } from "../src/lap/set/sets";
+import { carAt, during, laneLook, lightsLit, LOOKS, PIT_HUES, PIT_LOOKS } from "../src/lap/set/sets";
 
 const ids = lap.stops.map((s) => s.id) as StopId[];
 
@@ -89,6 +89,26 @@ describe("the sets", () => {
 });
 
 describe("the pit lane's projects", () => {
+  /** How far apart two colours are, whatever their strength: degrees between them. */
+  const apart = (a: readonly number[], b: readonly number[]) => (Math.acos(a.reduce((s, v, i) => s + v * b[i], 0) / (Math.hypot(...a) * Math.hypot(...b))) * 180) / Math.PI;
+
+  it("each has a colour of its own, unlike the other projects'", () => {
+    expect(PIT_HUES).toHaveLength(pit.length);
+    const all = [...ids.slice(1, 4).map((id) => LOOKS[id].hue), ...PIT_HUES];
+    all.forEach((a, i) => all.slice(i + 1).forEach((b, k) => expect(apart(a, b), `projects ${i + 1} and ${i + k + 2}`).toBeGreaterThan(25)));
+  });
+
+  it("each is lit its own way, on black, and gives its light over to the next", () => {
+    PIT_LOOKS.forEach((l, k) => {
+      expect(l.hue).toEqual(PIT_HUES[k]);
+      expect(l.white).toBe(0);
+      expect(laneLook(k)).toBe(l);
+    });
+    expect(new Set(PIT_LOOKS.map((l) => [l.rig.key.at, l.rig.rim.at].join())).size).toBe(pit.length);
+    expect(laneLook(0.5).hue[0]).toBeCloseTo((PIT_HUES[0][0] + PIT_HUES[1][0]) / 2, 9);
+    expect([laneLook(-1), laneLook(9)]).toEqual([PIT_LOOKS[0], PIT_LOOKS[2]]);
+  });
+
   it("each has the panels of its name and of what it does", () => {
     pit.forEach((_, k) => {
       expect(projectAt(beatAt("pit-lane", 2 * k) + 1e-6)).toBe(k);

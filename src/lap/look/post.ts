@@ -29,6 +29,8 @@ export type LookFrame = {
   warp: number;
   rush?: number;
   focus: number;
+  /** How far off all is still sharp, from there (m). */
+  deep?: number;
   seed: number;
   time: number;
   /** The pointer's way through the picture (slip.ts). */

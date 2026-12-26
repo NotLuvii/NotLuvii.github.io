@@ -73,10 +73,11 @@ describe("the screens", () => {
   });
 
   it("sizes the canvases by tier", () => {
-    expect(canvasSize("low")).toEqual([512, 320]);
-    expect(canvasSize("med")).toEqual([1024, 640]);
     expect(canvasSize("min")).toEqual([512, 320]);
-    expect(canvasSize("high")).toEqual([1024, 640]);
+    // About as many pixels as the screen takes of a phone's picture, and of a sharp desktop's.
+    expect(canvasSize("low")).toEqual([640, 400]);
+    expect(canvasSize("med")).toEqual([1024, 640]);
+    expect(canvasSize("high")).toEqual([1440, 900]);
   });
 });
 

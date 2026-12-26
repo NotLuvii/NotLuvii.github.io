@@ -1,7 +1,7 @@
 import type { Form, View } from "../sequence";
 import { panelFrom, SPANS } from "./chapters";
 import { projectAt } from "./projects";
-import { isLight, type Tier } from "./tier";
+import type { Tier } from "./tier";
 
 /* The recordings on the lap's screens: which part of each chapter plays them, which frame shows when,
    which part of a frame fills a screen, and how big the screens' canvases are. Pure; the screens
@@ -55,8 +55,7 @@ export function coverRect(frame: [number, number], view: View | null, aspect: nu
   return [x, y, w, h];
 }
 
-/** A screen's canvas in pixels, the shape of every LED wall. Half size on low. */
-export function canvasSize(tier: Tier): [number, number] {
-  const k = isLight(tier) ? 1 : 2;
-  return [512 * k, 320 * k];
-}
+/** A screen's canvas in pixels, the shape of every LED wall: as many as the screen takes of the picture there, and no more
+    than the recordings have. */
+const SIZES: Record<Tier, [number, number]> = { min: [512, 320], low: [640, 400], med: [1024, 640], high: [1440, 900] };
+export const canvasSize = (tier: Tier): [number, number] => SIZES[tier];

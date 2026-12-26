@@ -1,11 +1,12 @@
 import { BufferAttribute, BufferGeometry, Color, CustomBlending, DoubleSide, DynamicDrawUsage, Mesh, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial, Vector2, ZeroFactor } from "three";
 import type { Vec3 } from "../keyframes";
 import { AIR, KEEP, VEIL } from "./air";
+import { SCATTER, SCATTERS } from "./scatter";
 
 /* The racing line: one bold line through the whole lap, from the grid to the flag, that the car is always on. It lies on
    the road, and comes round out of the dark to the car and on ahead of it. Where the car falls it goes down with it,
    and trails above it; as the car lands it comes down after it. In the paddock, where there is no road, it winds
-   through the air round the car. It is drawn as the car stands: what moves along it is its light. */
+   through the air round the car, and gives way to the pointer. It is drawn as the car stands: what moves along it is its light. */
 
 /** How far it goes behind the car, and ahead of it, in metres. */
 export const [BACK, ON] = [30, 24];
@@ -101,12 +102,14 @@ export function buildRacingLine(light = false): RacingLine {
     blendDst: OneMinusSrcAlphaFactor,
     blendSrcAlpha: ZeroFactor,
     blendDstAlpha: OneFactor,
-    uniforms: { ...AIR, uColor: { value: new Color() }, uPower: { value: 1 }, uSolid: { value: 0 }, uTime: { value: 0 }, uRun: { value: 0 }, uGone: { value: 0 }, uAhead: { value: 1 }, uKeep: { value: new Vector2() } },
+    uniforms: { ...AIR, ...SCATTER, uFree: { value: 0 }, uColor: { value: new Color() }, uPower: { value: 1 }, uSolid: { value: 0 }, uTime: { value: 0 }, uRun: { value: 0 }, uGone: { value: 0 }, uAhead: { value: 1 }, uKeep: { value: new Vector2() } },
     vertexShader: /* glsl */ `
       attribute vec3 onward;
       attribute vec2 way;
       varying float vAcross, vAlong, vFar, vGlow;
       varying vec4 vAt;
+      uniform float uFree;
+      ${SCATTERS}
       void main() {
         vec3 along = onward;
         vec3 eye = cameraPosition - position;
@@ -117,7 +120,14 @@ export function buildRacingLine(light = false): RacingLine {
         vec3 p = position + normalize(cross(along, eye) + vec3(1e-6, 0.0, 0.0)) * way.y * wide * vGlow;
         vAcross = way.y * vGlow;
         vAlong = way.x;
-        gl_Position = vAt = projectionMatrix * viewMatrix * vec4(p, 1.0);
+        vAt = projectionMatrix * viewMatrix * vec4(p, 1.0);
+        // Both its edges alike (or it would be pinched), as far as its middle is pushed.
+        if (uFree > 0.0) {
+          vec4 middle = projectionMatrix * viewMatrix * vec4(position, 1.0);
+          vec4 pushed = scattered(middle, 0.5);
+          if (middle.w > 0.0) vAt.xy += (pushed.xy - middle.xy) / middle.w * vAt.w * uFree;
+        }
+        gl_Position = vAt;
       }`,
     fragmentShader: /* glsl */ `
       uniform vec3 uColor;
@@ -163,6 +173,7 @@ export function buildRacingLine(light = false): RacingLine {
       u.uPower.value = o.power;
       u.uSolid.value = o.solid;
       u.uTime.value = o.time;
+      u.uFree.value = o.free;
       u.uRun.value = o.run;
       u.uGone.value = o.gone;
       u.uAhead.value = o.ahead;

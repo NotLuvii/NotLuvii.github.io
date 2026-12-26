@@ -70,7 +70,8 @@ There are two pages, and each links to the other:
 - **The car drops, or drives, between chapters.** Into the first sector and the paddock the floor opens and it
   falls, light streaming up past it; it lands on its tyres, sinks on its
   suspension and throws up spray, in real time (`src/lap/set/landing.ts`). In the paddock there is no ground: it
-  floats, turns to the mouse and drifts, its loose parts each on their own (`src/lap/set/hover.ts`), until the ground
+  floats, turns to the mouse and drifts, its loose parts each on their own (`src/lap/set/hover.ts`);
+  a pointer going by pushes it, or the part it passes, which floats back (`src/lap/set/nudge.ts`), until the ground
   comes up to its wheels as it pulls away. Where it stands, its front wheels steer to the mouse. Into the pit lane and out to the finish
   it drives, with streaks of light at track level, under a gate of light that names the next stop. Both follow the
   scroll, so they play both ways, at any speed. The car stays at the middle of the world and the sets move past

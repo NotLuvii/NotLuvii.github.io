@@ -84,6 +84,8 @@ type LapDebug = {
   /** The labels with a line to the car, in the panels on show: each one's part, and where its line ends on
       screen (CSS pixels). None on phones, where they stand in the words. */
   pins(): { name: string; x: number; y: number }[];
+  /** Whether anything the pointer has pushed in the paddock is still off its place. */
+  pushed(): boolean;
   /** The timing tower's rows, top down, and how many are lit (null until they're painted). */
   tower(): { rows: Row[]; lit: number } | null;
   jump(key: string | number): void;
@@ -312,6 +314,7 @@ function boot() {
     look: () => ({ passes: [...stage.post.passes], ...passageAt(progress.value), warp: warpStrength, scattered: scatter.alive, liquid: liquid.alive }),
     screens: () => screens?.state() ?? null,
     pins: () => pinState(),
+    pushed: () => world.pushed,
     tower: () => screens?.tower() ?? null,
     jump,
     to: (t) => {
@@ -600,7 +603,7 @@ function boot() {
       stage.stale = true;
     }
     // The finish counts its lights and launches the car in its own time, and a landing settles in its.
-    if (world.launch.busy || world.landing.busy || (!flags.still && drawnBlack < 1 && swing.busy(px, py)) || progress.target !== drawnTarget) stage.stale = true;
+    if (world.launch.busy || world.landing.busy || (!flags.still && drawnBlack < 1 && swing.busy(px, py)) || world.pushed || progress.target !== drawnTarget) stage.stale = true;
     const raised = lift(dt);
     if (raised?.moving) stage.stale = true;
     const way = passageAt(progress.value);
@@ -623,7 +626,7 @@ function boot() {
     } else if (!stage.lost && !document.hidden && (want || over) && gate(now, want === "ambient" && !over ? "ambient" : "motion")) {
       swapTier?.();
       swapTier = undefined;
-      world.set(progress.value, flags.still ? time + 10 : time, pose.pos, { still: flags.still, scroll: progress.target, there: loaded() && html.dataset.scene === "ready", cut, raised: raised?.parts, face: swing.face, shift: pose.shift });
+      world.set(progress.value, flags.still ? time + 10 : time, pose.pos, { still: flags.still, scroll: progress.target, there: loaded() && html.dataset.scene === "ready", cut, raised: raised?.parts, face: swing.face, shift: pose.shift, pointer: { at: free && !calm.matches ? (finger ?? pointer) : null, by: stage.camera } });
       cut = false;
       // The car throws them outward as it comes down, and as it is launched.
       const { gone } = world.launch;

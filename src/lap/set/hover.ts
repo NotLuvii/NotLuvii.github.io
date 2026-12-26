@@ -9,12 +9,13 @@ import type { Vec3 } from "../keyframes";
 export const DRIFT = { shift: [0.03, 0.08, 0.03] as Vec3, turn: [0.04, 0.06, 0.05] as Vec3 };
 /** The most it turns to the pointer, in radians: sideways, up and down, and over as it swings. */
 export const FACE = { side: 0.34, up: 0.17, bank: 0.1 };
-/** How much of all this is left when it is wide open: the skills' lines go to its parts then. */
+/** How much of its drift is left when it is wide open, as the skills' lines go to its parts then; and of its turn. */
 export const OPEN_SHARE = 0.28;
+export const OPEN_FACE = 0.62;
 /** The most a loose piece drifts, in metres and radians. */
 const LOOSE = { shift: 0.035, turn: 0.07 };
 /** The point it turns about: the middle of the car, off the ground. */
-const MIDDLE = new Vector3(0, 0.5, 0);
+export const MIDDLE = new Vector3(0, 0.5, 0);
 
 /** How far it noses down and leans as it falls, in radians. */
 export const [NOSE, LEAN] = [0.07, 0.025];
@@ -32,9 +33,15 @@ export const HELD: Hang = { free: 0, shift: [0, 0, 0], turn: [0, 0, 0], face: [0
 export function hang(time: number, free: number, open: number, face: Vec3, calm = 1): Hang {
   if (free <= 0) return HELD;
   const k = free * (1 - (1 - OPEN_SHARE) * open);
+  const f1 = free * (1 - (1 - OPEN_FACE) * open);
   const drift = (most: Vec3, periods: Vec3, off: number) => most.map((m, i) => m * k * calm * wave(time, periods[i], off + i * 1.7)) as unknown as Vec3;
-  return { free, shift: drift(DRIFT.shift, [11.3, 7.9, 13.1], 0), turn: drift(DRIFT.turn, [12.7, 17.3, 10.1], 1.1), face: face.map((f) => f * k) as unknown as Vec3 };
+  return { free, shift: drift(DRIFT.shift, [11.3, 7.9, 13.1], 0), turn: drift(DRIFT.turn, [12.7, 17.3, 10.1], 1.1), face: face.map((f) => f * f1) as unknown as Vec3 };
 }
+
+/** Turned to the right, its tail comes towards the words at its left: once it is `open` it turns this share as far that
+    way, less among the skills, where the words are nearer, than with the words only `beside` it (0–1). */
+const [AMONG, BY] = [0.2, 0.7];
+export const roomFor = (face: Vec3, open: number, beside: number): Vec3 => [face[0] > 0 ? face[0] * (1 - (1 - AMONG - (BY - AMONG) * beside) * open) : face[0], face[1], face[2]];
 
 /** One loose piece's own drift, `i` telling them apart. */
 export function loose(time: number, i: number, amount: number): { shift: Vec3; turn: Vec3 } {

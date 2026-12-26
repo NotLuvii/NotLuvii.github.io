@@ -1288,6 +1288,29 @@ test.describe("the skills on the open car", () => {
     expect(xs[1] - xs[0]).toBeGreaterThan(20);
   });
 
+  test("in the paddock the pointer pushes a floating part as it goes by, which drifts back", async ({ page }) => {
+    test.skip(isPhone(page), "a mouse");
+    test.slow();
+    await page.goto(LAP.replace("&still", ""));
+    await running(page);
+    await settled(page);
+    await goTo(page, skills.t);
+    const wing = () => page.evaluate(() => window.__lap!.pins().find((p) => p.name === "front-wing")!);
+    const pushed = () => page.evaluate(() => window.__lap!.pushed());
+    expect(await pushed()).toBe(false);
+    const { x, y } = await wing();
+    await page.mouse.move(x - 160, y);
+    await page.mouse.move(x + 160, y, { steps: 6 });
+    await expect.poll(pushed).toBe(true);
+    // On its own clock, a quarter of a second a frame at most: back in its place, and nothing left to draw for.
+    await expect.poll(pushed, { timeout: 120_000 }).toBe(false);
+    // On the road, where it stands, the car is not.
+    await goTo(page, 0.1);
+    await page.mouse.move(400, 300);
+    await page.mouse.move(900, 400, { steps: 6 });
+    expect(await pushed()).toBe(false);
+  });
+
   // Type is set a little taller on one system than on another: a panel with only just enough room overflows there.
   test("they have room to spare on short, wide screens", async ({ page }) => {
     test.skip(isPhone(page), "phones list the skills");

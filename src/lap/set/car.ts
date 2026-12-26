@@ -1,7 +1,7 @@
 import { BufferAttribute, Color, Euler, Group, Matrix4, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, type Object3D, Quaternion, Vector2, Vector3 } from "three";
 import type { Vec3 } from "../keyframes";
 import { buildFlow, type FlowLook } from "./flow";
-import { float, type Hang, HELD, LEAN, loose, NOSE } from "./hover";
+import { float, type Hang, HELD, LEAN, loose, MIDDLE, NOSE } from "./hover";
 
 /* The car, in an original livery painted here (the model comes with no textures): bone white over black,
    split by a line of the chapter's colour. Its parts come away from it along the lines it really comes
@@ -200,17 +200,23 @@ export const SPOTS: Record<string, { part: string; at: Vec3 }> = {
 /** In the air: how far the wheels hang down, in metres. */
 const DROOP = 0.055;
 
+/** How far something is off its place, in the world: metres, and turned about its own middle. */
+export type Nudged = { at: Vector3; turn: Quaternion };
+
 export type Car = {
   group: Group;
   /** `apart`: the parts that stand away from their places (pins.ts lifts one), besides how far it is all `open`.
       `squat`: how far its tail sits down, 0–1. `sink`: how far the body has sunk on its wheels, in metres.
       `air`: how far it hangs in the air, 0–1. `hang`: how it floats, seen from `eye` at `time` (hover.ts).
+      `nudged`: where the pointer has pushed one of its parts, or all of it ("car"), as the world's sides go (nudge.ts).
       `steer`: how far its front wheels are turned, in radians. `scan`: where the sheet of light stands, and how bright.
       `seep`: how much light comes through its paint.
       `flow`, `lit`: how bright each family of the lines of light along its body is, and each line; `tail`: how far from it
       they go; `wind`: where the air takes them; `keep`: what they
       leave to the words. */
-  set(o: { at: Vec3; turn: number; open: number; apart: Record<string, Place>; squat: number; sink?: number; air?: number; hang?: Hang; eye?: Vec3; time?: number; steer?: number; roll: number; hue: Vec3; heat: number; lamp: number; scan: [x: number, power: number]; flow: FlowLook; seep?: number; lit: ArrayLike<number>; tail: number; wind: Vec3; keep?: [left: number, foot: number] }): void;
+  set(o: { at: Vec3; turn: number; open: number; apart: Record<string, Place>; squat: number; sink?: number; air?: number; hang?: Hang; eye?: Vec3; time?: number; nudged?: (name: string) => Nudged | undefined; steer?: number; roll: number; hue: Vec3; heat: number; lamp: number; scan: [x: number, power: number]; flow: FlowLook; seep?: number; lit: ArrayLike<number>; tail: number; wind: Vec3; keep?: [left: number, foot: number] }): void;
+  /** The parts it is made of. */
+  readonly parts: readonly string[];
   /** Where a part's middle is now, in the world. */
   where(part: string, into?: Vector3): Vector3;
 };
@@ -270,10 +276,12 @@ export function buildCar(model: Object3D, light = false): Car {
   const euler = new Euler();
   const middle = new Vector3();
   const step = new Vector3();
+  const level = new Quaternion();
   const AXLE = new Vector3(1, 0, 0);
   const UPRIGHT = new Vector3(0, 1, 0);
   return {
     group,
+    parts: [...parts.keys()],
     set(o) {
       const { sink = 0, air = 0, hang = HELD, eye = [0, 0, 1], time = 0, steer = 0 } = o;
       // It levels out of its fall as it begins to float.
@@ -282,6 +290,13 @@ export function buildCar(model: Object3D, light = false): Car {
       group.position.set(o.at[0], o.at[1] - sink, o.at[2]);
       group.rotation.set(-0.016 * o.squat + NOSE * held, o.turn, LEAN * held);
       float(hang, eye, group.position, group.quaternion);
+      const whole = o.nudged?.("car");
+      if (whole) {
+        middle.copy(MIDDLE).applyQuaternion(group.quaternion).add(group.position);
+        group.position.sub(middle).applyQuaternion(whole.turn).add(middle).add(whole.at);
+        group.quaternion.premultiply(whole.turn);
+      }
+      level.copy(group.quaternion).invert();
       // The wheels stay on the road as the body sinks, and hang from it in the air.
       const travel = sink - DROOP * air;
       SCAN.value.set(...o.scan);
@@ -307,6 +322,13 @@ export function buildCar(model: Object3D, light = false): Car {
           middle.copy(p.middle).applyQuaternion(p.node.quaternion).add(p.node.position);
           p.node.position.sub(middle).applyQuaternion(turn).add(middle);
           p.node.quaternion.premultiply(turn);
+          const pushed = o.nudged?.(name);
+          if (pushed) {
+            // Out of the world's sides, into the car's.
+            turn.copy(level).multiply(pushed.turn).multiply(group.quaternion);
+            p.node.position.sub(middle).applyQuaternion(turn).add(middle).add(step.copy(pushed.at).applyQuaternion(level));
+            p.node.quaternion.premultiply(turn);
+          }
         }
         if (name.startsWith("wheel")) p.node.quaternion.multiply(spin.setFromAxisAngle(AXLE, name.endsWith("right") ? -o.roll : o.roll));
         const moved = o.apart[name];

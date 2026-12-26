@@ -153,7 +153,7 @@ const shots: Record<StopId, Shot[]> = {
     { at: beat(-0.1, n), pos: round(158, 5.0, 0.9), look: [0, 0.55, 0], fov: 44, shift: 1.15 },
     { at: beat(0.25, n), pos: round(150, 4.8, 1.0), look: [0, 0.55, 0], fov: 46, shift: 1.15 },
     { at: beat(0.75, n), pos: round(146, 5.5, 1.5), look: [0, 0.55, 0], fov: 46, shift: 1.15 },
-    ...walk([1.15, 138, 6.0, 1.6], [1.9, 2, 7.8, 1.1], 9.6),
+    ...walk([1.15, 138, 6.0, 1.6], [1.9, 2, 8.1, 1.1], 9.9),
     { at: beat(2.1, n), pos: round(-3, 7.4, 1.1), look: [0, 0.55, 0], fov: 44, shift: 1.15 },
     { at: beat(2.35, n), pos: round(-12, 7.2, 1.05), look: [0, 0.55, 0], fov: 44, shift: 1.15 },
     { at: beat(2.75, n), pos: round(-32, 7.0, 0.95), look: [0, 0.5, 0], fov: 44, shift: 1.15 },

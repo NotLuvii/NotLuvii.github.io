@@ -24,12 +24,13 @@ describe("the car floating", () => {
       }
   });
 
-  it("is held where it stands on the ground, and calmer when it is open", () => {
+  it("is held where it stands on the ground; open it drifts less, and still turns to the pointer", () => {
     expect(hang(3, 0, 0, [1, 1, 1])).toEqual(HELD);
     const [pos, q] = [new Vector3(1, 2, 3), new Quaternion()];
     float(HELD, [3, 1, 3], pos, q);
     expect([pos.toArray(), q.toArray()]).toEqual([[1, 2, 3], [0, 0, 0, 1]]);
-    expect(hang(1, 1, 1, [1, 0, 0]).face[0]).toBeLessThan(hang(1, 1, 0, [1, 0, 0]).face[0] / 2);
+    expect(Math.abs(hang(1, 1, 1, [0, 0, 0]).turn[1])).toBeLessThan(Math.abs(hang(1, 1, 0, [0, 0, 0]).turn[1]) / 2);
+    expect(hang(1, 1, 1, [1, 0, 0]).face[0]).toBeGreaterThan(hang(1, 1, 0, [1, 0, 0]).face[0] * 0.6);
   });
 
   it("turns its near side to the pointer, wherever it is seen from", () => {

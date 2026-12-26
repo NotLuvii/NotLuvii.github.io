@@ -1,4 +1,4 @@
-import { type BufferAttribute, Color, Fog, Group, Mesh, MeshStandardMaterial, type Object3D, type PerspectiveCamera, type Scene, type Texture, Vector3, type WebGLRenderer } from "three";
+import { type BufferAttribute, Color, Fog, Group, Mesh, MeshStandardMaterial, type Object3D, type PerspectiveCamera, Quaternion, type Scene, type Texture, Vector3, type WebGLRenderer } from "three";
 import { lap } from "../../content";
 import { chapterAt, screensAt, SPANS, type StopId } from "../chapters";
 import type { Vec3 } from "../keyframes";
@@ -8,14 +8,15 @@ import { rng } from "../random";
 import { isLight, type Tier } from "../tier";
 import { AIR, dissolve } from "./air";
 import { buildGate, buildSet, CCTV, type SetProps } from "./build";
-import { buildCar, type Car, type Place } from "./car";
+import { buildCar, type Car, type Nudged, type Place } from "./car";
 import { createDeal } from "./deal";
 import { buildDust } from "./dust";
 import { buildFloor, type Floor } from "./floor";
 import { type FlowLook, LINES } from "./flow";
 import { createLaunch, heard, type Launch } from "./launch";
-import { hang, steer } from "./hover";
+import { hang, MIDDLE, roomFor, steer } from "./hover";
 import { createLanding, type Landing } from "./landing";
+import { createNudges, TO_SKILLS, TO_WORDS } from "./nudge";
 import type { Places } from "./places";
 import { buildRacingLine } from "./racing-line";
 import { buildRig, createStudios } from "./rig";
@@ -37,12 +38,15 @@ export type World = {
   /** Sets the stage for lap progress t, `time` seconds on the ambient clock, seen from `camera`. `still`: the
       clock stands, so what runs in time (the launch) follows the scroll. `scroll`: the lap progress the
       scroll asks for, which the camera follows. `there`: the scene is in, so the finish may play. `raised`: parts the pointer holds up, 0–1 each.
+      `pointer`: where the pointer is in the picture (0–1 each way, up being up; null: nowhere), and what the picture was last seen by.
       `shift`: how far the picture stands aside for words at its left (framing.ts). */
-  set(t: number, time: number, camera: Vec3, o: { still: boolean; scroll: number; there?: boolean; cut?: boolean; raised?: Record<string, number>; face?: Vec3; shift?: number }): void;
+  set(t: number, time: number, camera: Vec3, o: { still: boolean; scroll: number; there?: boolean; cut?: boolean; raised?: Record<string, number>; face?: Vec3; shift?: number; pointer?: { at: readonly [number, number] | null; by: PerspectiveCamera } }): void;
   /** The finish: its lamps, and the car's launch. */
   readonly launch: Launch;
   /** The car coming down after a drop. */
   readonly landing: Landing;
+  /** Something the pointer has pushed is still on its way back. */
+  readonly pushed: boolean;
   /** The hot air behind the car, as it was last set. */
   readonly haze: readonly Plume[];
   /** The floor's mirror, just before the scene draws. */
@@ -80,6 +84,8 @@ const ids = lap.stops.map((s) => s.id) as StopId[];
 const BEHIND = 4;
 /** And with a project's particles round it. */
 const PLACE = 24;
+/** How much of a push the whole car takes, which is heavier than any of its parts. */
+const WHOLE = 0.6;
 /** A wheel's radius, for how far it turns as the car rolls. */
 const WHEEL = 0.33;
 
@@ -189,6 +195,31 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
   let started = NaN;
   let look: SetLook = LOOKS.grid;
   let shown: StopId[] = [];
+  // What the pointer pushes in the paddock, where nothing holds the car or, once it is open, its parts.
+  const nudges = createNudges();
+  const [seenAt, right, upward, into1, quarter] = [new Vector3(), new Vector3(), new Vector3(), new Vector3(), new Quaternion()];
+  const push = (free: number, pointer: { at: readonly [number, number] | null; by: PerspectiveCamera } | undefined, dt: number) => {
+    if (!car || !pointer || free <= 0) return nudges.still();
+    const where = (p: Vector3): [number, number] | null => {
+      p.project(pointer.by);
+      return p.z < 1 ? [(p.x + 1) / 2, (p.y + 1) / 2] : null;
+    };
+    nudges.step(pointer.at, aspect, dt, [
+      ["car", where(car.group.localToWorld(seenAt.copy(MIDDLE))), free * (1 - open) * WHOLE],
+      ...(open > 0 ? car.parts.map((name) => [name, where(car!.where(name, seenAt)), free * open] as const) : []),
+    ]);
+    pointer.by.matrixWorld.extractBasis(right, upward, into1);
+  };
+  /** How far the words stand at the left of the picture only, 0–1, and not all round it as the skills do. */
+  let guards = 0;
+  const nudged = (name: string): Nudged | undefined => {
+    const n = nudges.of(name);
+    const across = n.at[0] * (!wide ? 1 : n.at[0] < 0 ? TO_WORDS : TO_SKILLS + (1 - TO_SKILLS) * guards);
+    if (!nudges.busy || !(n.at[0] || n.at[1] || n.turn[0] || n.turn[1] || n.turn[2])) return undefined;
+    const turn = new Quaternion().setFromAxisAngle(right, n.turn[0]);
+    turn.multiply(quarter.setFromAxisAngle(upward, n.turn[1])).multiply(quarter.setFromAxisAngle(into1, n.turn[2]));
+    return { at: new Vector3().addScaledVector(right, across).addScaledVector(upward, n.at[1]), turn };
+  };
   let haze: Plume[] = [];
 
   return {
@@ -199,10 +230,13 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
     get landing() {
       return landing;
     },
+    get pushed() {
+      return nudges.busy;
+    },
     get haze() {
       return haze;
     },
-    set(t, time, camera, { still, scroll, there = true, cut = false, raised = {}, face = [0, 0, 0], shift = 0 }) {
+    set(t, time, camera, { still, scroll, there = true, cut = false, raised = {}, face = [0, 0, 0], shift = 0, pointer }) {
       const { index, local } = chapterAt(t);
       const id = ids[index];
       if (Number.isNaN(started)) started = time;
@@ -314,8 +348,10 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
           moved[part] = { at: [0, 0.2 * k, 0], turn: [0, 0, 0] };
         }
         open = p.open;
+        guards = Math.min(1, Math.max(0, shift));
+        push(still ? 0 : way.free, pointer, cut ? 0 : dt);
         apart = Object.keys(moved);
-        car.set({ at: [p.at[0], p.at[1] + way.lift, p.at[2]], turn: p.turn, open: p.open, apart: moved, squat: p.squat + way.push, sink: landing.sink, air: way.air, hang: hang(time, way.free, p.open, face, wide ? 1 : 0.5), eye: camera, time, steer: turned, scan: p.scan, roll: (p.drive + run) / WHEEL, hue: line, heat, lamp: p.lamp, seep: 1 - 0.7 * look.white, flow: look.flow.map((v) => v * (1 - hush)) as unknown as FlowLook, lit: still ? stillLines(id) : deal.lit, tail: look.tail + (5 - look.tail) * Math.min(1, way.flood * 1.5), wind, keep: [0, foot] });
+        car.set({ at: [p.at[0], p.at[1] + way.lift, p.at[2]], turn: p.turn, open: p.open, apart: moved, squat: p.squat + way.push, sink: landing.sink, air: way.air, hang: hang(time, way.free, p.open, wide ? roomFor(face, p.open, guards) : face, wide ? 1 : 0.5), eye: camera, time, nudged, steer: turned, scan: p.scan, roll: (p.drive + run) / WHEEL, hue: line, heat, lamp: p.lamp, seep: 1 - 0.7 * look.white, flow: look.flow.map((v) => v * (1 - hush)) as unknown as FlowLook, lit: still ? stillLines(id) : deal.lit, tail: look.tail + (5 - look.tail) * Math.min(1, way.flood * 1.5), wind, keep: [0, foot] });
         // Its engine runs, harder as it goes; not in the paddock, where it hangs in still, cool air.
         const engine = (0.6 + 0.4 * Math.min(1, way.flood + launch.lit / 5 + launch.speed / 60)) * (1 - look.white) * (1 - way.free) * (1 - p.open);
         haze = plumesOf({ at: [p.at[0], p.at[1] + way.lift, p.at[2]], turn: p.turn, wind, engine, brakes: heat });

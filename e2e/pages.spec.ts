@@ -37,6 +37,23 @@ test("a page of words stands turned in depth, on the header's margin, and all of
   }
 });
 
+test("on a phone a page comes from the depth along its margin: wherever the scroll stops, its words begin there", async ({ page }) => {
+  test.skip(!isPhone(page), "it stands turned on a wide screen");
+  await page.goto(LAP);
+  await running(page);
+  let flying = 0;
+  // From a little before it is on show, to where it stands.
+  for (let back = 0.024; back >= 0; back -= 0.002) {
+    await goTo(page, at("f1-simulator", 0) - back);
+    if (!(await page.locator(".panel[data-on] .title").count())) continue;
+    const p = await page3(page);
+    if (p.transform === "none") continue;
+    flying++;
+    expect(Math.abs(p.left - p.margin), `${back}`).toBeLessThan(3);
+  }
+  expect(flying).toBeGreaterThan(0);
+});
+
 test("the browser puts a turned page where the numbers say it is", async ({ page }) => {
   test.skip(isPhone(page), "flat there");
   await page.goto(LAP);

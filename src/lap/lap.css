@@ -1187,6 +1187,10 @@ html[data-live] .panel[data-middle]:not([data-tall]) {
 
 /* ── Phones, narrow windows and short ones: the words along the foot, the set over them ── */
 @media (max-width: 59.99rem), (max-height: 33.99rem) {
+  /* No page stands turned here: one comes from the depth, and goes by, along its own margin. */
+  .panel {
+    perspective-origin: var(--gutter) 50%;
+  }
   :root {
     --hud-h: 3.5rem;
     --map-h: 3.5rem;

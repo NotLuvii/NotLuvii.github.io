@@ -113,6 +113,46 @@ test("the pointer leaves liquid behind it, on the picture and under the page's w
   expect(await wet()).toBe(false);
 });
 
+test("the liquid has no colour of its own: on black, every bit of it is grey", async ({ page }) => {
+  test.skip(isPhone(page), "a pointer that hovers");
+  test.slow();
+  // The startup screen is the one place with nothing behind it.
+  await page.goto(`${LAP}&q=med&intro`);
+  await running(page);
+  await page.addStyleTag({ content: "body > :not(#gl), body > :not(#gl) * { visibility: hidden !important }" });
+  // Round and round, for as long as the picture takes to be read.
+  await page.evaluate(() => {
+    const go = (now: number) => {
+      const init = { bubbles: true, pointerType: "mouse", clientX: 640 + 260 * Math.cos(now / 260), clientY: 380 + 180 * Math.sin(now / 260) };
+      document.body.dispatchEvent(new PointerEvent("pointermove", init));
+      requestAnimationFrame(go);
+    };
+    requestAnimationFrame(go);
+  });
+  await expect.poll(() => page.evaluate(() => window.__lap!.look().liquid)).toBe(true);
+  await page.waitForTimeout(1500);
+  const shot = (await page.screenshot()).toString("base64");
+  const seen = await page.evaluate(async (data) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${data}`;
+    await img.decode();
+    const c = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height });
+    const x = c.getContext("2d")!;
+    x.drawImage(img, 0, 0);
+    const { data: d } = x.getImageData(0, 0, c.width, c.height);
+    let [lit, apart] = [0, 0];
+    for (let i = 0; i < d.length; i += 4) {
+      const [most, least] = [Math.max(d[i], d[i + 1], d[i + 2]), Math.min(d[i], d[i + 1], d[i + 2])];
+      if (most < 60) continue;
+      lit++;
+      apart = Math.max(apart, most - least);
+    }
+    return { lit, apart };
+  }, shot);
+  expect(seen.lit).toBeGreaterThan(300);
+  expect(seen.apart).toBeLessThan(16);
+});
+
 test.describe("where the browser can draw a page into a canvas", () => {
   test("the picture shows the words itself, and they are still pressed, focused, found and read as the page's own", async ({ baseURL }, info) => {
     test.skip(info.project.name !== "desktop", "a mouse on a wide screen");

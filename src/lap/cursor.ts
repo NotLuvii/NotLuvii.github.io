@@ -65,9 +65,11 @@ export function mountCursor(doc: Document = document): HTMLElement | null {
   const html = doc.documentElement;
   const trail = createTrail();
   const ctx = canvas.getContext("2d");
-  // The section's colour is read as a move begins, not at every frame.
+  // The line's colour (none: white on black, and dark on white) and the section's, for the sparks, are read as a move
+  // begins, not at every frame.
   let hue = "#fff";
-  let glow: { hue: string; spot: HTMLCanvasElement } | undefined;
+  let ink = "#fff";
+  let glow: { ink: string; spot: HTMLCanvasElement } | undefined;
   let size = "";
   // What was drawn last, to clear no more than that.
   let drawn: [number, number, number, number] | undefined;
@@ -111,9 +113,9 @@ export function mountCursor(doc: Document = document): HTMLElement | null {
     const line = html.hasAttribute("data-liquid") ? [] : smooth(trail.at(now));
     const sparks = trail.sparks(now);
     if (line.length < 3 && !sparks.length) return;
-    ctx.fillStyle = ctx.strokeStyle = hue;
+    ctx.strokeStyle = hue;
     const wide = widths(line);
-    if (glow?.hue !== hue) glow = { hue, spot: spot(doc, hue) };
+    if (glow?.ink !== ink) glow = { ink, spot: spot(doc, ink) };
     ctx.globalAlpha = GLOW.alpha;
     let next = 0;
     for (let i = 1; i < line.length; i++) {
@@ -132,7 +134,7 @@ export function mountCursor(doc: Document = document): HTMLElement | null {
       const edge = ribbon(line, size * TRAIL.width, wide);
       if (edge.length < 6) break;
       ctx.globalAlpha = alpha;
-      ctx.fillStyle = white && dark ? "#fff" : hue;
+      ctx.fillStyle = white && dark ? "#fff" : ink;
       ctx.beginPath();
       edge.forEach(([a, b], i) => (i ? ctx.lineTo(a, b) : ctx.moveTo(a, b)));
       ctx.fill();
@@ -173,7 +175,8 @@ export function mountCursor(doc: Document = document): HTMLElement | null {
   const wake = () => {
     if (frame) return;
     last = performance.now();
-    hue = win.getComputedStyle(canvas).color;
+    ink = win.getComputedStyle(canvas).color;
+    hue = win.getComputedStyle(ring).borderTopColor;
     frame = win.requestAnimationFrame(step);
   };
 

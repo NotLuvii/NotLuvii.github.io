@@ -35,9 +35,8 @@ export type LookFrame = {
   deep?: number;
   seed: number;
   time: number;
-  /** The liquid behind the pointer (liquid.ts), and its colour (in light). */
+  /** The liquid behind the pointer (liquid.ts). */
   liquid?: Liquid;
-  hue?: Vec3;
   /** What stands over the picture, but under the liquid: a colour (in light), and how much of it. */
   cover?: readonly [...Vec3, number];
   /** The pages of words that the picture shows itself (leaves.ts). */
@@ -143,7 +142,6 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
         u.tLiquid.value = liquid.texture;
         u.uCell.value.copy(liquid.cell);
         u.uLiquid.value = alive ? 1 : 0;
-        if (f.hue) u.uHue.value.set(...f.hue);
       }
       const pages = f.leaves?.length ? f.leaves : undefined;
       if (pages) {

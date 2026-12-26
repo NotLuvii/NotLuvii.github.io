@@ -247,17 +247,9 @@ function boot() {
   const swing = new Swing();
   let px = 0;
   let py = 0;
-  // And it leaves liquid behind (look/liquid.ts), in the section's colour.
+  // And it leaves liquid behind (look/liquid.ts).
   const liquid = createLiquid();
   const follow1 = createFollower();
-  const hue = new Color();
-  let hueOf = "";
-  const readHue = () => {
-    const now = `${html.dataset.at} ${html.dataset.project}`;
-    if (now === hueOf) return;
-    hueOf = now;
-    hue.set(getComputedStyle(html).getPropertyValue("--hue").trim() || "#fff");
-  };
   let pointer: [number, number] | null = null;
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   if (matchMedia("(pointer: fine)").matches) {
@@ -579,7 +571,6 @@ function boot() {
     const wet = stage.post.passes.includes("liquid");
     if (wet) {
       liquid.step(follow1(flags.still || open || calm.matches ? null : pointer, dt), innerWidth / innerHeight, dt);
-      if (liquid.alive) readHue();
     }
     debug.t = progress.value;
     debug.target = progress.target;
@@ -628,7 +619,7 @@ function boot() {
     if (panes && !sharp) panes.drop();
     const leaves = () => ((repainted = false), sharp ? panes!.sheets(covered) : undefined);
     if (!stage.lost && !document.hidden && only) {
-      stage.pour({ leaves: covered ? (leaves(), undefined) : leaves(), liquid, hue: [hue.r, hue.g, hue.b], cover: covered ? INTRO : [0, 0, 0, 1], seed: debug.frames++ });
+      stage.pour({ leaves: covered ? (leaves(), undefined) : leaves(), liquid, cover: covered ? INTRO : [0, 0, 0, 1], seed: debug.frames++ });
     } else if (!stage.lost && !document.hidden && (want || over) && gate(now, want === "ambient" && !over ? "ambient" : "motion")) {
       swapTier?.();
       swapTier = undefined;
@@ -656,7 +647,6 @@ function boot() {
         time,
         leaves: covered ? (leaves(), undefined) : leaves(),
         liquid,
-        hue: [hue.r, hue.g, hue.b],
         cover: covered ? INTRO : [0, 0, 0, wet ? 1 - (1 - black) ** 2.2 : 0],
         haze: world.haze,
       });

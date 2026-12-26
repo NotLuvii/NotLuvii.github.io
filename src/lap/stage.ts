@@ -22,7 +22,7 @@ export type Stage = {
   /** Draw the scene from a pose, swayed by the pointer parallax (each axis −1…1), through the look. */
   render(pose: Pose, sway?: { x: number; y: number }, look?: LookFrame): void;
   /** Draws what stands over the picture, and none of the picture (look/post.ts, `hidden`). */
-  pour(look: Pick<LookFrame, "liquid" | "hue" | "cover" | "leaves" | "seed">): void;
+  pour(look: Pick<LookFrame, "liquid" | "cover" | "leaves" | "seed">): void;
   /** Runs just before the scene draws, the camera in place (the floor's mirror). */
   before?: (renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera) => void;
   /** Runs whenever the picture's size in pixels has changed: the window, the screen, or the tier. */

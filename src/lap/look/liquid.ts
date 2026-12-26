@@ -4,7 +4,7 @@ import { FULLSCREEN_VERT } from "./shaders";
 /* The liquid behind the pointer: a small fluid, solved on the graphics card at every frame something of it moves
    (Jos Stam's "stable fluids"). One small picture holds how fast it flows at each place, kept from piling up or
    thinning out by a second one, its pressure; a finer one holds how deep the liquid stands. The composite draws
-   that depth as clear liquid with a skin: it bends the picture, takes the section's colour and catches the light. */
+   that depth as clear liquid with a skin: it has no colour, and is seen by how it bends the picture and catches the light. */
 
 type At = readonly [x: number, y: number];
 
@@ -298,7 +298,6 @@ export function createLiquidPass(): LiquidPass {
 export const LIQUID_GLSL = /* glsl */ `
   uniform sampler2D tLiquid;
   uniform vec2 uCell;
-  uniform vec3 uHue;
   // How high its skin stands: round like a drop's, so steep at the edge. Through the sixteen cells round it, in four looks (a cubic B-spline).
   float deepAt(vec2 uv) {
     vec2 p = uv / uCell - 0.5;

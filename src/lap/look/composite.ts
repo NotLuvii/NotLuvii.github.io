@@ -82,7 +82,6 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
       uRush: { value: 0 },
       tLiquid: { value: null as Texture | null },
       uCell: { value: new Vector2(1, 1) },
-      uHue: { value: new Vector3(1, 1, 1) },
       uLiquid: { value: 0 },
       tLeaves: { value: null as Texture | null },
       uLeaves: { value: 0 },
@@ -145,7 +144,7 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
         vec2 off = d * uCA * split;
         vec2 from = vUv;
         #ifdef FX_LIQUID
-          // The liquid stands on the glass: what is behind it is seen through a lens, its colours a little apart.
+          // The liquid stands on the glass: what is behind it is seen through a lens, and it has no colour of its own.
           vec3 skin = vec3(0.0);
           float wet = 0.0;
           if (uLiquid > 0.0) {
@@ -153,7 +152,6 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
             wet = smoothstep(0.02, 0.2, skin.z);
             vec2 lean = skin.xy * wet;
             from -= lean * 0.2;
-            off += lean * 0.012;
           }
         #endif
         #ifdef FX_HAZE
@@ -225,9 +223,6 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
             at -= skin.xy * wet * 0.05;
           #endif
           vec2 apart = d * (0.012 * uWarp);
-          #ifdef FX_LIQUID
-            apart += skin.xy * wet * 0.006;
-          #endif
           vec4 page = texture2D(tLeaves, at);
           if (dot(apart, apart) > 1e-9) {
             vec4 red = texture2D(tLeaves, at + apart), blue = texture2D(tLeaves, at - apart);
@@ -241,13 +236,14 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
             vec3 n = normalize(vec3(-skin.xy * 7.0, 1.0));
             // Deep in the middle, a thin bright line where its skin turns down at the edge.
             float rim = wet * pow(1.0 - n.z, 1.5);
-            // It takes light out of what is bright behind it, and has a little of its own on black.
-            c *= mix(vec3(1.0), 0.2 + 0.8 * uHue, wet * (0.45 + 0.5 * rim));
-            c += uHue * (wet * 0.035 + 1.9 * rim) * (1.0 - 0.9 * dot(c, vec3(0.333)));
+            // Clear: grey on white and white on black. It takes a little light out of what is bright behind it, most at
+            // its edge, and has a little of its own on black.
+            c *= 1.0 - wet * 0.08 - 0.9 * rim;
+            c += (wet * 0.004 + 1.5 * rim * (1.0 - n.z)) * (1.0 - clamp(dot(c, vec3(0.333)), 0.0, 1.0));
             // Two lamps in it: a long one above, and a soft one from below.
-            float lamp = pow(max(dot(n, normalize(vec3(-0.5, 0.75, 0.62))), 0.0), 46.0);
+            float lamp = pow(max(dot(n, normalize(vec3(-0.5, 0.75, 0.62))), 0.0), 70.0);
             float low = pow(max(dot(n, normalize(vec3(0.6, -0.6, 0.55))), 0.0), 18.0);
-            c += wet * (lamp * vec3(0.95) + low * 0.28 * uHue);
+            c += wet * (lamp * 1.3 + low * 0.12);
           }
         #endif
         c = linearToSrgb(clamp(c, 0.0, 1.0));

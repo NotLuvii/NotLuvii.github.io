@@ -88,7 +88,7 @@ There are two pages, and each links to the other:
   point at the choice; tabbing into the page or using the scroll bar goes past it. A link into the lap goes
   straight there (`src/lap/intro.ts`).
 - **The pointer.** With a mouse, a dot and a lagging ring stand in for the system's pointer once the lap is in,
-  and sparks at a click (`src/lap/cursor.ts`). It trails liquid in the section's colour, which flows, thins into drops
+  and sparks at a click (`src/lap/cursor.ts`). It trails clear liquid, which flows, thins into drops
   and dries, and bends what is behind it (`src/lap/look/liquid.ts`, on the medium and high tiers); elsewhere it trails a
   line of light (`src/lap/trail.ts`). Text boxes and dialogs keep the system's pointer.
 - **Pages in 3D.** On a wide screen the words stand turned in the room, lean a little with the mouse and the scroll, and

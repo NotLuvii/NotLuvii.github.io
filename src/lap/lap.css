@@ -1303,7 +1303,7 @@ html[data-live] .panel[data-middle]:not([data-tall]) {
   z-index: 0;
   width: 100vw;
   height: 100vh;
-  color: var(--hue);
+  color: var(--text);
 }
 html[data-intro] .cursor-trail {
   z-index: 40;

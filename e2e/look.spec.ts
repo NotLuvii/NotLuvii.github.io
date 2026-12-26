@@ -364,8 +364,8 @@ test.describe("the look", () => {
     page.on("pageerror", (e) => errors.push(String(e)));
     await open(page, "&q=med");
     await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toContain("dof");
-    // (The streaks and the dirt may have arrived after it, too.)
-    expect((await look(page)).passes.filter((n) => n !== "streaks" && n !== "dirt")).toEqual(["tone", "bloom", "grain", "vignette", "dof", "ca", "warp", "slip"]);
+    // (The streaks, the dirt and the occlusion may have arrived after it, too.)
+    expect((await look(page)).passes.filter((n) => !["streaks", "dirt", "ao"].includes(n))).toEqual(["tone", "bloom", "grain", "vignette", "dof", "ca", "warp", "slip", "haze"]);
     expect((await canvasStats(page)).spread).toBeGreaterThan(20);
     await open(page, "&q=low");
     await page.waitForTimeout(1000);
@@ -414,6 +414,95 @@ test.describe("the look", () => {
     await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toContain("dof");
     const soft = await detail();
     expect(soft, JSON.stringify({ sharp, soft })).toBeLessThan(sharp * 0.8);
+  });
+
+  /** What `fx` changes at `t`, against the same frame without it: how much light it takes and gives, over the picture
+      (0–1), and how much of the picture it changes at all. */
+  const changes = async (page: Page, t: number, fx: string) => {
+    const read = () =>
+      page.evaluate(
+        (t) =>
+          new Promise<number[]>((resolve) => {
+            window.__lap!.to(t);
+            window.__lap!.redraw();
+            requestAnimationFrame(() => {
+              const gl = document.getElementById("gl") as HTMLCanvasElement;
+              const c = document.createElement("canvas");
+              c.width = 480;
+              c.height = Math.round((480 * gl.height) / gl.width);
+              const ctx = c.getContext("2d", { willReadFrequently: true })!;
+              ctx.drawImage(gl, 0, 0, c.width, c.height);
+              const d = ctx.getImageData(0, 0, c.width, c.height).data;
+              resolve(Array.from({ length: d.length / 4 }, (_, i) => (d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]) / 765));
+            });
+          }),
+        t,
+      );
+    await open(page, "&q=med&time=2&fx=tone");
+    const plain = await read();
+    await open(page, `&q=med&time=2&fx=tone,${fx}`);
+    await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toEqual(["tone", fx]);
+    const with_ = await read();
+    // (A pass more rounds its colours once more: a step or two of 255 is no change.)
+    const by = with_.map((v, i) => (Math.abs(v - plain[i]) > 0.01 ? v - plain[i] : 0));
+    const mean = (of: (v: number) => number) => by.reduce((s, v) => s + of(v), 0) / by.length;
+    return { takes: mean((v) => Math.max(0, -v)), gives: mean((v) => Math.max(0, v)), over: mean((v) => Number(Math.abs(v) > 0.02)) };
+  };
+
+  /** Lap Delta's name, over the whole car: no screen is in sight, whose recording may be in for one frame and not for
+      the other. */
+  const NAMED = 0.2432;
+
+  test("ambient occlusion takes light from the car's corners, and gives none", async ({ page }) => {
+    test.slow();
+    const by = await changes(page, NAMED, "ao");
+    const seen = JSON.stringify(by);
+    expect(by.takes, seen).toBeGreaterThan(0.0005);
+    expect(by.gives, seen).toBeLessThan(by.takes * 0.1);
+    // Its corners, not the whole picture.
+    expect(by.over, seen).toBeLessThan(0.35);
+  });
+
+  test("ambient occlusion never comes on the low tier, where the haze still does", async ({ page }) => {
+    await open(page, "&q=low");
+    await page.waitForTimeout(1000);
+    const { passes } = await look(page);
+    expect(passes).not.toContain("ao");
+    expect(passes).toContain("haze");
+  });
+
+  test("the heat behind the car moves only what is seen through it", async ({ page }) => {
+    test.slow();
+    const by = await changes(page, NAMED, "haze");
+    const seen = JSON.stringify(by);
+    expect(by.over, seen).toBeGreaterThan(0.0005);
+    expect(by.over, seen).toBeLessThan(0.15);
+  });
+
+  test("the pointer, or a finger, scatters the particles, which settle again; held still, nothing does", async ({ page, isMobile }) => {
+    test.slow();
+    const sweep = async () => {
+      if (isMobile) {
+        const touch = await page.context().newCDPSession(page);
+        const at = (type: "touchStart" | "touchMove" | "touchEnd", i: number) =>
+          touch.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: 60 + 14 * i, y: 200 + 3 * i }] });
+        await at("touchStart", 0);
+        for (let i = 1; i <= 12; i++) await at("touchMove", i);
+        return at("touchEnd", 12);
+      }
+      await page.mouse.move(200, 200);
+      for (let i = 1; i <= 12; i++) await page.mouse.move(200 + 12 * i, 200 + 6 * i);
+    };
+    const scattered = async () => (await look(page)).scattered;
+    await open(page, "&q=low&fx=none", { live: true });
+    expect(await scattered()).toBe(false);
+    await sweep();
+    await expect.poll(scattered).toBe(true);
+    await expect.poll(scattered, { timeout: 30_000 }).toBe(false);
+    await open(page, "&q=low&fx=none");
+    await sweep();
+    await page.waitForTimeout(500);
+    expect(await scattered()).toBe(false);
   });
 
   /** Records the strongest warp the lap reports on any animation frame, from the page's first script. */
@@ -472,7 +561,7 @@ test.describe("the look", () => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(String(e)));
     await open(page, "&q=med");
-    await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toEqual(["tone", "bloom", "grain", "vignette", "dof", "ca", "warp", "slip", "streaks", "dirt"]);
+    await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toEqual(["tone", "bloom", "grain", "vignette", "ao", "dof", "ca", "warp", "slip", "haze", "streaks", "dirt"]);
     expect((await canvasStats(page)).spread).toBeGreaterThan(20);
     await open(page, "&q=low");
     await page.waitForTimeout(1000);

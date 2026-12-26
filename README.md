@@ -96,8 +96,14 @@ There are two pages, and each links to the other:
 - **The golden ratio.** On a wide screen the words have 38.2% of the width and the car stands at the middle of
   the other 61.8%; on a tall one it is the same upwards (`src/lap/framing.ts`). Type goes up by the ratio's
   square root.
-- **The look.** The passes over the scene are tone mapping, bloom, grain, vignette, depth of field, chromatic
-  aberration, a speed warp, the pointer's slipstream, streaks and lens dirt (`src/lap/look/`).
+- **The look.** The passes over the scene are tone mapping, bloom, grain, vignette, ambient occlusion,
+  depth of field, chromatic aberration, a speed warp, the pointer's slipstream, heat haze, streaks and lens dirt
+  (`src/lap/look/`).
+- **Heat, light and air.** The air shimmers behind the exhausts and over glowing brakes, and bends only what is behind it
+  (`src/lap/look/haze.ts`). Soft shadow gathers where the car's parts meet, found from the picture's depth, on the medium
+  and high tiers (`src/lap/look/ao.ts`); phones keep the shading baked into the car. Light seeps through the car's paint and
+  its thin wings (`src/lap/set/car.ts`). The particles are thrown aside by the pointer, by a finger, and by the car as it
+  lands and launches, and drift back (`src/lap/set/scatter.ts`).
 - **Loading by chapter.** Models and surfaces load two parts at a time, the visitor's chapter first
   and then ahead in lap order (`src/lap/loading/`). A bar counts the first chapter's real bytes, and the
   scene appears when they're in, or 3 s after the first frame at the latest.
@@ -124,7 +130,7 @@ Add these to the lap's address, for example `/?chapter=pit-lane&perf`.
 | `?q=min`, `low`, `med` or `high` | Sets the quality tier, and leaves it there |
 | `?clean` | Hides the words, the header and the strip, for a clear picture of the scene |
 | `?perf` | Shows frames a second (the screen's refreshes, not the lap's drawn frames), and logs the start-up times |
-| `?fx=tone,bloom` or `?fx=none` | Draws with only these passes (`tone`, `bloom`, `grain`, `vignette`, `dof`, `ca`, `warp`, `slip`, `streaks`, `dirt`), or none |
+| `?fx=tone,bloom` or `?fx=none` | Draws with only these passes (`tone`, `bloom`, `grain`, `vignette`, `ao`, `dof`, `ca`, `warp`, `slip`, `haze`, `streaks`, `dirt`), or none |
 | `?grade=none` | Leaves each chapter's finish (contrast, colour, bloom) neutral |
 | `?still` | Stops time: no grain, particles or breathing between frames, and no wake behind the pointer |
 | `?time=<seconds>` | Starts the clock at a later moment (with `?still`, it stays there) |

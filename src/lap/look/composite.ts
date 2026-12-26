@@ -1,6 +1,7 @@
-import { ShaderMaterial, type Texture, Vector2, Vector3 } from "three";
+import { ShaderMaterial, type Texture, Vector2, Vector3, Vector4 } from "three";
 import { BLOOM } from "./bloom";
 import type { FxName } from "./fx";
+import { HAZE, HAZE_GLSL, PLUMES } from "./haze";
 import { COMMON } from "./shaders";
 import { SLIP } from "./slip";
 
@@ -82,6 +83,11 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
       tSlip: { value: null as Texture | null },
       uSlip: { value: 0 },
       uFlash: { value: new Vector3(1, 1, 1) },
+      uHazeFrom: { value: Array.from({ length: PLUMES }, () => new Vector4()) },
+      uHazeTo: { value: Array.from({ length: PLUMES }, () => new Vector4()) },
+      uHaze: { value: Array.from({ length: PLUMES }, () => 0) },
+      tDepth: { value: null as Texture | null },
+      uRange: { value: new Vector2(0.1, 1000) },
       uVignette: { value: new Vector2(VIGNETTE.strength, VIGNETTE.inner) },
     },
     vertexShader: COMPOSITE_VERT,
@@ -111,6 +117,10 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
       uniform vec2 uVignette;
       varying vec2 vUv;
       ${COMMON}
+      #ifdef FX_HAZE
+        uniform float uTime;
+        ${HAZE_GLSL}
+      #endif
       void main() {
         // The chromatic split: red out, blue in, along the line from the middle. The warp widens it and
         // blurs the frame towards the middle.
@@ -131,6 +141,10 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
             from -= air * ${SLIP.bend.toFixed(4)};
             off += air * ${SLIP.split.toFixed(4)};
           }
+        #endif
+        #ifdef FX_HAZE
+          vec3 hot = hazeAt(from, uResolution.x / uResolution.y, uTime);
+          from += hot.xy;
         #endif
         vec3 c = vec3(0.0);
         #ifdef FX_WARP
@@ -163,6 +177,9 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
           lens *= 1.0 + uDirt * ${LENS.dirt.toFixed(2)} * texture2D(tDirt, (vUv - 0.5) * aspect + 0.5).r;
         #endif
         c += lens;
+        #ifdef FX_HAZE
+          c += hot.z * vec3(1.0, 0.42, 0.16) * ${HAZE.glow.toFixed(3)};
+        #endif
         c *= exp2(uExposure);
         #ifdef FX_WARP
           c *= exp2(uWarp * ${CA.flash.toFixed(2)});

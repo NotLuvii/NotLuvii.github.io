@@ -2,6 +2,7 @@ import { type BufferAttribute, Color, Fog, Group, Mesh, MeshStandardMaterial, ty
 import { lap } from "../../content";
 import { chapterAt, screensAt, SPANS, type StopId } from "../chapters";
 import type { Vec3 } from "../keyframes";
+import { type Plume, plumesOf } from "../look/haze";
 import { dropAt, isStay, LEAP, passageAt, plotAt, runAt } from "../look/passage";
 import { rng } from "../random";
 import { isLight, type Tier } from "../tier";
@@ -41,6 +42,8 @@ export type World = {
   readonly launch: Launch;
   /** The car coming down after a drop. */
   readonly landing: Landing;
+  /** The hot air behind the car, as it was last set. */
+  readonly haze: readonly Plume[];
   /** The floor's mirror, just before the scene draws. */
   before(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera): void;
   /** The car's model has come, with its shadow. It shows once `ready` has compiled its shaders. */
@@ -179,6 +182,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
   let started = NaN;
   let look: SetLook = LOOKS.grid;
   let shown: StopId[] = [];
+  let haze: Plume[] = [];
 
   return {
     group,
@@ -187,6 +191,9 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
     },
     get landing() {
       return landing;
+    },
+    get haze() {
+      return haze;
     },
     set(t, time, camera, { still, scroll, there = true, cut = false, raised = {}, face = [0, 0, 0], shift = 0 }) {
       const { index, local } = chapterAt(t);
@@ -297,7 +304,10 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
         }
         open = p.open;
         apart = Object.keys(moved);
-        car.set({ at: [p.at[0], p.at[1] + way.lift, p.at[2]], turn: p.turn, open: p.open, apart: moved, squat: p.squat + way.push, sink: landing.sink, air: way.air, hang: hang(time, way.free, p.open, face, wide ? 1 : 0.5), eye: camera, time, steer: turned, scan: p.scan, roll: (p.drive + run) / WHEEL, hue: line, heat, lamp: p.lamp, flow: look.flow.map((v) => v * (1 - hush)) as unknown as FlowLook, lit: still ? stillLines(id) : deal.lit, tail: look.tail + (5 - look.tail) * Math.min(1, way.flood * 1.5), wind, keep: [0, foot] });
+        car.set({ at: [p.at[0], p.at[1] + way.lift, p.at[2]], turn: p.turn, open: p.open, apart: moved, squat: p.squat + way.push, sink: landing.sink, air: way.air, hang: hang(time, way.free, p.open, face, wide ? 1 : 0.5), eye: camera, time, steer: turned, scan: p.scan, roll: (p.drive + run) / WHEEL, hue: line, heat, lamp: p.lamp, seep: 1 - 0.7 * look.white, flow: look.flow.map((v) => v * (1 - hush)) as unknown as FlowLook, lit: still ? stillLines(id) : deal.lit, tail: look.tail + (5 - look.tail) * Math.min(1, way.flood * 1.5), wind, keep: [0, foot] });
+        // Its engine runs, harder as it goes; not in the paddock, where it hangs in still, cool air.
+        const engine = (0.6 + 0.4 * Math.min(1, way.flood + launch.lit / 5 + launch.speed / 60)) * (1 - look.white) * (1 - way.free) * (1 - p.open);
+        haze = plumesOf({ at: [p.at[0], p.at[1] + way.lift, p.at[2]], turn: p.turn, wind, engine, brakes: heat });
         // Its shadow lies under it, and thins as its floor comes away.
         const spot = floor.mesh.userData.car as number[];
         [spot[0], spot[1], spot[2], spot[3]] = [p.at[0], p.at[2], p.turn, 0.95 * (1 - 0.3 * p.open) * Math.max(0, 1 + way.floor / 5) * (1 - 0.6 * Math.min(1, way.lift))];

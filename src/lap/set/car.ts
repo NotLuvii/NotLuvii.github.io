@@ -64,12 +64,52 @@ export const SWEEP = /* glsl */ `
   float past = uScan.x - vAcross;
   totalEmissiveRadiance += uHue * uScan.y * (2.6 * exp(-past * past * 9000.0) + 0.16 * step(0.0, past) * exp(-max(past, 0.0) * 7.0));`;
 
+/** Light under the surface. A pearl is layers of varnish: what goes in beside comes out a little past the edge of its
+    shadow, and where the bodywork is thin (`thin`: its wings, and its edges) a light behind it glows through, in the
+    section's colour. No light more is drawn for it: these are the rig's own four. */
+const SEEP = { value: 1 };
+const SEEPS = /* glsl */ `
+  uniform float uSeep;
+  vec3 seep(const in IncidentLight l, vec3 n, vec3 v, float thin) {
+    float facing = dot(n, l.direction);
+    float past = (facing + 0.55) / 1.55;
+    float soft = max(0.0, past * past * step(0.0, past) - max(facing, 0.0));
+    float through = pow(saturate(dot(v, -normalize(l.direction + 0.3 * n))), 2.5) * smoothstep(0.25, -0.35, facing);
+    return l.color * RECIPROCAL_PI * (1.7 * soft + 3.2 * thin * through);
+  }`;
+const SEEPING = /* glsl */ `
+  {
+    vec3 inside = vec3(0.0);
+    IncidentLight lamp;
+    float thin = wings(vCar) + 0.3 * pow(1.0 - saturate(dot(geometryNormal, geometryViewDir)), 3.0);
+    #if NUM_POINT_LIGHTS > 0
+      #pragma unroll_loop_start
+      for (int i = 0; i < NUM_POINT_LIGHTS; i ++) {
+        getPointLightInfo(pointLights[ i ], geometryPosition, lamp);
+        inside += seep(lamp, geometryNormal, geometryViewDir, thin);
+      }
+      #pragma unroll_loop_end
+    #endif
+    #if NUM_SPOT_LIGHTS > 0
+      #pragma unroll_loop_start
+      for (int i = 0; i < NUM_SPOT_LIGHTS; i ++) {
+        getSpotLightInfo(spotLights[ i ], geometryPosition, lamp);
+        inside += seep(lamp, geometryNormal, geometryViewDir, thin);
+      }
+      #pragma unroll_loop_end
+    #endif
+    // It comes out the colour of what it went through, and not where the paint is black.
+    vec3 flesh = uHue * 0.8 + 0.12;
+    reflectedLight.directDiffuse += inside / (1.0 + 1.4 * max(inside.r, max(inside.g, inside.b))) * flesh * uSeep * white * mix(0.25, 1.0, seenSky);
+  }`;
+
 type Std = MeshStandardMaterial;
-function patch(m: Std, o: { body?: string; pars?: string; emissive?: string; place?: boolean; scan?: boolean }) {
+function patch(m: Std, o: { body?: string; pars?: string; emissive?: string; place?: boolean; scan?: boolean; seeps?: boolean }) {
   m.vertexColors = true;
   m.onBeforeCompile = (s) => {
     s.uniforms.uHue = HUE;
     s.uniforms.uHeat = HEAT;
+    s.uniforms.uSeep = SEEP;
     if (o.scan) {
       s.uniforms.uScan = SCAN;
       s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying float vAcross;").replace("#include <project_vertex>", "#include <project_vertex>\nvAcross = (modelMatrix * vec4(transformed, 1.0)).x;");
@@ -79,7 +119,8 @@ function patch(m: Std, o: { body?: string; pars?: string; emissive?: string; pla
       .replace("#include <common>", `#include <common>\nuniform vec3 uHue;\nuniform float uHeat;\n${o.place ? "varying vec3 vCar;" : ""}\n${o.scan ? "varying float vAcross;\nuniform vec2 uScan;" : ""}\n${o.pars ?? ""}`)
       .replace("#include <color_fragment>", `#include <color_fragment>\n${o.body ?? ""}`)
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\n${o.emissive ?? ""}\n${o.scan ? SWEEP : ""}`)
-      .replace("#include <aomap_fragment>", SHADE + SHADE_COAT);
+      .replace("#include <aomap_fragment>", SHADE + SHADE_COAT + (o.seeps ? SEEPING : ""));
+    if (o.seeps) s.fragmentShader = s.fragmentShader.replace("#include <lights_physical_pars_fragment>", `#include <lights_physical_pars_fragment>\n${SEEPS}`);
   };
   m.customProgramCacheKey = () => m.name;
   return m;
@@ -97,7 +138,12 @@ function materials(): Record<string, Std> {
   patch(paint, {
     place: true,
     scan: true,
+    seeps: true,
     pars: /* glsl */ `
+      // Where the bodywork is a thin plane: the two wings.
+      float wings(vec3 p) {
+        return smoothstep(1.66, 1.78, p.z) * smoothstep(0.36, 0.3, p.y) + smoothstep(-1.55, -1.8, p.z) * smoothstep(0.3, 0.78, p.y);
+      }
       // Below 0 black, above it white: a rising line along the flank, a black nose tip, black wing ends.
       float livery(vec3 p) {
         float flank = p.y - (0.3 + 0.055 * (p.z + 0.4) + 0.05 * smoothstep(-0.6, -1.9, p.z));
@@ -160,10 +206,11 @@ export type Car = {
       `squat`: how far its tail sits down, 0–1. `sink`: how far the body has sunk on its wheels, in metres.
       `air`: how far it hangs in the air, 0–1. `hang`: how it floats, seen from `eye` at `time` (hover.ts).
       `steer`: how far its front wheels are turned, in radians. `scan`: where the sheet of light stands, and how bright.
+      `seep`: how much light comes through its paint.
       `flow`, `lit`: how bright each family of the lines of light along its body is, and each line; `tail`: how far from it
       they go; `wind`: where the air takes them; `keep`: what they
       leave to the words. */
-  set(o: { at: Vec3; turn: number; open: number; apart: Record<string, Place>; squat: number; sink?: number; air?: number; hang?: Hang; eye?: Vec3; time?: number; steer?: number; roll: number; hue: Vec3; heat: number; lamp: number; scan: [x: number, power: number]; flow: FlowLook; lit: ArrayLike<number>; tail: number; wind: Vec3; keep?: [left: number, foot: number] }): void;
+  set(o: { at: Vec3; turn: number; open: number; apart: Record<string, Place>; squat: number; sink?: number; air?: number; hang?: Hang; eye?: Vec3; time?: number; steer?: number; roll: number; hue: Vec3; heat: number; lamp: number; scan: [x: number, power: number]; flow: FlowLook; seep?: number; lit: ArrayLike<number>; tail: number; wind: Vec3; keep?: [left: number, foot: number] }): void;
   /** Where a part's middle is now, in the world. */
   where(part: string, into?: Vector3): Vector3;
 };
@@ -240,6 +287,7 @@ export function buildCar(model: Object3D, light = false): Car {
       SCAN.value.set(...o.scan);
       HUE.value.setRGB(...o.hue);
       HEAT.value = o.heat;
+      SEEP.value = o.seep ?? 1;
       LAMP.value = o.lamp;
       // The lines are the whole car's: they go out as it comes apart.
       flow.set({ color: o.hue, look: o.flow, lit: o.lit, tail: o.tail, wind: o.wind, keep: o.keep, power: 1.15 * Math.max(0, 1 - 5 * o.open), time, run: o.roll * 0.33 });

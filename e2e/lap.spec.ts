@@ -617,7 +617,7 @@ test.describe("the running lap", () => {
     if (q === "med")
       await expect
         .poll(() => page.evaluate(() => window.__lap!.look().passes), { timeout: 20_000 })
-        .toEqual(["tone", "bloom", "grain", "vignette", "dof", "ca", "warp", "slip", "streaks", "dirt"]);
+        .toEqual(["tone", "bloom", "grain", "vignette", "ao", "dof", "ca", "warp", "slip", "haze", "streaks", "dirt"]);
     // The screens too: Sector 1's is in the shot of what its tool does.
     await screensIn(page);
     await toLocal(page, "f1-simulator", 0.5);

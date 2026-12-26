@@ -26,8 +26,9 @@ import { createWatchdog } from "./watchdog";
 import { mountLoader } from "./loading/loader";
 import { lapParts, readSizes } from "./loading/parts";
 import { createQueue, type PartState, type Queue } from "./loading/queue";
-import type { Launch } from "./set/launch";
+import { type Launch, launchedFor } from "./set/launch";
 import { Swing } from "./set/hover";
+import { createScatter } from "./set/scatter";
 import { createSwings } from "./swings";
 import { buildWorld } from "./set/world";
 import type { ScreenState, Screens } from "./set/screens";
@@ -71,9 +72,9 @@ type LapDebug = {
   /** The camera's swings in the sectors (swings.ts): which stretch between two of their lines it is in, and whether
       it is on its way round. */
   swing(): { zone: number; busy: boolean };
-  /** The look: the passes running, the drive between chapters (how fast, and how far the colour has turned
+  /** The look: the passes running, whether the pointer has scattered the particles, the drive between chapters (how fast, and how far the colour has turned
       from one to the next), and the warp's strength. */
-  look(): { passes: FxName[]; warp: number } & Passage;
+  look(): { passes: FxName[]; warp: number; scattered: boolean } & Passage;
   /** The recordings on the screens (null until their chunk loads, after the start chapter's parts): each one's frame
       drawn, frames in, frames in all, draws so far, and for the vehicle counter the totals it shows. */
   screens(): Record<ToolStop, ScreenState> | null;
@@ -252,6 +253,14 @@ function boot() {
       pointer = null;
     });
   }
+  // The particles scatter from it, and from a finger that scrolls (set/scatter.ts).
+  const scatter = createScatter();
+  let finger: [number, number] | null = null;
+  const follow = (e: TouchEvent) => {
+    const t = e.touches[0];
+    finger = t ? [t.clientX / innerWidth, 1 - t.clientY / innerHeight] : null;
+  };
+  for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"] as const) addEventListener(type, follow, { passive: true });
 
   // The scene stays behind its veil until the visitor's first chapter is in (or a while), a bar counting it.
   let firstFrame!: () => void;
@@ -287,7 +296,7 @@ function boot() {
       return { ...drawn, geometries: memory.geometries, textures: memory.textures };
     },
     swing: () => ({ zone: swings.zone, busy: swings.busy }),
-    look: () => ({ passes: [...stage.post.passes], ...passageAt(progress.value), warp: warpStrength }),
+    look: () => ({ passes: [...stage.post.passes], ...passageAt(progress.value), warp: warpStrength, scattered: scatter.alive }),
     screens: () => screens?.state() ?? null,
     pins: () => pinState(),
     tower: () => screens?.tower() ?? null,
@@ -312,6 +321,14 @@ function boot() {
 
   const base = import.meta.env.BASE_URL;
 
+  /** The ambient occlusion, in a chunk of its own, last of the passes: never on the low tier. */
+  const loadAoLater = () =>
+    fx.includes("ao")
+      ? import("./look/ao")
+          .then(({ createAo }) => stage.post.add(createAo(stage.renderer)))
+          .then(() => void (stage.stale = true))
+          .catch((e: unknown) => console.warn("The ambient occlusion didn't load, so the lap draws without it.", e))
+      : undefined;
   /** The depth of field, in a chunk of its own once the start chapter's parts are in (spec 9): never on the low tier. */
   const loadDofLater = () =>
     fx.includes("dof")
@@ -336,7 +353,7 @@ function boot() {
       : undefined;
 
   /** The passes that come in chunks of their own, one after the other. */
-  const loadPassesLater = () => void Promise.resolve(loadDofLater()).finally(loadStreaksLater);
+  const loadPassesLater = () => void Promise.resolve(loadDofLater()).finally(loadStreaksLater).finally(loadAoLater);
 
   /** The recordings on the screens, in a chunk of their own once the start chapter's parts are in. */
   let screens: Screens | undefined;
@@ -515,9 +532,12 @@ function boot() {
     progress.step(dt);
     sway.step(px, py, dt);
     if (!flags.still) swing.step(px, py, dt);
+    // Not under the startup screen or a sheet, nor once the finish is black.
+    const free = !(flags.still || drawnBlack === 1 || html.dataset.intro === "" || html.hasAttribute("data-dialog"));
+    scatter.step(free ? (finger ?? pointer) : null, innerWidth / innerHeight, dt);
+    if (scatter.alive) stage.stale = true;
     if (fx.includes("slip")) {
-      // Not under the startup screen or a sheet, nor once the finish is black.
-      slip.step(flags.still || drawnBlack === 1 || html.dataset.intro === "" || html.hasAttribute("data-dialog") ? null : pointer, innerWidth / innerHeight, dt);
+      slip.step(free ? pointer : null, innerWidth / innerHeight, dt);
       if (slip.alive) stage.stale = true;
     }
     debug.t = progress.value;
@@ -563,6 +583,9 @@ function boot() {
       swapTier = undefined;
       world.set(progress.value, flags.still ? time + 10 : time, pose.pos, { still: flags.still, scroll: progress.target, there: loaded() && html.dataset.scene === "ready", cut, raised: raised?.parts, face: swing.face, shift: pose.shift });
       cut = false;
+      // The car throws them outward as it comes down, and as it is launched.
+      const { gone } = world.launch;
+      scatter.burst(gone > 0 ? launchedFor(gone) : world.landing.since);
       drawnTarget = progress.target;
       const { black } = world.launch;
       if (black !== drawnBlack) canvas.style.opacity = String(1 - (drawnBlack = black));
@@ -580,6 +603,7 @@ function boot() {
         seed: debug.frames,
         time,
         slip,
+        haze: world.haze,
       });
       const { calls, triangles } = stage.renderer.info.render;
       drawn = { calls, triangles };

@@ -7,6 +7,7 @@ import { projectAt } from "../projects";
 import { rng } from "../random";
 import { AIR, KEEP, VEIL } from "./air";
 import { pixelsHigh } from "./dots";
+import { SCATTER, SCATTERS } from "./scatter";
 import { HUES } from "./sets";
 
 /* What is round the car for each project: particles, and nothing else, in a shape that does what the project does.
@@ -232,7 +233,7 @@ function material(parts: number): ShaderMaterial {
     blendDst: OneFactor,
     blendSrcAlpha: ZeroFactor,
     blendDstAlpha: OneFactor,
-    uniforms: { ...AIR, uParts: { value: parts }, uNear: { value: parts ? [3.6, 6.5] : [1.8, 4] }, uSolid: { value: 0 }, uShade: { value: 1 }, uTime: { value: 0 }, uHead: { value: 0 }, uHeight: { value: 900 }, uKeep: { value: [0, 0] } },
+    uniforms: { ...AIR, ...SCATTER, uParts: { value: parts }, uNear: { value: parts ? [3.6, 6.5] : [1.8, 4] }, uSolid: { value: 0 }, uShade: { value: 1 }, uTime: { value: 0 }, uHead: { value: 0 }, uHeight: { value: 900 }, uKeep: { value: [0, 0] } },
     vertexShader: /* glsl */ `
       attribute vec3 tint;
       attribute vec4 goes, does;
@@ -242,6 +243,7 @@ function material(parts: number): ShaderMaterial {
       varying float vSoft;
       ${VEIL}
       ${KEEP}
+      ${SCATTERS}
       void main() {
         vec3 p = position;
         float a = goes.x * uTime;
@@ -269,6 +271,7 @@ function material(parts: number): ShaderMaterial {
         float away = 1.0 - uSolid;
         p += (way * 1.4 + vec3(normalize(p.xz + 0.001) * 1.8, 0.0).xzy) * away * away;
         p += 0.03 * way * sin(uTime * (0.6 + does.w) + does.w * 60.0);
+        p = blasted(p, does.w);
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         float d = max(-mv.z, 0.01);
         float scale = projectionMatrix[1][1] * uHeight * 0.5 / d;
@@ -276,7 +279,7 @@ function material(parts: number): ShaderMaterial {
         float blur = clamp(1.2 / d - 0.16, 0.0, 0.3) * 0.05;
         float size = does.z + blur;
         gl_PointSize = clamp(2.0 * size * scale, 1.5, 64.0);
-        gl_Position = projectionMatrix * mv;
+        gl_Position = scattered(projectionMatrix * mv, does.w);
         vSoft = blur / size;
         float there = smoothstep(uNear.x, uNear.y, d) * (1.0 - veil(length(mv.xyz))) * step(0.0, p.y);
         // What would be under a pixel and a half gives as much less light.

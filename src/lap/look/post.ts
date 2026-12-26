@@ -16,6 +16,7 @@ import { BLOOM, createBloom } from "./bloom";
 import { caScale, createComposite, LENS } from "./composite";
 import { ALL_FX, type FxName } from "./fx";
 import type { Grade } from "./grade";
+import { hazeOn, type Plume } from "./haze";
 import { fullScreenTriangle } from "./shaders";
 import { createSlipPass, type Slip } from "./slip";
 
@@ -32,11 +33,13 @@ export type LookFrame = {
   time: number;
   /** The pointer's way through the picture (slip.ts). */
   slip?: Slip;
+  /** The hot air in the picture (haze.ts). */
+  haze?: readonly Plume[];
 };
 export type PassContext = { renderer: WebGLRenderer; camera: PerspectiveCamera; color: Texture; depth: DepthTexture; frame: LookFrame };
-/** A pass that arrives later. "dof" returns the blurred colour, which replaces `color` for the rest of
-    the chain; "streaks" returns its streak texture, which the composite adds. */
-export type LazyPass = { name: "dof" | "streaks"; materials: ShaderMaterial[]; render(ctx: PassContext): Texture; resize(width: number, height: number): void; dispose(): void };
+/** A pass that arrives later. "ao" and "dof" return the colour, darkened in its corners or blurred, which
+    replaces `color` for the rest of the chain; "streaks" returns its streak texture, which the composite adds. */
+export type LazyPass = { name: "ao" | "dof" | "streaks"; materials: ShaderMaterial[]; render(ctx: PassContext): Texture; resize(width: number, height: number): void; dispose(): void };
 
 export type Post = {
   render(scene: Scene, camera: PerspectiveCamera, f: LookFrame): void;
@@ -59,12 +62,12 @@ export type Post = {
 };
 
 /** The passes built so far. */
-const BUILT: readonly FxName[] = ["tone", "bloom", "grain", "vignette", "ca", "warp", "slip"];
+const BUILT: readonly FxName[] = ["tone", "bloom", "grain", "vignette", "ca", "warp", "slip", "haze"];
 /** The ones that arrive after the first frame, in a chunk of their own: the composite has a place for the
     streaks and the dirt from the start, unlit until they arrive. */
 /** How long a pass that comes later waits for its shaders, in ms. */
 const PASS_MS = 3000;
-const LATER: readonly FxName[] = ["dof", "streaks", "dirt"];
+const LATER: readonly FxName[] = ["ao", "dof", "streaks", "dirt"];
 
 /** A float colour buffer to draw into: WebGL2 needs one of these extensions to render to half floats. */
 const halfFloatTargets = (renderer: WebGLRenderer) =>
@@ -121,8 +124,10 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
       renderer.setRenderTarget(sceneTarget);
       renderer.render(scene, camera);
       let color: Texture = sceneTarget.texture;
-      const dof = lazy.find((p) => p.name === "dof");
-      if (dof) color = dof.render({ renderer, camera, color, depth: sceneTarget.depthTexture as DepthTexture, frame: f });
+      for (const name of ["ao", "dof"]) {
+        const pass = lazy.find((p) => p.name === name);
+        if (pass) color = pass.render({ renderer, camera, color, depth: sceneTarget.depthTexture as DepthTexture, frame: f });
+      }
       if (bloom) bloom.render(color, size, draw);
       const u = composite.uniforms;
       const streaks = lazy.find((p) => p.name === "streaks");
@@ -135,6 +140,17 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
         else slip.rest();
         u.tSlip.value = slip.texture;
         u.uSlip.value = alive ? 1 : 0;
+      }
+      if (passes.includes("haze")) {
+        const seen = hazeOn(f.haze ?? [], camera);
+        for (let i = 0; i < u.uHaze.value.length; i++) {
+          u.uHaze.value[i] = seen[i]?.power ?? 0;
+          if (!seen[i]) continue;
+          u.uHazeFrom.value[i].copy(seen[i].from);
+          u.uHazeTo.value[i].copy(seen[i].to);
+        }
+        u.tDepth.value = sceneTarget.depthTexture;
+        u.uRange.value.set(camera.near, camera.far);
       }
       if (bloom) u.tBloom.value = bloom.texture;
       u.uExposure.value = f.grade.exposure;

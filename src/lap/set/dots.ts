@@ -2,6 +2,7 @@ import { BufferAttribute, BufferGeometry, Color, CustomBlending, OneFactor, Poin
 import type { Vec3 } from "../keyframes";
 import { rng } from "../random";
 import { AIR, VEIL } from "./air";
+import { SCATTER, SCATTERS } from "./scatter";
 
 /* Things made of points of light, where a model would be: the start lights, the gates between chapters, the timing
    tower's rows. Each point has its place, and hangs loose about it until its group is lit. */
@@ -31,7 +32,7 @@ export function pixelsHigh(renderer: WebGLRenderer): number {
     `read`: it is small, and read: its points have a distance of their own, for the lens to be sharp at. */
 export function buildDots(name: string, dots: Dot[], { dim = 1, loose = 0, near = [0.6, 1.6], reads = false, read = false }: { dim?: number; loose?: number; near?: [number, number]; reads?: boolean; read?: boolean } = {}): Dots {
   const lit = Array.from({ length: 8 }, () => 0);
-  const uniforms = { ...AIR, uLit: { value: lit }, uDim: { value: dim }, uLoose: { value: loose }, uReads: { value: Number(reads) }, uNear: { value: new Vector2(...near) }, uSolid: { value: 1 }, uColor: { value: new Color(1, 1, 1) }, uTime: { value: 0 }, uHeight: { value: 900 } };
+  const uniforms = { ...AIR, ...SCATTER, uLit: { value: lit }, uDim: { value: dim }, uLoose: { value: loose }, uReads: { value: Number(reads) }, uNear: { value: new Vector2(...near) }, uSolid: { value: 1 }, uColor: { value: new Color(1, 1, 1) }, uTime: { value: 0 }, uHeight: { value: 900 } };
   const material = new ShaderMaterial({
     name: "set:dots",
     transparent: true,
@@ -52,6 +53,7 @@ export function buildDots(name: string, dots: Dot[], { dim = 1, loose = 0, near 
       uniform vec3 uColor;
       varying vec3 vLight;
       ${VEIL}
+      ${SCATTERS}
       void main() {
         float lit = uLit[int(does.x + 0.5)];
         float kind = does.z;
@@ -64,7 +66,7 @@ export function buildDots(name: string, dots: Dot[], { dim = 1, loose = 0, near 
         float d = max(-mv.z, 0.01);
         float wide = 2.0 * does.y * projectionMatrix[1][1] * uHeight * 0.5 / d;
         gl_PointSize = clamp(wide, 1.5, 40.0);
-        gl_Position = projectionMatrix * mv;
+        gl_Position = scattered(projectionMatrix * mv, kind);
         // What would be under a pixel and a half gives as much less light.
         float small = min(1.0, wide * wide / 2.25);
         vLight = tint * uColor * mix(uDim, 1.0, lit) * uSolid * small * smoothstep(uNear.x, uNear.y, d) * (1.0 - veil(length(mv.xyz)));

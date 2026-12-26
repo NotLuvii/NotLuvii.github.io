@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry, Color, CustomBlending, Group, OneFactor, Points, ShaderMaterial, SrcAlphaFactor, Vector2, Vector3, ZeroFactor } from "three";
 import type { Vec3 } from "../keyframes";
 import { KEEP } from "./air";
+import { SCATTER, SCATTERS } from "./scatter";
 
 /* What is in the air of a section, each its own: embers over the grid, brake dust, the smoke lines of a wind tunnel,
    rain. Two boxes of points travel with the camera and wrap round: a small one about the lens, out of focus where
@@ -86,7 +87,7 @@ export function buildDust(light: boolean): Dust {
       blendDst: OneFactor,
       blendSrcAlpha: ZeroFactor,
       blendDstAlpha: OneFactor,
-      uniforms: { ...uniforms, uBox: { value: box }, uSize: { value: new Vector2(...size) }, uGlow: { value: far ? 2.2 : 1 }, uSeen: { value: far ? new Vector2(2.2, 4.5) : new Vector2(0.12, 0.5) } },
+      uniforms: { ...uniforms, ...SCATTER, uBox: { value: box }, uSize: { value: new Vector2(...size) }, uGlow: { value: far ? 2.2 : 1 }, uSeen: { value: far ? new Vector2(2.2, 4.5) : new Vector2(0.12, 0.5) } },
       vertexShader: /* glsl */ `
         attribute float kind;
         uniform float uTime, uHeight, uRun, uSway, uFlicker, uBox, uGlow;
@@ -95,6 +96,7 @@ export function buildDust(light: boolean): Dust {
         varying float vLight, vSoft, vWhite;
         varying vec3 vWay;
         ${KEEP}
+        ${SCATTERS}
         void main() {
           vec3 p = position;
           float own = 0.6 + kind * 0.8;
@@ -103,6 +105,7 @@ export function buildDust(light: boolean): Dust {
           p.y -= uGone.x * own;
           p += vec3(sin(uTime * 0.21 + kind * 40.0), sin(uTime * 0.17 + kind * 71.0), cos(uTime * 0.19 + kind * 23.0)) * uSway;
           p = mod(p - uEye + 0.5 * uBox, uBox) - 0.5 * uBox + uEye;
+          p = blasted(p, kind);
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
           float d = max(-mv.z, 0.01);
           float scale = projectionMatrix[1][1] * uHeight * 0.5 / d;
@@ -111,11 +114,13 @@ export function buildDust(light: boolean): Dust {
           float blur = clamp(0.5 / d, 0.0, 1.2) * 0.022;
           float wide = max((size + blur) * scale, 1.4);
           gl_Position = projectionMatrix * mv;
+          vec4 held = gl_Position;
           // What goes fast is as long as the way it goes while the picture is taken.
           vec4 before = projectionMatrix * (modelViewMatrix * vec4(p + vec3(0.0, uSpeed.x, uSpeed.y) * own * ${SHUTTER}, 1.0));
-          vec2 way = (gl_Position.xy / gl_Position.w - before.xy / before.w) * 0.5 * uHeight * vec2(projectionMatrix[1][1] / projectionMatrix[0][0], 1.0);
+          vec2 way = (held.xy / held.w - before.xy / before.w) * 0.5 * uHeight * vec2(projectionMatrix[1][1] / projectionMatrix[0][0], 1.0);
           float len = before.w > 0.05 ? min(length(way), 90.0) : 0.0;
           gl_PointSize = min(wide + len, 110.0);
+          gl_Position = scattered(held, kind);
           vWay = vec3(len > 0.01 ? way / max(length(way), 1e-3) : vec2(1.0, 0.0), wide / (wide + len));
           // A fast one is a line of light, not a disc drawn out.
           vSoft = blur / (size + blur) * (1.0 - clamp(len / wide, 0.0, 1.0));

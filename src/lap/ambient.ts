@@ -6,6 +6,11 @@ import { isLight, type Tier } from "./tier";
 
 /** The light tiers' cap on every frame, a second. */
 export const LIGHT_FPS = 30;
+/** The most while something moves, a second: a screen up to this fast is drawn at every refresh, and a faster one at
+    every second or third, which halves the work and is still over 60. */
+export const FULL_FPS = 100;
+/** And with another window in front: it stands there, but nobody is looking. */
+export const AWAY_FPS = 12;
 /** Frames a second when nothing scrolls. */
 export const restFps = (tier: Tier) => (isLight(tier) ? LIGHT_FPS : 60);
 /** A frame this close to the interval counts: screens tick a little early or late. */
@@ -20,21 +25,19 @@ export const REST_SHARE = 0.5;
 const MAX_COST = 250;
 
 /** Decides, frame by frame, whether to draw: "motion" (the camera moved, or something asked for a redraw)
-    always draws, except on the light tiers, which never draw more than LIGHT_FPS a second; "ambient" (only
+    draws at most FULL_FPS a second, or LIGHT_FPS on the light tiers; "ambient" (only
     time moved) draws at most restFps a second, and less on a device slow enough that resting would
-    otherwise take more than REST_SHARE of the main thread. Report each drawn frame's cost with `cost`. */
-export type FrameGate = { (now: number, want: "motion" | "ambient"): boolean; cost(ms: number): void };
+    otherwise take more than REST_SHARE of the main thread; "away" (the same, behind another window) AWAY_FPS. Report each drawn frame's cost with `cost`. */
+export type Want = "motion" | "ambient" | "away";
+export type FrameGate = { (now: number, want: Want): boolean; cost(ms: number): void };
 
 export function frameGate(tier: Tier): FrameGate {
-  const interval = 1000 / restFps(tier) - SLACK_MS;
+  const every = (fps: number) => 1000 / fps - SLACK_MS;
+  const interval = { motion: every(isLight(tier) ? LIGHT_FPS : FULL_FPS), ambient: every(restFps(tier)), away: every(AWAY_FPS) };
   let last = -Infinity;
   let avg = NaN;
-  const gate = ((now: number, want: "motion" | "ambient") => {
-    if (want === "motion" && !isLight(tier)) {
-      last = now;
-      return true;
-    }
-    const wait = want === "ambient" && avg > 0 ? Math.max(interval, avg / REST_SHARE - SLACK_MS) : interval;
+  const gate = ((now: number, want: Want) => {
+    const wait = want !== "motion" && avg > 0 ? Math.max(interval[want], avg / REST_SHARE - SLACK_MS) : interval[want];
     if (now - last < wait) return false;
     last = now;
     return true;

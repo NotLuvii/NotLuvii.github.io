@@ -97,9 +97,9 @@ There are two pages, and each links to the other:
   point at the choice; tabbing into the page or using the scroll bar goes past it. A link into the lap goes
   straight there (`src/lap/intro.ts`).
 - **The pointer.** With a mouse, a dot and a lagging ring stand in for the system's pointer once the lap is in,
-  and sparks at a click (`src/lap/cursor.ts`). It trails clear liquid, which flows, thins into drops
-  and dries, and bends what is behind it (`src/lap/look/liquid.ts`, on the medium and high tiers); elsewhere it trails a
-  line of light (`src/lap/trail.ts`). Text boxes and dialogs keep the system's pointer.
+  which grows over what can be pressed (`src/lap/cursor.ts`). What it trails can't be seen itself: a liquid that flows,
+  thins into drops and dries, and only bends the picture behind it (`src/lap/look/liquid.ts`, not on the two light
+  tiers). Text boxes and dialogs keep the system's pointer.
 - **Pages in 3D.** On a wide screen the words stand turned in the room, lean a little with the mouse and the scroll, and
   fly past the lens as the next ones come out of the depth (`src/lap/pages.ts`). CSS does it in every browser. Where the
   browser has [HTML in canvas](https://github.com/WICG/html-in-canvas) (Chrome from 157, and Edge), the same pages are
@@ -125,7 +125,10 @@ There are two pages, and each links to the other:
   the two the reader is about to need (`src/lap/reel.ts`, `src/lap/set/unpack.worker.ts`).
 - **Quality to suit the device.** Phones start at the low tier and desktops at the medium one
   (`src/lap/tier.ts`). If frames stay slow while the lap moves, it drops a tier at a time, and if even the
-  lightest can't keep up it offers the basic portfolio, once a visit (`src/lap/watchdog.ts`).
+  lightest can't keep up it offers the basic portfolio, once a visit (`src/lap/watchdog.ts`). The step it came to is
+  kept for the visit, so that the next page starts there. A big or dense screen is drawn at a size its tier can keep
+  up with, fast screens at no more than 100 frames a second, and a page behind another window at 12
+  (`src/lap/ambient.ts`).
 - **Ways to the basic portfolio.** It's linked from every screen. Visitors are sent there, with their place
   kept, when they prefer reduced motion, when JavaScript is off, or when the browser can't draw the lap
   (`src/lap/gate.ts`).
@@ -141,7 +144,7 @@ Add these to the lap's address, for example `/?chapter=pit-lane&perf`.
 |---|---|
 | `?chapter=<id>` | Starts at a chapter: `grid`, `f1-simulator`, `lap-delta`, `vehicle-counter`, `pit-lane`, `paddock` or `contact` |
 | `?s=<n>` | Starts at camera keyframe `n` |
-| `?q=min`, `low`, `med` or `high` | Sets the quality tier, and leaves it there |
+| `?q=min`, `low`, `lean`, `med` or `high` | Sets the quality tier, and leaves it there |
 | `?clean` | Hides the words, the header and the strip, for a clear picture of the scene |
 | `?perf` | Shows frames a second (the screen's refreshes, not the lap's drawn frames), and logs the start-up times |
 | `?fx=tone,bloom` or `?fx=none` | Draws with only these passes (`tone`, `bloom`, `grain`, `vignette`, `ao`, `dof`, `ca`, `warp`, `liquid`, `haze`, `streaks`, `dirt`), or none |
@@ -162,9 +165,12 @@ on that device (`localStorage`, key `lap-sound`) for visits that skip the startu
 lap follows it, and asks only where there is none. No audio code downloads before sound is turned on (`src/lap/sound/sound.ts` is its own
 chunk), and browsers only let it start from the visitor's own click, tap or key.
 
+Every project is a page of its own, and the song goes on from one to the next: its place is kept in the tab as a page
+goes, and the next one starts it there (`src/lap/sound/carry.ts`).
+
 Sounds come from two places. What `src/lap/sound/files/` holds is played from there: a song, streamed and kept
 muffled the whole lap (never opened past 1,400 Hz); if there is one, a second song (`music-paddock`) that takes
-over in the paddock and only there, a little more muffled (never past 800 Hz); a V10 whose loops follow the scroll speed; and recordings for
+over in the paddock and only there, a little more muffled (never past 800 Hz); a V10 whose loops follow the scroll speed, muffled as if through the garage wall (never past 1000 Hz); and recordings for
 the launch, the landing and the garage. `npm run sounds` makes those files from the originals in
 `Documents/Portfolio sounds`, and leaves out any without a line in that folder's `licences.txt`. For whatever isn't
 there, the site makes its own sound.

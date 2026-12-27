@@ -131,7 +131,8 @@ function words(id: string, b: Beat): string {
       return `
       <h2 class="which">${esc(lap.page.next)}</h2>
       <p class="title project"><a class="on-to" href="${n.id}.html">${esc(n.name)}</a></p>
-      <p class="kind">${esc(n.kind)}</p>`;
+      <p class="kind">${esc(n.kind)}</p>
+      <p class="links"><a class="pill" href="./#${id}" data-back>${esc(lap.page.back)}</a></p>`;
     }
     case "try":
       return `
@@ -147,8 +148,8 @@ export function renderProjectBody(id: string): string {
   const anchor = (b: Beat) => (seen.has(b.part) ? "" : (seen.add(b.part), ` id="${b.part}"`));
   return `<header class="hud" data-hud>
   <a class="skip" href="basic.html#${id}">${esc(lap.skip)}</a>
+  <a class="back" href="./#${id}" data-back aria-keyshortcuts="Escape"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 2.5 4 8l5.5 5.5M4 8h10"/></svg><span>${esc(lap.page.backShort)}<span class="back-to">${esc(lap.page.back.slice(lap.page.backShort.length))}</span></span></a>
   <a class="wordmark" href="./">${esc(site.name)}</a>
-  <a class="hud-link back" href="./#${id}" data-back>${esc(lap.page.back)}</a>
   <button type="button" class="hud-link sound-toggle" data-sound aria-pressed="false"><span class="sound-label">${esc(lap.sound.toggle)}</span></button>
   <a class="hud-link basic-link" href="basic.html#${id}">${esc(lap.basic)}</a>
   <a class="hud-link email" href="mailto:${esc(site.email)}">${esc(lap.emailMe)}</a>

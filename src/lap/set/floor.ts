@@ -12,7 +12,7 @@ import type { Tier } from "../tier";
 /** The ground's side, in metres. */
 const SIDE = 90;
 /** The mirror's size against the frame, by tier. */
-const MIRROR: Record<Tier, number> = { min: 0.25, low: 0.25, med: 0.5, high: 0.5 };
+const MIRROR: Record<Tier, number> = { min: 0.25, low: 0.25, lean: 0.5, med: 0.5, high: 0.5 };
 
 export type FloorLook = { color: [number, number, number]; wet: number; shine: number; fade: [number, number] };
 export type Floor = {

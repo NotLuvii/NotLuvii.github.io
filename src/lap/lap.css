@@ -1259,26 +1259,15 @@ html[data-live] .panel[data-middle]:not([data-tall]) {
   }
 }
 
-/* ── The cursor (src/lap/cursor.ts): a dot where a fine pointer is, a ring that comes after it, and a line of light
-   behind it. The system's own pointer gives way once the lap is in, but for text fields and sheets ── */
+/* ── The cursor (src/lap/cursor.ts): a dot where a fine pointer is, and a ring that comes after it. The
+   system's own pointer gives way once the lap is in, but for text fields and sheets ── */
 .cursor,
-.cursor-dot,
-.cursor-trail {
+.cursor-dot {
   position: fixed;
   left: 0;
   top: 0;
   z-index: 40;
   pointer-events: none;
-}
-/* Over the picture and behind the words, so that they stay easy to read. The startup screen has no picture: over that. */
-.cursor-trail {
-  z-index: 0;
-  width: 100vw;
-  height: 100vh;
-  color: var(--text);
-}
-html[data-intro] .cursor-trail {
-  z-index: 40;
 }
 .cursor,
 .cursor-dot {
@@ -1319,7 +1308,7 @@ html[data-intro] .cursor-trail {
 :is(.cursor, .cursor-dot)[data-state="text"] {
   opacity: 0;
 }
-html[data-dialog] :is(.cursor, .cursor-dot, .cursor-trail) {
+html[data-dialog] :is(.cursor, .cursor-dot) {
   display: none;
 }
 @media (pointer: fine) {

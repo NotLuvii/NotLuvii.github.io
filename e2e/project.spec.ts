@@ -91,8 +91,53 @@ test.describe("a project's page, live", () => {
     if (isPhone(page)) await page.touchscreen.tap(width * 0.6, height * 0.3);
     else await page.mouse.click(width * 0.62, height * 0.3);
     await expect(page).toHaveURL(new RegExp(`/${next.id}\\.html$`));
-    await page.locator("[data-back]").click();
+    await page.locator(".hud [data-back]").click();
     await expect(page).toHaveURL(new RegExp(`/#${next.id}$`));
+  });
+
+  test("there is always a way out in sight: the header's button, Escape, and the one at the end", async ({ page }) => {
+    test.slow();
+    const id = "lap-delta";
+    await live(page, id);
+    const back = page.locator(".hud [data-back]");
+    for (const u of [0, 3.5, beatsOf(id).length]) {
+      await at(page, u);
+      await expect(back).toBeInViewport({ ratio: 1 });
+      const box = (await back.boundingBox())!;
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(await back.evaluate((b) => { const r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })).toBe(true);
+    }
+    await expect(back).toHaveAccessibleName(lap.page.back);
+    const last = page.locator(".panel.is-next [data-back]");
+    await expect(last).toBeInViewport({ ratio: 1 });
+    await last.click();
+    await expect(page).toHaveURL(new RegExp(`/#${id}$`));
+    await live(page, id);
+    await page.keyboard.press("Escape");
+    await expect(page).toHaveURL(new RegExp(`/#${id}$`));
+  });
+
+  test("the header's controls all fit, on the narrowest phone too", async ({ page }) => {
+    for (const width of [320, 375, 768]) {
+      await page.setViewportSize({ width, height: 700 });
+      await live(page, "resume-analyzer");
+      const out = await page.locator(".hud a:not(.skip):visible, .hud button").evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).filter((r) => r.left < 0 || r.right > innerWidth).length);
+      expect(out, `${width} px`).toBe(0);
+      const boxes = await page.locator(".hud a:not(.skip):visible, .hud button").evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => [r.left, r.right]));
+      for (let i = 1; i < boxes.length; i++) expect(boxes[i][0], `${width} px, control ${i + 1}`).toBeGreaterThanOrEqual(boxes[i - 1][1]);
+    }
+  });
+
+  test("Escape in the checker's box only leaves the box", async ({ page }) => {
+    await live(page, "scam-detection");
+    await at(page, kind("scam-detection", "try") + 0.5);
+    const input = page.locator("[data-checker] textarea");
+    await expect(input).toBeEnabled();
+    await input.fill("hello");
+    await input.press("Escape");
+    await expect(input).not.toBeFocused();
+    await expect(page).toHaveURL(/scam-detection\.html/);
+    await expect(input).toHaveValue("hello");
   });
 
   test("the keyboard reaches everything, and brings it on screen", async ({ page }) => {
@@ -156,7 +201,7 @@ test.describe("a project's page, read from top to bottom", () => {
       await page.goto(`/${id}.html`);
       await all(page, id);
     }
-    await expect(page.getByRole("link", { name: lap.page.back })).toBeVisible();
+    await expect(page.locator(".hud").getByRole("link", { name: lap.page.back })).toBeVisible();
     await ctx.close();
   });
 

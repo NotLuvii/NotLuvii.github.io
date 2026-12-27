@@ -25,7 +25,7 @@ import { wallAt } from "../set/wall";
 import { SONG } from "../sound/song";
 import { mountSound } from "../sound/switch";
 import { createStage, type Stage } from "../stage";
-import { chooseTier, isLight } from "../tier";
+import { chooseTier, isLight, keepTier, keptTier, visit } from "../tier";
 import { createWatchdog } from "../watchdog";
 import { beatsOf, indexOf, PROJECTS, viewOf, worldOf } from "./beats";
 import { createReelStage, reelAt } from "./reel";
@@ -57,14 +57,24 @@ const html = document.documentElement;
 const id = document.querySelector<HTMLElement>("[data-project-page]")!.dataset.projectPage!;
 
 // Back to where the reader was, if they came from this site's lap or its basic page.
-document.querySelector("[data-back]")?.addEventListener("click", (e) => {
+const cameFromThere = () => {
   const from = document.referrer && new URL(document.referrer);
-  const m = e as MouseEvent;
-  if (!from || from.origin !== location.origin || m.ctrlKey || m.metaKey || m.shiftKey) return;
-  const file = from.pathname.slice(new URL("./", location.href).pathname.length);
-  if (!["", "index.html", "basic.html"].includes(file) || history.length < 2) return;
-  e.preventDefault();
-  history.back();
+  if (!from || from.origin !== location.origin || history.length < 2) return false;
+  return ["", "index.html", "basic.html"].includes(from.pathname.slice(new URL("./", location.href).pathname.length));
+};
+const ways = document.querySelectorAll<HTMLAnchorElement>("[data-back]");
+for (const a of ways)
+  a.addEventListener("click", (e) => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey || !cameFromThere()) return;
+    e.preventDefault();
+    history.back();
+  });
+// Escape goes back too, as from anything opened; in a text field, it only leaves that.
+addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+  const field = (e.target as Element | null)?.closest?.<HTMLElement>("input, textarea, select, [contenteditable]:not([contenteditable=false])");
+  if (field) return field.blur();
+  ways[0]?.click();
 });
 if (document.querySelector("[data-checker]")) void import("../../mount-checker").then((m) => m.mountCheckerWhenReady());
 
@@ -81,7 +91,7 @@ if (html.dataset.moving !== undefined) {
 
 function boot() {
   const flags = parseFlags(location.search);
-  let tier = chooseTier(flags, { coarse: matchMedia("(pointer: coarse)").matches, minDim: Math.min(innerWidth, innerHeight) });
+  let tier = chooseTier(flags, { coarse: matchMedia("(pointer: coarse)").matches, minDim: Math.min(innerWidth, innerHeight) }, keptTier(visit()));
   if (flags.clean) html.classList.add("clean");
   const canvas = document.getElementById("gl") as HTMLCanvasElement;
   let fx = fxFor(tier, flags.fx);
@@ -245,6 +255,7 @@ function boot() {
     if (verdict === "keep" || verdict === "offer") return;
     const next = verdict.drop;
     const nextFx = fxFor(next, flags.fx);
+    keepTier(visit(), next);
     dropping = true;
     void stage.prepareTier(next, nextFx).then((change) => {
       swapTier = () => {
@@ -365,7 +376,7 @@ function boot() {
     const raised = lift(dt);
     const moved = u !== drawnU || jumped;
     const busy = moved || stage.stale || warpStrength > 0 || world.landing.busy || world.pushed || raised?.moving || scatter.alive || (wet && liquid.alive) || (!flags.still && swing.busy(pointer.x, pointer.y));
-    const want = busy ? "motion" : flags.still || !settledIn ? undefined : "ambient";
+    const want = busy ? "motion" : flags.still || !settledIn ? undefined : document.hasFocus() ? "ambient" : "away";
     const hidden = covered === 1 && !first;
     if (!stage.lost && !document.hidden && want && !hidden && gate(now, want)) {
       swapTier?.();

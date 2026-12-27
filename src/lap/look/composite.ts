@@ -144,14 +144,15 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
         vec2 off = d * uCA * split;
         vec2 from = vUv;
         #ifdef FX_LIQUID
-          // The liquid stands on the glass: what is behind it is seen through a lens, and it has no colour of its own.
+          // The liquid stands on the glass, and cannot be seen itself: it takes no light, gives none and has no edge.
+          // It only bends what is behind it, as a lens does.
           vec3 skin = vec3(0.0);
           float wet = 0.0;
           if (uLiquid > 0.0) {
             skin = skinAt(gl_FragCoord.xy / uResolution);
-            wet = smoothstep(0.02, 0.2, skin.z);
+            wet = smoothstep(0.0, 0.12, skin.z);
             vec2 lean = skin.xy * wet;
-            from -= lean * 0.2;
+            from -= lean * 0.12;
           }
         #endif
         #ifdef FX_HAZE
@@ -213,7 +214,7 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
         #else
           c = clamp(c, 0.0, 1.0);
         #endif
-        // Under the startup screen, and once the finish has gone to black, there is only the liquid to see.
+        // Under the startup screen, and once the finish has gone to black, there is only the cover to see.
         c = mix(c, uCover.rgb, uCover.a);
         // The pages of words, where the picture has them: through the same glass, a little less bent, and their
         // colours apart in the warp. Laid over it as the browser would, in its own colours.
@@ -231,21 +232,6 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
           vec3 under = linearToSrgb(clamp(c, 0.0, 1.0));
           c = srgbToLinear(clamp(under * (1.0 - page.a) + page.rgb, 0.0, 1.0));
         }
-        #ifdef FX_LIQUID
-          if (wet > 0.0) {
-            vec3 n = normalize(vec3(-skin.xy * 7.0, 1.0));
-            // Deep in the middle, a thin bright line where its skin turns down at the edge.
-            float rim = wet * pow(1.0 - n.z, 1.5);
-            // Clear: grey on white and white on black. It takes a little light out of what is bright behind it, most at
-            // its edge, and has a little of its own on black.
-            c *= 1.0 - wet * 0.08 - 0.9 * rim;
-            c += (wet * 0.004 + 1.5 * rim * (1.0 - n.z)) * (1.0 - clamp(dot(c, vec3(0.333)), 0.0, 1.0));
-            // Two lamps in it: a long one above, and a soft one from below.
-            float lamp = pow(max(dot(n, normalize(vec3(-0.5, 0.75, 0.62))), 0.0), 70.0);
-            float low = pow(max(dot(n, normalize(vec3(0.6, -0.6, 0.55))), 0.0), 18.0);
-            c += wet * (lamp * 1.3 + low * 0.12);
-          }
-        #endif
         c = linearToSrgb(clamp(c, 0.0, 1.0));
         #ifdef FX_GRAIN
           // Triangular noise, a new pattern each drawn frame; stronger in the shadows, as on film.

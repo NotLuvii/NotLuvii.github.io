@@ -4,7 +4,7 @@ import { FULLSCREEN_VERT } from "./shaders";
 /* The liquid behind the pointer: a small fluid, solved on the graphics card at every frame something of it moves
    (Jos Stam's "stable fluids"). One small picture holds how fast it flows at each place, kept from piling up or
    thinning out by a second one, its pressure; a finer one holds how deep the liquid stands. The composite draws
-   that depth as clear liquid with a skin: it has no colour, and is seen by how it bends the picture and catches the light. */
+   that depth as clear liquid with a skin, which can't be seen itself: only how it bends the picture behind it. */
 
 type At = readonly [x: number, y: number];
 
@@ -298,7 +298,7 @@ export function createLiquidPass(): LiquidPass {
 export const LIQUID_GLSL = /* glsl */ `
   uniform sampler2D tLiquid;
   uniform vec2 uCell;
-  // How high its skin stands: round like a drop's, so steep at the edge. Through the sixteen cells round it, in four looks (a cubic B-spline).
+  // How high its skin stands: rising from nothing at its edge and level on top, so that no line is seen where it begins. Through the sixteen cells round it, in four looks (a cubic B-spline).
   float deepAt(vec2 uv) {
     vec2 p = uv / uCell - 0.5;
     vec2 i = floor(p), f = p - i, g = 1.0 - f;
@@ -307,7 +307,7 @@ export const LIQUID_GLSL = /* glsl */ `
     vec2 l = (i - 0.5 + w1 / a) * uCell, h = (i + 1.5 + w3 / b) * uCell;
     float d = a.y * (a.x * texture2D(tLiquid, l).r + b.x * texture2D(tLiquid, vec2(h.x, l.y)).r)
       + b.y * (a.x * texture2D(tLiquid, vec2(l.x, h.y)).r + b.x * texture2D(tLiquid, h).r);
-    return pow(clamp((d - ${LIQUID.edge[0].toFixed(3)}) / ${(1 - LIQUID.edge[0]).toFixed(3)}, 0.0, 1.0), 0.6);
+    return smoothstep(${LIQUID.edge[0].toFixed(3)}, 1.0, d);
   }
   vec3 skinAt(vec2 uv) {
     if (texture2D(tLiquid, uv).r < ${(LIQUID.edge[0] * 0.4).toFixed(3)}) return vec3(0.0);

@@ -3,7 +3,7 @@ import { BLOOM, bloomSizes } from "../src/lap/look/bloom";
 
 describe("bloom", () => {
   it("uses 4 levels on the light tiers and 6 elsewhere", () => {
-    expect(BLOOM.levels).toEqual({ min: 4, low: 4, med: 6, high: 6 });
+    expect(BLOOM.levels).toEqual({ min: 4, low: 4, lean: 6, med: 6, high: 6 });
   });
 
   it("halves each level from half size, rounding up, and never goes below a pixel", () => {

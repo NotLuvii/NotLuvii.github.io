@@ -1,5 +1,5 @@
 import { AudioProcessor, BufferPlayer, type SchedulableParam } from "@audiorective/core";
-import { among, engineAt, seamless } from "./engine-mix";
+import { among, engineAt, engineCutoff, seamless } from "./engine-mix";
 
 /* What plays from Luvneet's recordings for as long as sound is on: the song, streamed and muffled; the V10's
    loops, which follow the speed; the garage behind the pit lane and the paddock. */
@@ -120,17 +120,29 @@ function looped(ctx: BaseAudioContext, b: AudioBuffer): AudioBuffer {
 const LOOPS = ["idle", "low", "high"] as const;
 type Loop = (typeof LOOPS)[number];
 
-/** The V10: up to three loops, one held at each end of the revs and one between, crossed as the speed changes. */
+/** The V10: up to three loops, one held at each end of the revs and one between, crossed as the speed changes, all through two
+    low-pass filters one after the other, as the song is. */
 export class V10 extends AudioProcessor {
+  private readonly _in: GainNode;
+  private readonly _walls: BiquadFilterNode[];
   private readonly _out: GainNode;
   private readonly _players: Partial<Record<Loop, BufferPlayer>> = {};
   private _revs = 0;
   private _there = true;
 
   constructor(ctx: BaseAudioContext) {
+    const into = new GainNode(ctx, { gain: 1 });
+    const walls = [0.5, 0.9].map((Q) => new BiquadFilterNode(ctx, { type: "lowpass", Q, frequency: engineCutoff(0) }));
     const out = new GainNode(ctx, { gain: 1 });
     super(ctx, () => ({}));
+    this._in = into;
+    this._walls = walls;
     this._out = out;
+    this.defineGraph(() => [
+      [into, walls[0]],
+      [walls[0], walls[1]],
+      [walls[1], out],
+    ]);
   }
   get output(): AudioNode {
     return this._out;
@@ -139,7 +151,7 @@ export class V10 extends AudioProcessor {
   /** Takes one of its loops, once it has loaded; it plays, unheard until the mix asks for it. */
   load(loop: Loop, buffer: AudioBuffer): void {
     const p = new BufferPlayer(this.context, { buffer: looped(this.context, buffer), loop: true, volume: 0 });
-    p.output.connect(this._out);
+    p.output.connect(this._in);
     p.start();
     this._players[loop] = p;
     this._mix();
@@ -157,6 +169,11 @@ export class V10 extends AudioProcessor {
     const has = { idle: !!this._players.idle, low: !!this._players.low, high: !!this._players.high };
     const m = among(engineAt(this._revs), has);
     const now = this.context.currentTime;
+    for (const { frequency: f } of this._walls) {
+      f.cancelScheduledValues(now);
+      f.setValueAtTime(f.value, now);
+      f.setTargetAtTime(engineCutoff(this._revs), now, 0.12);
+    }
     for (const loop of LOOPS) {
       const p = this._players[loop];
       if (!p) continue;

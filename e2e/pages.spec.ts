@@ -105,7 +105,7 @@ test("the pointer leaves liquid behind it, on the picture and under the page's w
   await expect.poll(wet).toBe(true);
   await expect.poll(wet, { timeout: 30_000 }).toBe(false);
   // Nothing to run on where a sheet is open.
-  await goTo(page, at("f1-simulator", 1));
+  await goTo(page, at("paddock", 0));
   await page.locator(".panel[data-on] [data-opens]").click();
   await expect(page.locator("dialog[open]")).toHaveCount(1);
   await expect.poll(wet, { timeout: 30_000 }).toBe(false);
@@ -113,44 +113,41 @@ test("the pointer leaves liquid behind it, on the picture and under the page's w
   expect(await wet()).toBe(false);
 });
 
-test("the liquid has no colour of its own: on black, every bit of it is grey", async ({ page }) => {
+test("the liquid can't be seen itself: on plain white it changes nothing, and over the car it bends the picture", async ({ page }) => {
   test.skip(isPhone(page), "a pointer that hovers");
   test.slow();
-  // The startup screen is the one place with nothing behind it.
-  await page.goto(`${LAP}&q=med&intro`);
-  await running(page);
+  // No grain, so that two pictures of the same thing are the same; and only the picture.
+  await page.goto(`${LAP}&q=med&fx=tone,liquid`);
+  await settled(page);
   await page.addStyleTag({ content: "body > :not(#gl), body > :not(#gl) * { visibility: hidden !important }" });
-  // Round and round, for as long as the picture takes to be read.
-  await page.evaluate(() => {
-    const go = (now: number) => {
-      const init = { bubbles: true, pointerType: "mouse", clientX: 640 + 260 * Math.cos(now / 260), clientY: 380 + 180 * Math.sin(now / 260) };
-      document.body.dispatchEvent(new PointerEvent("pointermove", init));
-      requestAnimationFrame(go);
-    };
-    requestAnimationFrame(go);
-  });
-  await expect.poll(() => page.evaluate(() => window.__lap!.look().liquid)).toBe(true);
-  await page.waitForTimeout(1500);
-  const shot = (await page.screenshot()).toString("base64");
-  const seen = await page.evaluate(async (data) => {
-    const img = new Image();
-    img.src = `data:image/png;base64,${data}`;
-    await img.decode();
-    const c = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height });
-    const x = c.getContext("2d")!;
-    x.drawImage(img, 0, 0);
-    const { data: d } = x.getImageData(0, 0, c.width, c.height);
-    let [lit, apart] = [0, 0];
-    for (let i = 0; i < d.length; i += 4) {
-      const [most, least] = [Math.max(d[i], d[i + 1], d[i + 2]), Math.min(d[i], d[i + 1], d[i + 2])];
-      if (most < 60) continue;
-      lit++;
-      apart = Math.max(apart, most - least);
-    }
-    return { lit, apart };
-  }, shot);
-  expect(seen.lit).toBeGreaterThan(300);
-  expect(seen.apart).toBeLessThan(16);
+  /** The most that any place in the box differs, in the middle of a stroke through it, from the same with no liquid. */
+  const apart = async (box: { x: number; y: number; width: number; height: number }) => {
+    const [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
+    // The car turns to the pointer: it stands where the stroke is first, until both have settled.
+    await page.mouse.move(cx, cy);
+    await expect.poll(() => page.evaluate(() => window.__lap!.look().liquid), { timeout: 30_000 }).toBe(false);
+    await page.waitForTimeout(1200);
+    const dry = (await page.screenshot({ clip: box })).toString("base64");
+    for (let i = 1; i <= 6; i++) await page.mouse.move(cx + 30 * Math.sin(i), cy + 24 * Math.cos(i));
+    expect(await page.evaluate(() => window.__lap!.look().liquid)).toBe(true);
+    const wet = (await page.screenshot({ clip: box })).toString("base64");
+    return page.evaluate(async (two) => {
+      const [a, b] = await Promise.all(two.map(async (data) => {
+        const img = new Image();
+        img.src = `data:image/png;base64,${data}`;
+        await img.decode();
+        const x = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height }).getContext("2d")!;
+        x.drawImage(img, 0, 0);
+        return x.getImageData(0, 0, img.width, img.height).data;
+      }));
+      return a.reduce((most, v, i) => Math.max(most, Math.abs(v - b[i])), 0);
+    }, [dry, wet]);
+  };
+  await goTo(page, at("paddock", 0));
+  const { width, height } = page.viewportSize()!;
+  expect(await apart({ x: width * 0.04, y: height * 0.82, width: 160, height: 110 })).toBeLessThanOrEqual(6);
+  await goTo(page, at("lap-delta", 0));
+  expect(await apart({ x: width * 0.42, y: height * 0.42, width: 220, height: 160 })).toBeGreaterThan(40);
 });
 
 test.describe("where the browser can draw a page into a canvas", () => {
@@ -204,6 +201,8 @@ test.describe("where the browser can draw a page into a canvas", () => {
         }, sel);
       expect(await light(".title")).toBeGreaterThan(0.12);
       // Its button is pressed where it is seen, and by the keyboard.
+      await goTo(page, at("paddock", 0));
+      await revealed(page);
       const button = page.locator(".panel[data-on] [data-opens]");
       await button.click();
       await expect(page.locator("dialog[open]")).toHaveCount(1);

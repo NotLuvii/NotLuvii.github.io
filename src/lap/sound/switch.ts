@@ -1,4 +1,5 @@
 import type { Tier } from "../tier";
+import { leavePlace, takePlace } from "./carry";
 import { readChoice, writeChoice, type Choice } from "./choice";
 import type { Director, Sound, Tapes } from "./sound";
 
@@ -33,9 +34,9 @@ export type SoundSwitch = {
 
 type SoundModule = typeof import("./sound");
 
-const storage = (): Storage | null => {
+const storage = (of: "localStorage" | "sessionStorage" = "localStorage"): Storage | null => {
   try {
-    return localStorage;
+    return window[of];
   } catch {
     return null;
   }
@@ -69,16 +70,22 @@ export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promis
   const toggle = doc.querySelector<HTMLButtonElement>("[data-sound]");
   const card = doc.querySelector<HTMLElement>("[data-entry]");
   const store = storage();
+  // Where the songs go on from, if they were playing on another of the site's pages (carry.ts).
+  const visit = storage("sessionStorage");
+  const place = takePlace(visit, Date.now());
+  const madeAt = Date.now();
 
   let ctx: AudioContext | null = null;
   // The songs' players. iOS lets one play only once it has been loaded or started inside a gesture.
   let tapes: Tapes | null = null;
-  const tape = (src: string) => {
+  const tape = (src: string, from = 0) => {
     const a = new Audio();
     a.preload = "auto";
     a.loop = true;
     a.src = src;
     a.load();
+    // Before it has loaded, this is where it will start.
+    if (from) a.currentTime = from;
     return a;
   };
   let sound: Sound | null = null;
@@ -118,7 +125,10 @@ export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promis
         debug.contexts++;
         ctx.addEventListener("statechange", settle);
         const { lap, paddock } = opts.songs ?? {};
-        if (lap) tapes = { lap: tape(lap), paddock: paddock ? tape(paddock) : undefined };
+        // As long as it took to come to this, the song would have gone on.
+        const late = place.straight ? (Date.now() - madeAt) / 1000 : 0;
+        const from = (s?: number) => (s === undefined ? 0 : s + late);
+        if (lap) tapes = { lap: tape(lap, from(place.songs.lap)), paddock: paddock ? tape(paddock, from(place.songs.paddock)) : undefined };
       }
       void ctx.resume().catch(() => {});
       return true;
@@ -255,6 +265,26 @@ export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promis
     want = !open;
     requestAnimationFrame(() => void fetchModule().catch(() => {}));
   }
+  // Straight from another of the site's pages, where it was playing, it goes on: browsers let it, as the visitor
+  // pressed something there. Where one doesn't, it waits for the next press, as any returning visitor's.
+  if (want && place.straight && wake()) void apply();
+  addEventListener("pagehide", () => {
+    if (!ctx && !place.straight) return;
+    leavePlace(visit, tapes ? { lap: tapes.lap.currentTime, ...(tapes.paddock && { paddock: tapes.paddock.currentTime }) } : {}, Date.now(), want && ctx?.state === "running");
+  });
+  // The browser may bring this page back as it was left: the song and the choice have gone on without it.
+  addEventListener("pageshow", (e) => {
+    if (!e.persisted) return;
+    const now = takePlace(visit, Date.now()).songs;
+    if (tapes && now.lap !== undefined) tapes.lap.currentTime = now.lap;
+    if (tapes?.paddock && now.paddock !== undefined) tapes.paddock.currentTime = now.paddock;
+    const c = readChoice(store);
+    if (!c || c === debug.choice) return;
+    debug.choice = c;
+    want = c === "on";
+    pressed(want);
+    if (!want || wake()) void apply();
+  });
   // Until sound plays, every gesture that could start it tries to (the first may not count: a touch's
   // start, a Shift). The card and the toggle decide for themselves.
   const onGesture = (e: Event) => {

@@ -24,6 +24,10 @@ export function engineAt(revs: number): EngineMix {
   return { idle: flat(loud * Math.cos(up)), low: flat(loud * Math.sin(up) * Math.cos(over)), high: flat(loud * Math.sin(up) * Math.sin(over)), rate: 0.9 + 0.3 * r };
 }
 
+/** The filter the V10 is heard through, Hz: from the other side of the garage wall. It opens a little with the revs, so
+    that the engine's own note, which climbs, always comes through, and never as far as the song's. */
+export const engineCutoff = (revs: number): number => 420 * (1000 / 420) ** clamp01(revs);
+
 /** The same mix when some loops aren't there: each missing one's share goes to its nearest neighbour that is. */
 export function among(m: EngineMix, have: { idle: boolean; low: boolean; high: boolean }): EngineMix {
   const out = { idle: 0, low: 0, high: 0, rate: m.rate };

@@ -285,7 +285,7 @@ test.describe("the story", () => {
     await page.locator("#stock-predict .in-full a").click();
     await expect(page).toHaveURL(/\/stock-predict\.html$/);
     await expect(page.locator("h1")).toBeVisible();
-    await page.locator("[data-back]").click();
+    await page.locator(".hud [data-back]").click();
     await expect(page).toHaveURL(/\/basic\.html/);
     await expect(page.locator("#stock-predict .in-full a")).toBeInViewport();
   });

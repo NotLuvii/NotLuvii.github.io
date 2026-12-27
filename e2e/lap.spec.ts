@@ -986,8 +986,6 @@ test.describe("the cursor", () => {
     await page.mouse.move(1000, 400, { steps: 4 });
     expect(await shape("body")).toBe("none");
     expect(await shape(".map a")).toBe("none");
-    // The line of light passes behind the words, not over them.
-    expect(await page.evaluate(() => +getComputedStyle(document.querySelector(".cursor-trail")!).zIndex)).toBeLessThan(await page.evaluate(() => +getComputedStyle(document.querySelector("#track")!).zIndex));
     // The dot is where the pointer is, at once.
     const dot = (await page.locator(".cursor-dot").boundingBox())!;
     expect([dot.x + dot.width / 2, dot.y + dot.height / 2]).toEqual([1000, 400]);
@@ -1000,31 +998,6 @@ test.describe("the cursor", () => {
     // Grown, it is still round the pointer.
     const over = (await page.locator(".map a").first().boundingBox())!;
     await expect.poll(async () => { const at = await centre(); return Math.hypot(at.x - over.x - over.width / 2, at.y - over.y - over.height / 2); }).toBeLessThan(3);
-    // A click strikes sparks, and nothing is left of them, or of its line of light, soon after. Watched from inside
-    // the page, where no frame is missed.
-    await page.evaluate(() => {
-      const w = window as unknown as { __lit: boolean; __seen: boolean };
-      const c = document.querySelector<HTMLCanvasElement>(".cursor-trail")!;
-      w.__seen = false;
-      const look = () => {
-        const k = c.width / innerWidth;
-        w.__lit = c.getContext("2d")!.getImageData(620 * k, 220 * k, 160 * k, 160 * k).data.some((v, i) => i % 4 === 3 && v > 0);
-        w.__seen ||= w.__lit;
-        requestAnimationFrame(look);
-      };
-      look();
-    });
-    await page.mouse.move(700, 300);
-    for (let i = 0; i < 5 && !(await page.evaluate(() => (window as unknown as { __seen: boolean }).__seen)); i++) {
-      // Pressed and dragged: a plain click here is on the car, and opens its project.
-      await page.mouse.move(700, 300);
-      await page.mouse.down();
-      await page.waitForTimeout(60);
-      await page.mouse.move(700, 330);
-      await page.mouse.up();
-    }
-    expect(await page.evaluate(() => (window as unknown as { __seen: boolean }).__seen)).toBe(true);
-    await expect.poll(() => page.evaluate(() => (window as unknown as { __lit: boolean }).__lit), { timeout: 5_000 }).toBe(false);
     await page.locator('.panel [data-opens="try"]').click();
     await expect(page.locator("dialog#try[open]")).toHaveCount(1);
     await expect(cursor).toBeHidden();

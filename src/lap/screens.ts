@@ -57,5 +57,5 @@ export function coverRect(frame: [number, number], view: View | null, aspect: nu
 
 /** A screen's canvas in pixels, the shape of every LED wall: as many as the screen takes of the picture there, and no more
     than the recordings have. */
-const SIZES: Record<Tier, [number, number]> = { min: [512, 320], low: [640, 400], med: [1024, 640], high: [1440, 900] };
+const SIZES: Record<Tier, [number, number]> = { min: [512, 320], low: [640, 400], lean: [1024, 640], med: [1024, 640], high: [1440, 900] };
 export const canvasSize = (tier: Tier): [number, number] => SIZES[tier];

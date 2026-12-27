@@ -2,6 +2,7 @@ import { AudioProcessor } from "@audiorective/core";
 import { WARP } from "../look/warp";
 import { rng } from "../random";
 import type { Cue } from "./cues";
+import { engineCutoff } from "./engine-mix";
 import { sampleFor, type SoundName } from "./files";
 import { midiHz } from "./mix";
 
@@ -74,7 +75,7 @@ export class Sfx extends AudioProcessor {
     this._last[cue] = now;
     const v = this._voice(cue, now, cue === "finish" ? 0.5 : 0.2);
     const k = Math.max(0, Math.min(1, strength));
-    if (sample) this._sample(v, sample, k);
+    if (sample) this._sample(v, sample, k, cue === "launch" ? engineCutoff(1) : undefined);
     else this[cue](v, k);
     this._launch(v);
     return true;
@@ -150,11 +151,14 @@ export class Sfx extends AudioProcessor {
     return s;
   }
 
-  /** A recording, as it is. */
-  private _sample(v: Voice, buffer: AudioBuffer, strength: number): void {
+  /** A recording, as it is, or through the wall the V10 is behind (`cutoff`, Hz). */
+  private _sample(v: Voice, buffer: AudioBuffer, strength: number, cutoff?: number): void {
     v.env.gain.setValueAtTime(strength, v.at);
     const s = new AudioBufferSourceNode(this.context, { buffer });
-    s.connect(v.env);
+    if (cutoff) {
+      const [a, b] = [0.5, 0.9].map((Q) => new BiquadFilterNode(this.context, { type: "lowpass", Q, frequency: cutoff }));
+      s.connect(a).connect(b).connect(v.env);
+    } else s.connect(v.env);
     s.start(v.at);
     v.sources.push(s);
   }
@@ -207,7 +211,7 @@ export class Sfx extends AudioProcessor {
     const body = new BiquadFilterNode(this.context, { type: "lowpass", frequency: 700, Q: 2 });
     body.connect(pan);
     body.frequency.setValueAtTime(700, t);
-    body.frequency.exponentialRampToValueAtTime(2600, t + 0.9);
+    body.frequency.exponentialRampToValueAtTime(engineCutoff(1), t + 0.9);
     body.frequency.exponentialRampToValueAtTime(260, t + 2.1);
     for (const [k, detune] of [[1, 0], [0.5, 7], [1.5, -6]]) {
       const o = this._osc(v, "sawtooth", 95 * k, t, t + 2.2, body);

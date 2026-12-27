@@ -43,6 +43,19 @@ describe("each project has a page of its own", () => {
     }
   });
 
+  it("the way back is the first thing in its header, and beside the next project at its end", () => {
+    for (const p of all) {
+      const html = renderProjectBody(p.id);
+      const [header, main] = html.split("</header>");
+      const links = [...header.matchAll(/<a [^>]*>/g)].map((m) => m[0]);
+      expect(links[0]).toContain('class="skip"');
+      expect(links[1]).toContain("data-back");
+      expect(header.replace(/<[^>]+>/g, "")).toContain(esc(lap.page.back));
+      expect(main.match(/data-back/g), p.id).toHaveLength(1);
+      expect(html.match(new RegExp(`<a [^>]*href="\\./#${p.id}"[^>]*data-back`, "g")), p.id).toHaveLength(2);
+    }
+  });
+
   it("no heading level is skipped, and no id is used twice", () => {
     for (const p of all) {
       const html = renderProjectBody(p.id);

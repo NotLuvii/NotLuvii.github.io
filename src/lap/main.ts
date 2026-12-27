@@ -26,7 +26,7 @@ import { KEYFRAMES, LINES, PATH } from "./path";
 import { Color } from "three";
 import { Progress, Spring2 } from "./progress";
 import { createStage, type Stage } from "./stage";
-import { isLight, chooseTier, type Tier } from "./tier";
+import { chooseTier, isLight, keepTier, keptTier, type Tier, visit } from "./tier";
 import { createWatchdog } from "./watchdog";
 import { mountLoader } from "./loading/loader";
 import { lapParts, readSizes } from "./loading/parts";
@@ -128,7 +128,7 @@ function boot() {
   const flags = parseFlags(location.search);
   performance.mark("lap:flags");
   // The watchdog may lower both while the lap runs.
-  let tier = chooseTier(flags, { coarse: matchMedia("(pointer: coarse)").matches, minDim: Math.min(innerWidth, innerHeight) });
+  let tier = chooseTier(flags, { coarse: matchMedia("(pointer: coarse)").matches, minDim: Math.min(innerWidth, innerHeight) }, keptTier(visit()));
   if (flags.clean) html.classList.add("clean");
 
   const canvas = document.getElementById("gl") as HTMLCanvasElement;
@@ -447,6 +447,7 @@ function boot() {
     if (verdict === "offer") return offer.show(stops[debug.chapter].id);
     const next = verdict.drop;
     const nextFx = fxFor(next, flags.fx);
+    if (typeof flags.watchdog !== "number") keepTier(visit(), next);
     dropping = true;
     void stage.prepareTier(next, nextFx).then((change) => {
       swapTier = () => {
@@ -518,7 +519,7 @@ function boot() {
     const free = !(flags.still || drawnBlack === 1 || covered || open);
     scatter.step(free ? (pointer.finger ?? pointer.at) : null, innerWidth / innerHeight, dt);
     if (scatter.alive) stage.stale = true;
-    // It runs over the startup screen too, and over the finish's black.
+    // It bends what is behind it, so there is none to see over the startup screen, nor over the finish's black.
     const wet = stage.post.passes.includes("liquid");
     if (wet) {
       liquid.step(follow1(flags.still || open || calm.matches ? null : pointer.at, dt), innerWidth / innerHeight, dt);
@@ -561,17 +562,18 @@ function boot() {
     // The car falls first, and the camera after it.
     const pose: Pose = { ...at, pos: [at.pos[0], at.pos[1] + way.lag, at.pos[2]], centre: Math.max(alone(way), named) };
     updateHud({ index: chapterAt(progress.value).index, t: progress.value, velocity: progress.velocity, car: world.launch.speed || kmh(way) }, now);
-    const want = moved || stage.stale || warped || warpStrength > 0 ? "motion" : flags.still || drawnBlack === 1 || !restReady(loaded(), now - firstAt) ? undefined : "ambient";
-    // With nothing but the liquid to see, only that is drawn.
-    const over = (wet && liquid.alive) || (panes !== undefined && (turned || repainted));
-    const only = over && want !== "motion" && !first && (covered || drawnBlack === 1);
+    const want = moved || stage.stale || warped || warpStrength > 0 ? "motion" : flags.still || drawnBlack === 1 || covered || !restReady(loaded(), now - firstAt) ? undefined : document.hasFocus() ? "ambient" : "away";
+    // With nothing of the picture to see, only the words' pages are drawn, and the liquid that bends them.
+    const blank = covered || drawnBlack === 1;
+    const over = (wet && liquid.alive && (!blank || panes !== undefined)) || (panes !== undefined && (turned || repainted));
+    const only = over && want !== "motion" && !first && blank;
     // Sharp as the page itself, or it stays the page.
     const sharp = panes !== undefined && roomy.matches && wet && !stage.lost && stage.renderer.getPixelRatio() >= Math.min(2, devicePixelRatio) - 0.01;
     if (panes && !sharp) panes.drop();
     const leaves = () => ((repainted = false), sharp ? panes!.sheets(covered) : undefined);
     if (!stage.lost && !document.hidden && only) {
       stage.pour({ leaves: covered ? (leaves(), undefined) : leaves(), liquid, cover: covered ? INTRO : [0, 0, 0, 1], seed: debug.frames++ });
-    } else if (!stage.lost && !document.hidden && (want || over) && gate(now, want === "ambient" && !over ? "ambient" : "motion")) {
+    } else if (!stage.lost && !document.hidden && (want || over) && gate(now, over || !want ? "motion" : want)) {
       swapTier?.();
       swapTier = undefined;
       world.set(progress.value, flags.still ? time + 10 : time, pose.pos, { still: flags.still, scroll: progress.target, there: loaded() && html.dataset.scene === "ready", cut, raised: raised?.parts, face: swing.face, shift: pose.shift, pointer: { at: free && !calm.matches ? (pointer.finger ?? pointer.at) : null, by: stage.camera } });

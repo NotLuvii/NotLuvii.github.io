@@ -673,7 +673,9 @@ export const lap = {
   history: "Full experience",
   /** A project's own page: the way back, its parts by name (the strip along its foot), and the way on. */
   page: {
-    back: "All projects",
+    back: "Back to all projects",
+    /** What of it a phone has room for: the words it starts with. */
+    backShort: "Back",
     map: "On this page",
     parts: { name: "Start", what: "What it is", run: "Running", steps: "How it works", found: "What it found", limits: "Its limits", try: "Try it", next: "Next" },
     step: "Step",

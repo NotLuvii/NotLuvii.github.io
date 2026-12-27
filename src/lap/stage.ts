@@ -3,7 +3,7 @@ import type { Pose } from "./keyframes";
 import type { FxName } from "./look/fx";
 import { NEUTRAL } from "./look/grade";
 import { createPost, type LookFrame, type Post } from "./look/post";
-import { TIERS, type Tier } from "./tier";
+import { pixelRatio, type Tier } from "./tier";
 import { frameFov, frameShift } from "./framing";
 
 export type Stage = {
@@ -54,12 +54,12 @@ const PREPARE_MS = 3000;
     another screen), and a lost GPU context (a phone backgrounding the tab, a driver reset) pauses
     rendering until three.js restores it; the page's text never depends on it. */
 export function createStage(canvas: HTMLCanvasElement, tier: Tier, fx: readonly FxName[] = []): Stage {
-  let { maxDpr, renderScale } = TIERS[tier];
+  let drawnAt = tier;
   // No antialiasing on the screen itself: the scene draws into the look's target, which is multisampled
   // where the tier antialiases.
   const renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
-  const pixelRatio = () => Math.min(devicePixelRatio || 1, maxDpr) * renderScale;
-  renderer.setPixelRatio(pixelRatio());
+  const ratio = () => pixelRatio(drawnAt, devicePixelRatio || 1, canvas.clientWidth || 1, canvas.clientHeight || 1);
+  renderer.setPixelRatio(ratio());
   renderer.setClearColor(BG, 1);
 
   const scene = new Scene();
@@ -87,7 +87,7 @@ export function createStage(canvas: HTMLCanvasElement, tier: Tier, fx: readonly 
   function resize() {
     const w = canvas.clientWidth || 1;
     const h = canvas.clientHeight || 1;
-    renderer.setPixelRatio(pixelRatio());
+    renderer.setPixelRatio(ratio());
     renderer.setSize(w, h, false);
     renderer.getDrawingBufferSize(buffer);
     post.resize(buffer.x, buffer.y);
@@ -181,7 +181,7 @@ export function createStage(canvas: HTMLCanvasElement, tier: Tier, fx: readonly 
         console.warn("The lap couldn't compile its lighter look ahead of its first frame:", e);
       }
     return () => {
-      ({ maxDpr, renderScale } = TIERS[next]);
+      drawnAt = next;
       const old = post;
       post = chain;
       resize();

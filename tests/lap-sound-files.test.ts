@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { lap } from "../src/content";
 import { globalT, type StopId } from "../src/lap/chapters";
 import { WARP } from "../src/lap/look/warp";
-import { ambienceAt, among, engineAt, seamless } from "../src/lap/sound/engine-mix";
+import { ambienceAt, among, engineAt, engineCutoff, seamless } from "../src/lap/sound/engine-mix";
 import { SOUNDS, soundName, sampleFor } from "../src/lap/sound/files";
 import { cutoffAt, paddockCutoff, SONG_TOP, songCutoffAt } from "../src/lap/sound/mix";
 
@@ -53,6 +53,24 @@ describe("the V10 under the lap", () => {
       was = now;
     }
     expect(engineAt(7)).toEqual(engineAt(1));
+  });
+});
+
+describe("the V10 through a wall", () => {
+  it("is muffled at any revs, more at rest than flat out, and never clearer than the song", () => {
+    let was = 0;
+    for (let r = 0; r <= 1.0001; r += 0.05) {
+      const hz = engineCutoff(r);
+      expect(hz).toBeGreaterThan(was);
+      expect(hz).toBeLessThanOrEqual(1000);
+      was = hz;
+    }
+    // Its note is still there: the V10's firing is near 330 Hz at rest and 770 Hz flat out.
+    expect(engineCutoff(0)).toBeGreaterThan(330);
+    expect(engineCutoff(1)).toBeGreaterThan(770);
+    expect(engineCutoff(1)).toBeLessThan(SONG_TOP);
+    expect(engineCutoff(-3)).toBe(engineCutoff(0));
+    expect(engineCutoff(7)).toBe(engineCutoff(1));
   });
 });
 

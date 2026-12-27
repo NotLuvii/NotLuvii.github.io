@@ -1,7 +1,9 @@
 /**
  * The lap's performance, measured on a local build with the real GPU (spec §9). Serve `dist` first, then:
  *
- *   node tools/perf.mjs <baseURL> <out.json> [--channel msedge|chrome] [--only <profile>]
+ *   node tools/perf.mjs <baseURL> <out.json> [--channel msedge|chrome] [--only <profile>] [--page <id>.html]
+ *
+ * `--page` measures a project's own page in place of the lap.
  *
  * Each profile runs in a fresh browser context with a cold cache, at `<base>/?perf` (no `force3d`, so the real
  * gate runs):
@@ -31,6 +33,7 @@ if (!base || !out) {
 
 const SLOW_4G = { latency: 150, downloadThroughput: 1.6e6 / 8, uploadThroughput: 750e3 / 8 };
 const only = process.argv.includes("--only") ? process.argv[process.argv.indexOf("--only") + 1] : undefined;
+const own = process.argv.includes("--page") ? process.argv[process.argv.indexOf("--page") + 1] : "";
 const PROFILES = [
   { profile: "phone-slow", context: { ...devices["Pixel 7"] }, cpu: 4, net: SLOW_4G, query: "" },
   { profile: "phone", context: { ...devices["Pixel 7"] }, cpu: 4, net: null, query: "" },
@@ -43,7 +46,7 @@ const RECORD_FRAMES = () => {
   const times = [];
   let seen = -1;
   const tick = (now) => {
-    const f = window.__lap?.frames;
+    const f = (window.__lap ?? window.__project)?.frames;
     if (typeof f === "number" && f !== seen) {
       if (seen >= 0) times.push(now);
       seen = f;
@@ -71,16 +74,18 @@ async function measure(browser, p) {
   });
 
   try {
-    await page.goto(`${base}/?perf${p.query}`, { waitUntil: "commit" });
-    await page.waitForFunction(() => document.documentElement?.dataset.lap === "running" || location.pathname.endsWith("basic.html"), null, { timeout: 90_000 });
+    await page.goto(`${base}/${own}?perf${p.query}`, { waitUntil: "commit" });
+    await page.waitForFunction(() => document.documentElement?.dataset.lap === "running" || window.__project || location.pathname.endsWith("basic.html"), null, { timeout: 90_000 });
     if (page.url().includes("basic.html")) return { profile: p.profile, basic: true };
 
     // The scene comes in (its veil lifts), then the rest of the lap finishes loading behind it.
-    await page.waitForFunction(() => performance.getEntriesByName("lap:scene-ready").length > 0, null, { timeout: 180_000 });
+    await page.waitForFunction(() => performance.getEntriesByName("lap:scene-ready").length > 0 || window.__project?.scene === "ready", null, { timeout: 180_000 });
     const kbScene = Math.round(bytes / 1024);
     await page.waitForFunction(
       () => {
         const l = window.__lap;
+        // A project's page has all it needs once its recording is ready to come forward.
+        if (!l) return window.__project.reel().ready !== false;
         return l.props !== "loading" && l.surfaces !== "loading";
       },
       null,

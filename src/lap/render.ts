@@ -1,11 +1,11 @@
-import { about, atWork, chapters, checkerCopy, education, greeting, labels, lap, pit, pitRecorded, roles, site, type Chapter, type PitProject, type Role } from "../content";
-import { aboutProject, checkerCard, entry, esc, link, notesOf, pitStill, renderHead, stepsOf, stillSize, totals } from "../render";
+import { about, atWork, chapters, checkerCopy, education, greeting, labels, lap, pit, roles, site, type Chapter, type PitProject, type Role } from "../content";
+import { checkerCard, entry, esc, link, renderHead, totals } from "../render";
 import { beatAt, BEATS, globalT, isName, panelFrom, SPANS, type StopId } from "./chapters";
 import { PATH } from "./path";
 
 /* The 3D lap's HTML, written from src/content.ts at build time. Every word and figure is real text in the
    page, in the order the lap shows it. Each stop shows one short panel at a time beside its set; what is
-   longer (how a tool works, the whole of a job) is a button away, in a sheet. The canvas behind it all is
+   longer is a button away: a tool has a page of its own, a job a sheet. The canvas behind it all is
    decoration, hidden from screen readers. */
 
 /** The size of every model and texture the lap loads, for its loader to count real bytes against
@@ -17,11 +17,13 @@ export const setAssetSizes = (s: Record<string, number>) => {
 /** JSON for a script element: no `<` in it can close the script. */
 const inlineJson = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
+export const sizesTag = () => `<script type="application/json" id="lap-sizes">${inlineJson(assetSizes_)}</script>`;
+
 const stopIndex = (id: StopId) => lap.stops.findIndex((s) => s.id === id);
 const join = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(", ");
 
 /** A panel's words, and the id of the place they make on the page (for links to it). */
-type Beat = { html: string; id?: string; why?: Why; lines?: number; /** The project it is about: a press on it opens that one's sheet (pick.ts). */ project?: string };
+type Beat = { html: string; id?: string; why?: Why; lines?: number; /** The project it is about: a press on it goes to that one's page (pick.ts). */ project?: string };
 /** Why a part of the car stands in front of a panel's subject: a line of words, with a line to the part. */
 type Why = { part: string; name: string; text: string };
 /** The lines from a panel's labels to the car (pins.ts draws them), one for each. */
@@ -43,7 +45,7 @@ function stop(id: StopId, beats: Beat[], sheets = "", labelledBy = `${id}-title`
   <section class="stop stop-${id}" id="${id}" data-stop="${stopIndex(id)}" style="--span:${SPANS[id]}" aria-labelledby="${labelledBy}">${beats
     .map(
       (b, i) => `
-    <div class="stick"${b.id ? ` id="${b.id}"` : ""}${id === "pit-lane" ? ` style="flex-grow:${+(panelFrom(id, i + 1) - panelFrom(id, i)).toFixed(3)}"` : ""}><div class="panel" data-side="${sideOf(id, i)}"${b.project ? ` data-project="${b.project}-details"` : ""}><div class="page"><div class="words">${b.html}${b.why ? `
+    <div class="stick"${b.id ? ` id="${b.id}"` : ""}${id === "pit-lane" ? ` style="flex-grow:${+(panelFrom(id, i + 1) - panelFrom(id, i)).toFixed(3)}"` : ""}><div class="panel" data-side="${sideOf(id, i)}"${b.project ? ` data-project="${b.project}"` : ""}><div class="page"><div class="words">${b.html}${b.why ? `
       <p class="why" data-part="${b.why.part}"><strong>${esc(b.why.name)}:</strong> ${esc(b.why.text)}</p>` : ""}
     </div></div>${b.why || b.lines ? leaders(b.lines ?? 1) : ""}</div></div>`
     )
@@ -51,6 +53,8 @@ function stop(id: StopId, beats: Beat[], sheets = "", labelledBy = `${id}-title`
   </section>`;
 }
 
+/** The way to a project's own page (project/render.ts). */
+const goes = (id: string) => `<a class="pill" data-goes="${id}" href="${id}.html">${esc(lap.details)}</a>`;
 const opens = (sheet: string, label: string, cls = "pill") => `<button type="button" class="${cls}" data-opens="${sheet}" aria-haspopup="dialog">${esc(label)}</button>`;
 
 function sheet(id: string, title: string, body: string, cls = "") {
@@ -75,35 +79,6 @@ function grid() {
   ]);
 }
 
-/** A project explained in full: what it is and what for, `shows` (its pictures), how it works, how it was checked,
-    what it can't do and what it is built with. Its links stay in sight with the way out. */
-function explained(p: { id: string; name: string; kind: string; lede: string; limitation: string; recorded: string; links: string; tryIt?: boolean }, shows: string) {
-  return `
-    <dialog class="sheet wide deep" id="${p.id}-details" aria-labelledby="${p.id}-details-title">
-      <header class="deep-head">
-        <h2 id="${p.id}-details-title" class="title" tabindex="-1">${esc(p.name)}</h2>
-        <p class="kind">${esc(p.kind)}</p>
-      </header>
-      <div class="deep-about"><p class="lede">${esc(p.lede)}</p>${aboutProject(p.id)}</div>${shows}${stepsOf(p.id, 3)}${notesOf(p.id, 3, p.limitation)}
-      <p class="fine">${esc(p.recorded)}</p>
-      <div class="deep-foot"><p class="links">${p.links}</p><p class="actions">${p.tryIt ? opens("try", checkerCopy.title, "pill primary") : ""}<button type="button" class="pill sheet-close" data-close>${esc(lap.close)}</button></p></div>
-    </dialog>`;
-}
-
-function workings(c: Chapter) {
-  return explained(
-    { ...c, kind: join(c.kind, c.year), recorded: `${c.recorded}${c.credit ? ` ${c.credit}` : ""}`, links: links(c) },
-    `
-      <ol class="moments">${c.moments
-        .map((m, i) => {
-          const [w, h] = stillSize(c, i);
-          return `
-        <li><img src="sequences/${c.sequence}/still-${i + 1}.webp" width="${w}" height="${h}" alt="${esc(m.alt)}" loading="lazy" decoding="async"><h3>${esc(m.title)}</h3><p>${esc(m.text)}</p></li>`;
-        })
-        .join("")}
-      </ol>`
-  );
-}
 const links = (p: Pick<PitProject, "links">) => (p.links ?? []).map((l) => link(l.label, l.href)).join("");
 
 /** The scam detector's checker; its code loads the first time it opens. */
@@ -125,7 +100,7 @@ function tool(c: Chapter, i: number) {
       <h2 class="visually-hidden">${esc(lap.acts[0].label)}</h2>` : ""}
       ${nth(i)}
       <h3 id="${id}-title" class="title project" data-name>${esc(c.name)}</h3>
-      <div class="named"><p class="kind">${esc(join(c.kind, c.year))}</p>${opens(`${id}-details`, lap.details)}</div>`,
+      <div class="named"><p class="kind">${esc(join(c.kind, c.year))}</p>${goes(id)}</div>`,
       },
       {
         project: id,
@@ -134,7 +109,7 @@ function tool(c: Chapter, i: number) {
       <p class="which" data-name>${esc(c.name)}</p>
       <h4 class="title">${esc(c.headline)}</h4>
       <p class="lede">${esc(c.short)}</p>
-      <p class="actions">${opens(`${id}-details`, lap.details)}</p>`,
+      <p class="actions">${goes(id)}</p>`,
       },
       {
         project: id,
@@ -144,8 +119,7 @@ function tool(c: Chapter, i: number) {
       <p class="lede">${esc(c.shortLimit)}</p>
       <p class="links">${links(c)}</p>`,
       },
-    ],
-    workings(c)
+    ]
   );
 }
 
@@ -159,7 +133,7 @@ function pitLane() {
       html: `
       ${nth(chapters.length + i)}
       <h3${i === 0 ? ` id="pit-lane-title"` : ""} class="title project" data-name>${esc(p.title)}</h3>
-      <div class="named"><p class="kind">${esc(join(p.kind, p.year, p.note))}</p>${opens(`${p.id}-details`, lap.details)}</div>`,
+      <div class="named"><p class="kind">${esc(join(p.kind, p.year, p.note))}</p>${goes(p.id)}</div>`,
     },
     {
       project: p.id,
@@ -167,17 +141,11 @@ function pitLane() {
       html: `
       <p class="which" data-name>${esc(p.title)}</p>
       <p class="lede">${esc(p.short)}</p>
-      <p class="actions">${p.tryIt ? opens("try", checkerCopy.title, "pill primary") : ""}${opens(`${p.id}-details`, lap.details)}</p>
+      <p class="actions">${p.tryIt ? opens("try", checkerCopy.title, "pill primary") : ""}${goes(p.id)}</p>
       <p class="links">${links(p)}</p>`,
     },
   ];
-  const details = (p: PitProject, i: number) =>
-    explained(
-      { ...p, name: p.title, kind: join(p.kind, p.year, p.note), lede: p.summary, recorded: pitRecorded, links: links(p) },
-      `
-      <figure>${pitStill(i)}<figcaption>${esc(p.shows)}</figcaption></figure>`
-    );
-  return stop("pit-lane", pit.flatMap(beats), checkerSheet() + pit.map(details).join(""));
+  return stop("pit-lane", pit.flatMap(beats), checkerSheet());
 }
 
 /** The paddock: a job at a time while the car comes apart, how they work, with the degree, and the skills on the
@@ -287,7 +255,7 @@ export function renderLapBody() {
   <p class="speed" aria-hidden="true"><span class="speed-value" data-speed-value>0</span> <span class="speed-unit">${esc(lap.kmh)}</span></p>
 </nav>
 <canvas id="gl" aria-hidden="true"></canvas>
-<script type="application/json" id="lap-sizes">${inlineJson(assetSizes_)}</script>
+${sizesTag()}
 <div class="veil" data-veil aria-hidden="true"></div>
 <main id="track">${grid()}${chapters.map(tool).join("")}${pitLane()}${paddock()}${finish()}
 </main>`;

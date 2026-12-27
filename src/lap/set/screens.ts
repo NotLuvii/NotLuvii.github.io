@@ -18,7 +18,7 @@ import { createUnpacker } from "./unpack";
 
 export type ScreenState = { frame: number; loaded: number; frames: number; drawn: number; counts?: { car: number; bus: number; truck: number } };
 
-const TOOLS: { stop: ToolStop; name: string }[] = [
+const ALL: { stop: ToolStop; name: string }[] = [
   { stop: "f1-simulator", name: "f1" },
   { stop: "lap-delta", name: "delta" },
   { stop: "vehicle-counter", name: "traffic" },
@@ -44,7 +44,9 @@ type Screen = {
   drawn: number;
 };
 
-export function createScreens(world: Group, tier: Tier, base: string) {
+/** `only`: just the one of these stops (a project's own page), and none of its neighbours' frames. */
+export function createScreens(world: Group, tier: Tier, base: string, only?: ToolStop) {
+  const TOOLS = ALL.filter((t) => !only || t.stop === only);
   const stops = lap.stops.map((s) => s.id as string);
   // The timing tower beside Sector 2's screen, painted once its recording says who gained where.
   const towerStop = stops.indexOf("lap-delta");
@@ -58,7 +60,7 @@ export function createScreens(world: Group, tier: Tier, base: string) {
     if (found && prop) tower = { rows: found, paint: paintTower(prop, found, tier), lit: -1 };
   }
 
-  function addScreen(t: (typeof TOOLS)[number]) {
+  function addScreen(t: (typeof ALL)[number]) {
     const mesh = world.getObjectByName(`screen:${t.stop}`);
     if (!(mesh instanceof Mesh)) return;
     const s: Screen = { ...t, index: stops.indexOf(t.stop), face: mesh.material as ShaderMaterial, reel: createReel((f) => open(s, f)), ready: [], generation: 0, loading: false, shown: -1, drawn: 0 };
@@ -166,7 +168,7 @@ export function createScreens(world: Group, tier: Tier, base: string) {
     },
     state(): Record<ToolStop, ScreenState> {
       const out = {} as Record<ToolStop, ScreenState>;
-      for (const t of TOOLS) {
+      for (const t of ALL) {
         const s = screens.find((s) => s.stop === t.stop);
         const form = s?.form;
         const state: ScreenState = { frame: s?.shown ?? -1, loaded: s?.ready.filter(Boolean).length ?? 0, frames: form?.frames ?? 0, drawn: s?.drawn ?? 0 };

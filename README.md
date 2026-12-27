@@ -28,10 +28,13 @@ There are two pages, and each links to the other:
 - **One short thing at a time.** Each chapter is a few panels (`src/lap/chapters.ts`), and each shows only
   while its own shot does (`src/lap/panels.ts`). What is longer is one click away in a sheet, and all of it is
   always in the page's HTML.
-- **Every project opens.** A press on a project's name, the car or its screen (`src/lap/pick.ts`), or its button, opens it in
-  full: what it is for, how it works step by step, how it was checked, what it can't do and what it is built with. The
-  basic page has the same words, closed until asked for. They are `details` in `src/content.ts`, each one from the
-  project's own repository.
+- **Every project has a page of its own.** A press on a project's name, the car or its screen (`src/lap/pick.ts`), or its
+  button, goes to `<project>.html`: what it is for, its recording full size, how it works step by step, what it found, how
+  it was checked, what it can't do and what it is built with. The page is built like the lap (`src/lap/project/`): the same
+  car, in that project's own light and place, with the camera walking round it as the page scrolls, and the next project at
+  the end. Going back returns to the same place on the lap. The words are `details` and `found` in `src/content.ts`, each
+  one from the project's own repository or its recording. With reduced motion, without WebGL or without JavaScript, the
+  same page reads from top to bottom. `node tools/stills.mjs [base]` takes the pictures it opens on from a running build.
 - **Projects, then experience.** The lap has two halves, and says which it is in: each one's name fills the screen as
   the car falls into it, then goes up beside the wordmark (`src/lap/acts.ts`), and the strip along the foot groups its
   bars the same way. Every project opens with its number, its name and what kind of thing it is.
@@ -148,6 +151,7 @@ Add these to the lap's address, for example `/?chapter=pit-lane&perf`.
 | `?time=<seconds>` | Starts the clock at a later moment (with `?still`, it stays there) |
 | `?watchdog` or `?watchdog=<ms>` | Watches for slow frames even with a tier set; with a number, takes every moving frame as that slow |
 | `?force3d` | Skips the WebGL checks. Reduced motion still goes to the basic portfolio |
+| `<project>.html?…` | The project pages take `q`, `fx`, `still`, `time`, `clean`, `pages` and `force3d` too |
 | `?intro` | Shows the startup screen with the other flags on this page, most of which skip it |
 
 ## The lap's sound
@@ -282,6 +286,7 @@ node tools/record-apps.mjs traffic ../Traffic-Detection/report
 | `public/textures/` | The asphalt's grain (`asphalt_track`: normal and roughness), resized and compressed by `npm run textures` | Dimitrios Savva, [Poly Haven](https://polyhaven.com/a/asphalt_track) | CC0 |
 | `assets/archivo-*` in the build | The typeface, [Archivo](https://github.com/Omnibus-Type/Archivo), bundled from Fontsource | Archivo by Omnibus-Type | OFL-1.1 |
 | `public/favicon.*`, `public/apple-touch-icon.png`, `public/og.jpg` | The icon and the image link previews show: a racing line, and a frame of the lap (`npm run brand`) | Made for this site; the frame, like the screenshots in `docs/screenshots/`, shows the race car above | Luvneet's own; the car CC BY 4.0 |
+| `public/projects/` | The picture each project's page opens on, and the one its link previews show (`node tools/stills.mjs`) | Made for this site; each shows the race car above | Luvneet's own; the car CC BY 4.0 |
 | `assets/basis_transcoder-*` in the build | The Basis Universal transcoder that decodes the KTX2 surfaces, bundled from three.js by the build | Binomial LLC | Apache-2.0 |
 
 Libraries: [three.js](https://threejs.org) (MIT) and [GSAP](https://gsap.com) (GSAP's standard

@@ -1,4 +1,4 @@
-import { about, atWork, chapters, checkerCopy, counter, details, education, footer, greeting, labels, lap, more, pit, pitRecorded, roles, site, thread, type Chapter, type CheckKind, type PitProject, type Project } from "./content";
+import { about, atWork, chapters, checkerCopy, counter, education, footer, greeting, labels, lap, more, pit, pitRecorded, roles, site, thread, type Chapter, type CheckKind, type PitProject, type Project } from "./content";
 
 /** Escape text for HTML. */
 export const esc = (s: string) =>
@@ -32,27 +32,8 @@ function opening() {
 </section>`;
 }
 
-/** What a project is for, in full. */
-export const aboutProject = (id: string) => details[id].about.map((p) => `<p>${esc(p)}</p>`).join("");
-/** How it works, a step at a time, under headings of the given level. */
-export const stepsOf = (id: string, level: 3 | 4) => `
-      <h${level} class="deep-title">${esc(lap.steps)}</h${level}>
-      <ol class="steps">${details[id].steps.map((s) => `<li><h${level + 1}>${esc(s.title)}</h${level + 1}><p>${esc(s.text)}</p></li>`).join("")}</ol>`;
-/** How it was checked, what it can't do (`first`: its main limitation, where that isn't said beside it) and what it is built with. */
-export function notesOf(id: string, level: 3 | 4, first?: string) {
-  const d = details[id];
-  const limits = [...(first ? [first] : []), ...d.limits];
-  const note = (title: string, body: string, cls = "") => `<div class="note${cls}"><h${level} class="deep-title">${esc(title)}</h${level}>${body}</div>`;
-  return `
-      <div class="notes">${d.checked ? note(lap.checked, `<p>${esc(d.checked)}</p>`) : ""}${limits.length ? note(limits.length > 1 ? lap.alsoLimits : labels.knownLimitation, limits.length > 1 ? `<ul class="points">${limits.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : `<p>${esc(limits[0])}</p>`, " limits") : ""}${note(lap.built, `<p>${esc(d.built.join(", "))}</p>`)}</div>`;
-}
-/** The same on the basic page: closed until it is asked for, and open to a page search. */
-const deep = (id: string, level: 3 | 4) => `
-  <details class="deep">
-    <summary>${esc(lap.details)}</summary>
-    <div class="deep-body">${aboutProject(id)}${stepsOf(id, level)}${notesOf(id, level)}
-    </div>
-  </details>`;
+/** The way to a project's own page. */
+const inFull = (id: string) => `<a class="pill" href="${id}.html">${esc(lap.details)}</a>`;
 
 /** Each sequence's still sizes, from its manifest (set by the build before rendering). */
 export type StillSizes = Record<string, [number, number][]>;
@@ -154,7 +135,8 @@ function chapter(c: Chapter, index: number) {
   </div>
   ${c.sequence === "traffic" ? totals() : ""}
   <p class="recorded">${esc(c.recorded)}${c.credit ? ` ${esc(c.credit)}` : ""}</p>
-  <p class="limit"><span class="limit-label">${esc(labels.knownLimitation)}</span> ${esc(c.limitation)}</p>${deep(c.id, 3)}
+  <p class="limit"><span class="limit-label">${esc(labels.knownLimitation)}</span> ${esc(c.limitation)}</p>
+  <p class="in-full">${inFull(c.id)}</p>
 </article>`;
 }
 
@@ -184,7 +166,8 @@ function pitProject(p: PitProject, i: number) {
       <figure>${pitStill(i)}<figcaption>${esc(p.shows)}</figcaption></figure>
       <div class="tool-words">${entry(p)}
         <p class="limit"><span class="limit-label">${esc(labels.knownLimitation)}</span> ${esc(p.limitation)}</p>
-      </div>${deep(p.id, 4)}${p.tryIt ? checker() : ""}
+        <p class="in-full">${inFull(p.id)}</p>
+      </div>${p.tryIt ? checker() : ""}
     </li><!--/tool-->`;
 }
 
@@ -319,23 +302,26 @@ export function renderBody() {
 </footer>`;
 }
 
-export function renderHead() {
+export const renderHead = () => headOf({ title: `${site.name}: ${site.title.replace(/\.$/, "")}`, share: `${site.name}: ${site.title}`, description: site.description, path: "", image: "og.jpg", alt: site.shareAlt });
+
+/** A page's own lines in its head. `share`: its title in a link's preview, if that is another. */
+export function headOf(p: { title: string; share?: string; description: string; path: string; image: string; alt: string }) {
   return `
-<title>${esc(site.name)}: ${esc(site.title.replace(/\.$/, ""))}</title>
-<meta name="description" content="${esc(site.description)}">
+<title>${esc(p.title)}</title>
+<meta name="description" content="${esc(p.description)}">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#000000">
 <link rel="icon" href="favicon.ico" sizes="32x32">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="canonical" href="${esc(site.url)}/">
-<meta property="og:title" content="${esc(site.name)}: ${esc(site.title)}">
-<meta property="og:description" content="${esc(site.description)}">
+<link rel="canonical" href="${esc(site.url)}/${p.path}">
+<meta property="og:title" content="${esc(p.share ?? p.title)}">
+<meta property="og:description" content="${esc(p.description)}">
 <meta property="og:type" content="website">
-<meta property="og:url" content="${esc(site.url)}/">
-<meta property="og:image" content="${esc(site.url)}/og.jpg">
+<meta property="og:url" content="${esc(site.url)}/${p.path}">
+<meta property="og:image" content="${esc(site.url)}/${p.image}">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="${esc(site.shareAlt)}">
+<meta property="og:image:alt" content="${esc(p.alt)}">
 <meta name="twitter:card" content="summary_large_image">`;
 }

@@ -22,3 +22,13 @@ export const GATE =
 
 /** Without JavaScript, the basic portfolio. */
 export const NOSCRIPT = '<noscript><meta http-equiv="refresh" content="0; url=basic.html"></noscript>';
+
+/** A project's own page (project/main.ts): it stays, whatever the device can do. Where motion is welcome and there is
+    WebGL2 it says so before the first paint, so that the page comes up as it will stay; should its script never come,
+    it takes that back, and the page reads as it is written. */
+export const PAGE_GATE =
+  '(function(){if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;' +
+  'if(!new URLSearchParams(location.search).has("force3d"))try{var gl=document.createElement("canvas").getContext("webgl2");' +
+  'if(!gl||!(gl.getExtension("EXT_color_buffer_float")||gl.getExtension("EXT_color_buffer_half_float")))return;' +
+  'var lose=gl.getExtension("WEBGL_lose_context");if(lose)lose.loseContext()}catch(e){return}' +
+  'var d=document.documentElement.dataset;d.live=d.moving="";setTimeout(function(){if(d.moving!==undefined){delete d.moving;delete d.live}},8000)})();';

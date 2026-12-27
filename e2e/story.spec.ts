@@ -279,16 +279,15 @@ test.describe("the story", () => {
     await ctx.close();
   });
 
-  test("each project opens into its full explanation, and what comes after it keeps its place", async ({ page }) => {
+  test("each project leads to its own page, and back from there to its place here", async ({ page }) => {
     await page.goto(BASIC);
-    await expect(page.locator("details.deep")).toHaveCount(6);
-    for (const id of ["f1-simulator", "stock-predict"]) {
-      const d = page.locator(`#${id} details.deep`);
-      await d.locator("summary").click();
-      await expect(d.locator(".steps > li").first()).toBeVisible();
-      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
-    }
-    expect(await axe(page)).toEqual([]);
+    await expect(page.locator('.in-full a[href$=".html"]')).toHaveCount(6);
+    await page.locator("#stock-predict .in-full a").click();
+    await expect(page).toHaveURL(/\/stock-predict\.html$/);
+    await expect(page.locator("h1")).toBeVisible();
+    await page.locator("[data-back]").click();
+    await expect(page).toHaveURL(/\/basic\.html/);
+    await expect(page.locator("#stock-predict .in-full a")).toBeInViewport();
   });
 
   test("passes axe", async ({ page }) => {

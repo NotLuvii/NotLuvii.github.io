@@ -36,8 +36,6 @@ export async function startMotion() {
   sections.forEach((el, i) => (el.dataset.chapter ? chapter(el, manifests[i]) : thread(el)));
   startReveals();
   ScrollTrigger.refresh();
-  // A project opened or closed moves everything after it.
-  document.addEventListener("toggle", () => ScrollTrigger.refresh(), true);
   const target = location.hash.length > 1 ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null;
   if (target) {
     // Layout can still settle after this (fonts, the page's load event, ScrollTrigger's own refresh on

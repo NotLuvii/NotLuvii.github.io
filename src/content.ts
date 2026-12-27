@@ -347,6 +347,94 @@ export const details: Record<string, Detail> = {
   },
 };
 
+/** What each project found in its recording, drawn large on its page. Every figure is the recording's own
+    (public/sequences/<name>/manifest.json; tests/project-pages.test.ts compares them). */
+export type Found = { title: string; note: string } & (
+  | { /** One bar each. */ kind: "bars"; rows: { name: string; detail?: string; value: number; said: string }[] }
+  | { /** Who gains, to the left or to the right; `to`: which of `sides`, or null when it is too close to call. */ kind: "sides"; sides: [string, string]; rows: { name: string; gain: number; said: string; to: 0 | 1 | null }[] }
+  | { /** A mark each, some of them filled. */ kind: "count"; of: number; marked: number; key: [string, string] }
+  | { /** Points that add up, to a limit. */ kind: "sum"; rows: { name: string; points: number }[]; limit: number; total: string }
+  | { /** Skills, each as wide as the posting makes it. */ kind: "skills"; rows: { name: string; times: 1 | 2; found: boolean }[]; key: [string, string] }
+);
+export const found: Record<string, Found> = {
+  "f1-simulator": {
+    kind: "bars",
+    title: "Who finished ahead, over 1,000 races",
+    note: "Four champions at Silverstone, each in a car they raced. How often each one beat the other three.",
+    rows: [
+      { name: "Ayrton Senna", detail: "McLaren 1988", value: 43, said: "43%" },
+      { name: "Max Verstappen", detail: "Red Bull 2023", value: 22, said: "22%" },
+      { name: "Lewis Hamilton", detail: "Mercedes 2020", value: 22, said: "22%" },
+      { name: "Michael Schumacher", detail: "Ferrari 2004", value: 13, said: "13%" },
+    ],
+  },
+  "lap-delta": {
+    kind: "sides",
+    title: "Who gained, corner by corner",
+    note: "Hamilton against Russell in Austin. They trade time all the way round, and Russell ends the lap 0.006 s ahead.",
+    sides: ["Hamilton gains", "Russell gains"],
+    rows: [
+      { name: "Turns 1 to 4", gain: 0.12, said: "0.12 s", to: 1 },
+      { name: "Turns 5 to 9", gain: 0.04, said: "±0.04 s", to: null },
+      { name: "Turn 11", gain: 0.05, said: "±0.05 s", to: null },
+      { name: "Turn 12", gain: 0.07, said: "0.07 s", to: 0 },
+      { name: "Turns 13 to 14", gain: 0.11, said: "0.11 s", to: 0 },
+      { name: "Turns 15 to 16", gain: 0.11, said: "0.11 s", to: 0 },
+      { name: "Turn 19", gain: 0.08, said: "0.08 s", to: 1 },
+      { name: "Turn 20", gain: 0.02, said: "±0.02 s", to: null },
+    ],
+  },
+  "vehicle-counter": {
+    kind: "count",
+    title: "143 counted, 77 to check",
+    note: "One minute at a junction in Montreal. The log gives its reason beside each one that may be wrong, and the totals stay as counted.",
+    of: 143,
+    marked: 77,
+    key: ["Worth checking", "Nothing to flag"],
+  },
+  "scam-detection": {
+    kind: "sum",
+    title: "How the sample email gets to 100",
+    note: "Five warning signs, each with its points. They add up to 125, and the score stops at 100.",
+    limit: 100,
+    total: "The most a score can be",
+    rows: [
+      { name: "Urgent wording: “immediately”", points: 15 },
+      { name: "Urgent wording: “click here to restore”", points: 15 },
+      { name: "A greeting with no name: “Dear Customer”", points: 20 },
+      { name: "A lookalike address: “paypal-secure”", points: 25 },
+      { name: "Asks for sensitive details, or a click", points: 50 },
+    ],
+  },
+  "resume-analyzer": {
+    kind: "skills",
+    title: "67% of what the posting asks for",
+    note: "My own resume against a sample posting. A skill the posting names twice is twice as wide, and counts twice.",
+    key: ["Found in the resume", "Not in the resume"],
+    rows: [
+      { name: "Python", times: 2, found: true },
+      { name: "SQL", times: 2, found: true },
+      { name: "Power BI", times: 1, found: true },
+      { name: "REST", times: 1, found: true },
+      { name: "React", times: 1, found: true },
+      { name: "AWS", times: 1, found: true },
+      { name: "Docker", times: 1, found: false },
+      { name: "Kubernetes", times: 1, found: false },
+      { name: "Communication", times: 1, found: false },
+      { name: "Problem solving", times: 1, found: false },
+    ],
+  },
+  "stock-predict": {
+    kind: "bars",
+    title: "Its guess missed by more than no guess",
+    note: "Apple, looked up on December 23, 2026: the average miss over 60 trading days. It called the direction right on 24 of the last 60 trading days, so the page tells you not to trade on it.",
+    rows: [
+      { name: "Its own guess", value: 4.13, said: "$4.13" },
+      { name: "“Same as today”", value: 3.77, said: "$3.77" },
+    ],
+  },
+};
+
 /** Smaller ones, on the basic page only. */
 export const more: Project[] = [
   {
@@ -583,6 +671,14 @@ export const lap = {
   alsoLimits: "Known limitations",
   built: "Built with",
   history: "Full experience",
+  /** A project's own page: the way back, its parts by name (the strip along its foot), and the way on. */
+  page: {
+    back: "All projects",
+    map: "On this page",
+    parts: { name: "Start", what: "What it is", run: "Running", steps: "How it works", found: "What it found", limits: "Its limits", try: "Try it", next: "Next" },
+    step: "Step",
+    next: "Next project",
+  },
   moreAbout: "More about me",
   /** The car's model, credited where it is seen (CC BY 4.0). */
   car: {

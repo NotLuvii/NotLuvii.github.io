@@ -87,7 +87,8 @@ export function mountCursor(doc: Document = document): HTMLElement | null {
   let last = 0;
   let state = "";
 
-  const place = () => (ring.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`);
+  // Its place is `translate`, which its size (`scale`, in lap.css) leaves alone: in `transform` it would be scaled too.
+  const place = () => (ring.style.translate = `${x.toFixed(1)}px ${y.toFixed(1)}px`);
 
   /** One axis of the spring over dt seconds, solved exactly, so a long frame can't overshoot. */
   const spring = (p: number, v: number, to: number, dt: number): [number, number] => {

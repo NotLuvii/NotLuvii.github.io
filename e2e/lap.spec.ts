@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { chapters, checkerCopy, details, lap, pit, site } from "../src/content";
+import { chapters, checkerCopy, lap, pit, site } from "../src/content";
 import { chapterAt, globalT } from "../src/lap/chapters";
 import { frameAt, pitRead, READING, screenFrame, type ToolStop } from "../src/lap/screens";
 import { towerRows } from "../src/lap/set/tower";
@@ -681,7 +681,7 @@ test.describe("the running lap", () => {
     });
   }
 
-  test("a click on a button partly under the strip still opens its sheet", async ({ page }) => {
+  test("a click on a button partly under the strip still does what it says", async ({ page }) => {
     test.setTimeout(150_000);
     // Short enough that the panel rolls, and its button starts half covered.
     await page.setViewportSize({ width: 1000, height: 420 });
@@ -696,11 +696,11 @@ test.describe("the running lap", () => {
         window.__lap!.to(t);
         await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
         const top = strip.getBoundingClientRect().top;
-        for (const b of document.querySelectorAll<HTMLElement>(".panel[data-tall][data-on] button[data-opens]")) {
+        for (const b of document.querySelectorAll<HTMLElement>(".panel[data-tall][data-on] :is(button[data-opens], a[data-goes])")) {
           const r = b.getBoundingClientRect();
           const x = r.left + r.width / 2;
           const p = parseFloat(getComputedStyle(b.closest(".panel")!).paddingBottom);
-          if (r.bottom > innerHeight - p + 6 && r.top + 6 < top && document.elementFromPoint(x, r.top + 4) === b) return { x, y: r.top + 4, opens: b.dataset.opens! };
+          if (r.bottom > innerHeight - p + 6 && r.top + 6 < top && document.elementFromPoint(x, r.top + 4) === b) return { x, y: r.top + 4, opens: b.dataset.opens, goes: b.dataset.goes };
         }
       }
       return null;
@@ -710,7 +710,8 @@ test.describe("the running lap", () => {
     await page.mouse.down();
     await page.waitForTimeout(300);
     await page.mouse.up();
-    await expect(page.locator(`dialog#${at!.opens}`)).toBeVisible();
+    if (at!.goes) await expect(page).toHaveURL(new RegExp(`/${at!.goes}\\.html$`));
+    else await expect(page.locator(`dialog#${at!.opens}`)).toBeVisible();
   });
 
   test("words found by the browser's own search bring the lap to them", async ({ page }) => {
@@ -996,6 +997,9 @@ test.describe("the cursor", () => {
     expect(Math.hypot(c.x - 1000, c.y - 400), `the ring at ${JSON.stringify(c)}`).toBeLessThan(2);
     await page.locator(".map a").first().hover();
     await expect(cursor).toHaveAttribute("data-state", "link");
+    // Grown, it is still round the pointer.
+    const over = (await page.locator(".map a").first().boundingBox())!;
+    await expect.poll(async () => { const at = await centre(); return Math.hypot(at.x - over.x - over.width / 2, at.y - over.y - over.height / 2); }).toBeLessThan(3);
     // A click strikes sparks, and nothing is left of them, or of its line of light, soon after. Watched from inside
     // the page, where no frame is missed.
     await page.evaluate(() => {
@@ -1011,7 +1015,14 @@ test.describe("the cursor", () => {
       look();
     });
     await page.mouse.move(700, 300);
-    for (let i = 0; i < 5 && !(await page.evaluate(() => (window as unknown as { __seen: boolean }).__seen)); i++) await page.mouse.click(700, 300, { delay: 60 });
+    for (let i = 0; i < 5 && !(await page.evaluate(() => (window as unknown as { __seen: boolean }).__seen)); i++) {
+      // Pressed and dragged: a plain click here is on the car, and opens its project.
+      await page.mouse.move(700, 300);
+      await page.mouse.down();
+      await page.waitForTimeout(60);
+      await page.mouse.move(700, 330);
+      await page.mouse.up();
+    }
     expect(await page.evaluate(() => (window as unknown as { __seen: boolean }).__seen)).toBe(true);
     await expect.poll(() => page.evaluate(() => (window as unknown as { __lit: boolean }).__lit), { timeout: 5_000 }).toBe(false);
     await page.locator('.panel [data-opens="try"]').click();
@@ -1355,12 +1366,15 @@ test("the pit lane shows a project at a time, each with its own words", async ({
 });
 
 test.describe("the sheets", () => {
-  /** Opens Sector 1's project from its button. */
+  /** Opens the paddock's full history from its button. */
   async function openFirst(page: Page) {
-    await page.goto(`${LAP}&chapter=f1-simulator`);
+    await page.goto(`${LAP}&chapter=paddock`);
     await running(page);
-    await goTo(page, PANELS.find((p) => p.stop === "f1-simulator" && p.beat === 1)!.t);
-    const button = page.locator('.panel[data-on] [data-opens="f1-simulator-details"]');
+    const button = page.locator('.panel [data-opens="history"]').first();
+    await button.focus();
+    await page.keyboard.press("Shift");
+    const beat = await button.evaluate((b) => [...b.closest(".stop")!.querySelectorAll(".panel")].indexOf(b.closest(".panel")!));
+    await goTo(page, PANELS.find((p) => p.stop === "paddock" && p.beat === beat)!.t);
     await button.click();
     const sheet = page.locator("dialog.sheet[open]");
     await expect(sheet).toHaveCount(1);
@@ -1372,7 +1386,7 @@ test.describe("the sheets", () => {
     const { button, sheet } = await openFirst(page);
     await expect(sheet).toHaveAttribute("id", (await button.getAttribute("data-opens"))!);
     await expect(sheet.locator("h2")).toBeFocused();
-    await expect(sheet.locator("h2")).toHaveText(chapters[0].name);
+    await expect(sheet.locator("h2")).toHaveText(lap.history);
     await page.keyboard.press("Escape");
     await expect(page.locator("dialog.sheet[open]")).toHaveCount(0);
     await expect(button).toBeFocused();
@@ -1429,25 +1443,23 @@ test.describe("the sheets", () => {
     else await page.mouse.click(at.x, at.y);
   };
 
-  test("a press on each project's car opens that project, explained in full", async ({ page }) => {
-    test.slow();
-    await page.goto(LAP);
-    await running(page);
-    const names = [...chapters.map((c) => ({ id: c.id, name: c.name, stop: c.id, beat: 0 })), ...pit.map((p, i) => ({ id: p.id, name: p.title, stop: "pit-lane", beat: 2 * i }))];
-    for (const { id, name, stop, beat } of names) {
-      await goTo(page, PANELS.find((p) => p.stop === stop && p.beat === beat)!.t);
+  test("a press on each project's car goes to that project's page, and back lands on it again", async ({ page }) => {
+    test.setTimeout(240_000);
+    const names = [...chapters.map((c) => ({ id: c.id, name: c.name, stop: c.id as string, beat: 0 })), ...pit.map((p, i) => ({ id: p.id, name: p.title, stop: "pit-lane", beat: 2 * i }))];
+    // The first, one in the middle and the last: the rest are the same code.
+    for (const { id, name, stop, beat } of [names[0], names[3], names[5]]) {
+      await page.goto("about:blank");
+      await page.goto(LAP);
+      await running(page);
+      const { t } = PANELS.find((p) => p.stop === stop && p.beat === beat)!;
+      await goTo(page, t);
       await pressCar(page);
-      const sheet = page.locator("dialog.sheet[open]");
-      await expect(sheet, name).toHaveAttribute("id", `${id}-details`);
-      await expect(sheet.locator("h2")).toHaveText(name);
-      await expect(sheet.locator(".steps > li")).toHaveCount(details[id].steps.length);
-      // The way out is in sight, however long it is.
-      await expect(sheet.locator("[data-close]")).toBeInViewport({ ratio: 1 });
-      expect(await sheet.evaluate((d) => d.scrollWidth - d.clientWidth), name).toBeLessThanOrEqual(0);
-      await page.keyboard.press("Escape");
-      await expect(sheet).toHaveCount(0);
-      // Back to the button on the same panel.
-      await expect(page.locator(`.panel[data-on] [data-opens="${id}-details"]`)).toBeFocused();
+      await expect(page).toHaveURL(new RegExp(`/${id}\\.html$`));
+      await expect(page.locator("h1")).toHaveText(name);
+      await page.goBack();
+      await expect(page).toHaveURL(new RegExp(`#${id}$`));
+      await running(page);
+      await expect.poll(() => page.evaluate(() => document.querySelector<HTMLElement>(".panel[data-on][data-project]")?.dataset.project)).toBe(id);
     }
   });
 
@@ -1466,33 +1478,17 @@ test.describe("the sheets", () => {
     }
     await page.waitForTimeout(200);
     await expect(open).toHaveCount(0);
-    await page.locator(".panel[data-on] [data-name]").click();
-    await expect(open).toHaveCount(1);
-    await page.keyboard.press("Escape");
     await goTo(page, PANELS.find((p) => p.stop === "paddock" && p.beat === 1)!.t);
     await pressCar(page);
     await page.waitForTimeout(200);
     await expect(open).toHaveCount(0);
+    expect(new URL(page.url()).pathname).toBe("/");
+    await goTo(page, PANELS.find((p) => p.stop === "f1-simulator" && p.beat === 1)!.t);
+    await page.locator(".panel[data-on] [data-name]").click();
+    await expect(page).toHaveURL(/\/f1-simulator\.html$/);
   });
 
-  test("the checker opens over the scam detector's sheet, and gives way to it", async ({ page }) => {
-    await page.goto(LAP);
-    await running(page);
-    await goTo(page, PANELS.find((p) => p.stop === "pit-lane" && p.beat === 0)!.t);
-    await page.locator('.panel[data-on] [data-opens="scam-detection-details"]').click();
-    const from = page.locator('#scam-detection-details [data-opens="try"]');
-    await from.click();
-    await expect(page.locator("dialog#try[open]")).toHaveCount(1);
-    await page.keyboard.press("Escape");
-    await expect(page.locator("dialog[open]")).toHaveCount(1);
-    await expect(from).toBeFocused();
-    // The page behind still holds.
-    await expect(page.locator("html")).toHaveAttribute("data-dialog", "scam-detection-details");
-    await page.keyboard.press("Escape");
-    await expect(page.locator("html")).not.toHaveAttribute("data-dialog");
-  });
-
-  for (const [stop, id] of [["f1-simulator", "f1-simulator-details"], ["scam-detection", "scam-detection-details"], ["paddock", "history"], ["paddock", "interests"]] as const)
+  for (const [stop, id] of [["paddock", "history"], ["paddock", "interests"]] as const)
     test(`axe passes with ${id} open`, async ({ page }) => {
       await page.goto(LAP);
       await running(page);

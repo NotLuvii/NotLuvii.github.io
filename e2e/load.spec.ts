@@ -228,7 +228,7 @@ test.describe("the projects' places", () => {
     await running(page);
     await settled(page);
     await go(page, "lap-delta");
-    await expect.poll(() => page.evaluate(() => window.__lap!.screens()!["lap-delta"].drawn), { timeout: 30_000 }).toBeGreaterThan(0);
+    await expect.poll(() => page.evaluate(() => window.__lap!.screens()?.["lap-delta"].drawn ?? 0), { timeout: 30_000 }).toBeGreaterThan(0);
     expect(await place(page)).toBeNull();
   });
 });

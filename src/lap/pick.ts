@@ -1,7 +1,5 @@
-/* A project opens where it is seen: a press on its name, the car or its screen opens its sheet, as its button does.
+/* A project opens where it is seen: a press on its name, the car or its screen goes to its page, as its button does.
    The button is there for the keyboard, for screen readers and for whoever looks for one; this is the shortcut. */
-
-import { openDialog } from "./dialog";
 
 /** What a press on keeps for itself. */
 const OWN = "a, button, input, textarea, select, label, dialog, .hud, .map, .intro, [data-slow]";
@@ -18,7 +16,15 @@ export function pickAt(target: Element | null, doc: Document = document): HTMLEl
   return doc.querySelector<HTMLElement>(".panel[data-on][data-project]");
 }
 
-export function bindPicks(doc: Document = document): void {
+/** Goes to a project's page. The lap's address says first which project that was, so that coming back lands there. */
+function open(id: string): void {
+  mark(id);
+  location.assign(`${id}.html`);
+}
+const mark = (id: string) => history.replaceState(history.state, "", `${location.pathname}${location.search}#${id}`);
+
+/** `marks`: the address follows, as only the lap has a place for each project. */
+export function bindPicks(doc: Document = document, marks = true): void {
   let down: { x: number; y: number } | undefined;
   doc.addEventListener("pointerdown", (e) => (down = e.isPrimary && e.button === 0 ? { x: e.clientX, y: e.clientY } : undefined), { passive: true });
   doc.addEventListener("click", (e) => {
@@ -28,7 +34,13 @@ export function bindPicks(doc: Document = document): void {
     const s = doc.getSelection();
     if (s && !s.isCollapsed) return;
     const panel = pickAt(e.target as Element | null, doc);
-    const sheet = panel && doc.getElementById(panel.dataset.project!);
-    if (sheet instanceof HTMLDialogElement) openDialog(sheet, panel!.querySelector<HTMLElement>(`[data-opens="${sheet.id}"]`));
+    if (!panel) return;
+    if (marks) open(panel.dataset.project!);
+    else location.assign(`${panel.dataset.project}.html`);
   });
+  if (marks)
+    doc.addEventListener("click", (e) => {
+      const link = (e.target as Element | null)?.closest<HTMLAnchorElement>("a[data-goes]");
+      if (link && !(e.ctrlKey || e.metaKey || e.shiftKey)) mark(link.dataset.goes!);
+    });
 }

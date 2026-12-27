@@ -17,7 +17,8 @@ import { updateHud } from "./hud";
 import { createPages } from "./pages";
 import { createPanels } from "./panels";
 import type { createPanes } from "./panes";
-import { mountCursor, stateOver } from "./cursor";
+import { mountCursor } from "./cursor";
+import { followPointer } from "./pointer";
 import { PADDOCK_SONG, SONG } from "./sound/song";
 import { mountSound, type SoundDebug } from "./sound/switch";
 import type { Pose, Vec3 } from "./keyframes";
@@ -29,6 +30,7 @@ import { isLight, chooseTier, type Tier } from "./tier";
 import { createWatchdog } from "./watchdog";
 import { mountLoader } from "./loading/loader";
 import { lapParts, readSizes } from "./loading/parts";
+import { loadPasses } from "./loading/passes";
 import { createQueue, type PartState, type Queue } from "./loading/queue";
 import { type Launch, launchedFor } from "./set/launch";
 import { Swing } from "./set/hover";
@@ -249,35 +251,13 @@ function boot() {
   const sway = new Spring2();
   // And the car turns to it, with a weight of its own (set/hover.ts); not while time is held still.
   const swing = new Swing();
-  let px = 0;
-  let py = 0;
   // And it leaves liquid behind (look/liquid.ts).
   const liquid = createLiquid();
   const follow1 = createFollower();
-  let pointer: [number, number] | null = null;
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
-  if (matchMedia("(pointer: fine)").matches) {
-    addEventListener("pointermove", (e) => {
-      px = (e.clientX / innerWidth) * 2 - 1;
-      py = (e.clientY / innerHeight) * 2 - 1;
-      pointer = e.pointerType === "touch" ? null : [e.clientX / innerWidth, 1 - e.clientY / innerHeight];
-    }, { passive: true });
-    html.addEventListener("pointerleave", () => {
-      px = py = 0;
-      pointer = null;
-    });
-    addEventListener("pointerdown", (e) => {
-      if (e.pointerType !== "touch" && !calm.matches && stateOver(e.target as Element | null) !== "text") liquid.splash();
-    }, { passive: true });
-  }
+  const pointer = followPointer(() => !calm.matches && liquid.splash());
   // The particles scatter from it, and from a finger that scrolls (set/scatter.ts).
   const scatter = createScatter();
-  let finger: [number, number] | null = null;
-  const follow = (e: TouchEvent) => {
-    const t = e.touches[0];
-    finger = t ? [t.clientX / innerWidth, 1 - t.clientY / innerHeight] : null;
-  };
-  for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"] as const) addEventListener(type, follow, { passive: true });
 
   // The scene stays behind its veil until the visitor's first chapter is in (or a while), a bar counting it.
   let firstFrame!: () => void;
@@ -338,40 +318,6 @@ function boot() {
   const meter = flags.perf ? perfMeter() : undefined;
 
   const base = import.meta.env.BASE_URL;
-
-  /** The ambient occlusion, in a chunk of its own, last of the passes: never on the low tier. */
-  const loadAoLater = () =>
-    fx.includes("ao")
-      ? import("./look/ao")
-          .then(({ createAo }) => stage.post.add(createAo(stage.renderer)))
-          .then(() => void (stage.stale = true))
-          .catch((e: unknown) => console.warn("The ambient occlusion didn't load, so the lap draws without it.", e))
-      : undefined;
-  /** The depth of field, in a chunk of its own once the start chapter's parts are in (spec 9): never on the low tier. */
-  const loadDofLater = () =>
-    fx.includes("dof")
-      ? import("./look/dof")
-          .then(({ createDof }) => {
-            return stage.post.add(createDof(stage.renderer, tier === "high" ? 1 : 0.5));
-          })
-          .then(() => void (stage.stale = true))
-          .catch((e: unknown) => console.warn("The depth of field didn't load, so the lap draws without it.", e))
-      : undefined;
-
-  /** The streaks and the lens dirt, in a chunk of their own after the depth of field: never on the low tier. */
-  const loadStreaksLater = () =>
-    fx.includes("streaks") || fx.includes("dirt")
-      ? import("./look/streaks")
-          .then(async ({ createStreaks, lensDirt }) => {
-            if (fx.includes("streaks")) await stage.post.add(createStreaks(stage.renderer));
-            if (fx.includes("dirt")) stage.post.setDirt(lensDirt());
-            stage.stale = true;
-          })
-          .catch((e: unknown) => console.warn("The streaks didn't load, so the lap draws without them.", e))
-      : undefined;
-
-  /** The passes that come in chunks of their own, one after the other. */
-  const loadPassesLater = () => void Promise.resolve(loadDofLater()).finally(loadStreaksLater).finally(loadAoLater);
 
   /** The recordings on the screens, in a chunk of their own once the start chapter's parts are in. */
   let screens: Screens | undefined;
@@ -464,7 +410,7 @@ function boot() {
     // of its that never answers mustn't keep the screens dark.
     void Promise.race([queue.first, new Promise((r) => setTimeout(r, REST_WAIT_MS))]).then(() => {
       passesIn = true;
-      loadPassesLater();
+      void loadPasses(stage, fx, tier);
       void loadScreensLater();
       void loadPlacesLater();
     });
@@ -510,7 +456,7 @@ function boot() {
         fx = nextFx;
         gate = frameGate(next);
         dropping = false;
-        if (passesIn) loadPassesLater();
+        if (passesIn) void loadPasses(stage, fx, tier);
       };
       stage.stale = true;
     });
@@ -564,18 +510,18 @@ function boot() {
     } else progress.target = target;
     arrived = false;
     progress.step(dt);
-    sway.step(px, py, dt);
-    if (!flags.still) swing.step(px, py, dt);
+    sway.step(pointer.x, pointer.y, dt);
+    if (!flags.still) swing.step(pointer.x, pointer.y, dt);
     // Not under the startup screen or a sheet, nor once the finish is black.
     const covered = html.dataset.intro === "";
     const open = html.hasAttribute("data-dialog");
     const free = !(flags.still || drawnBlack === 1 || covered || open);
-    scatter.step(free ? (finger ?? pointer) : null, innerWidth / innerHeight, dt);
+    scatter.step(free ? (pointer.finger ?? pointer.at) : null, innerWidth / innerHeight, dt);
     if (scatter.alive) stage.stale = true;
     // It runs over the startup screen too, and over the finish's black.
     const wet = stage.post.passes.includes("liquid");
     if (wet) {
-      liquid.step(follow1(flags.still || open || calm.matches ? null : pointer, dt), innerWidth / innerHeight, dt);
+      liquid.step(follow1(flags.still || open || calm.matches ? null : pointer.at, dt), innerWidth / innerHeight, dt);
     }
     debug.t = progress.value;
     debug.target = progress.target;
@@ -605,7 +551,7 @@ function boot() {
       stage.stale = true;
     }
     // The finish counts its lights and launches the car in its own time, and a landing settles in its.
-    if (world.launch.busy || world.landing.busy || (!flags.still && drawnBlack < 1 && swing.busy(px, py)) || world.pushed || progress.target !== drawnTarget) stage.stale = true;
+    if (world.launch.busy || world.landing.busy || (!flags.still && drawnBlack < 1 && swing.busy(pointer.x, pointer.y)) || world.pushed || progress.target !== drawnTarget) stage.stale = true;
     const raised = lift(dt);
     if (raised?.moving) stage.stale = true;
     const way = passageAt(progress.value);
@@ -628,7 +574,7 @@ function boot() {
     } else if (!stage.lost && !document.hidden && (want || over) && gate(now, want === "ambient" && !over ? "ambient" : "motion")) {
       swapTier?.();
       swapTier = undefined;
-      world.set(progress.value, flags.still ? time + 10 : time, pose.pos, { still: flags.still, scroll: progress.target, there: loaded() && html.dataset.scene === "ready", cut, raised: raised?.parts, face: swing.face, shift: pose.shift, pointer: { at: free && !calm.matches ? (finger ?? pointer) : null, by: stage.camera } });
+      world.set(progress.value, flags.still ? time + 10 : time, pose.pos, { still: flags.still, scroll: progress.target, there: loaded() && html.dataset.scene === "ready", cut, raised: raised?.parts, face: swing.face, shift: pose.shift, pointer: { at: free && !calm.matches ? (pointer.finger ?? pointer.at) : null, by: stage.camera } });
       cut = false;
       // The car throws them outward as it comes down, and as it is launched.
       const { gone } = world.launch;

@@ -1,6 +1,7 @@
 import { pit, roles } from "../../content";
 import { BEATS, panelFrom, SPANS, type StopId } from "../chapters";
 import type { Vec3 } from "../keyframes";
+import type { Beam, SmokeLook } from "../look/smoke";
 import type { Air } from "./dust";
 import type { FloorLook } from "./floor";
 import type { FlowLook } from "./flow";
@@ -24,6 +25,8 @@ export type SetLook = {
   fog: [near: number, far: number];
   /** What is in its air (dust.ts). */
   dust: Air;
+  /** The smoke its light is seen in (look/smoke.ts). */
+  smoke: SmokeLook;
   /** How bright each line of light along the car burns. */
   flow: FlowLook;
   /** How far behind the car they are seen, in metres. */
@@ -64,12 +67,17 @@ export const HUES: Record<StopId, Vec3> = {
 
 const WHITE: Vec3 = [1, 0.95, 0.88];
 
+/** A beam of the section's colour: from where, to where, how strong, how wide, and how white its middle is, 0–1. */
+type Shaft = [at: Vec3, to: Vec3, power: number, wide: number, white?: number];
+const beamsOf = (hue: Vec3, shafts: Shaft[]): Beam[] =>
+  shafts.map(([at, to, power, wide, white = 0]) => ({ at, to, power, wide, color: hue.map((c, i) => c + (0.6 * WHITE[i] - c) * white) as unknown as Vec3 }));
+
 /** A set in the dark, with the car lit as a car is in a studio: long thin strips over it and beside it, that run its
     way, so that their reflections draw its lines from nose to tail; little light on its flat sides, which go
     dark; and the set's own colour from behind on both edges, so that it stands in the same light as the lines
     round it. The floor is black, and wet: it shows what stands on it, and the pool of light the car stands in. `wet`: how
     much of it is under water, from 0; past 1 it is all one sheet. */
-function dark(hue: Vec3, o: { key?: Vec3; edge: Vec3; wet: number; ground?: number; flow: FlowLook; tail?: number; bends: Bends; dust?: Partial<SetLook["dust"]> }): SetLook {
+function dark(hue: Vec3, o: { key?: Vec3; edge: Vec3; wet: number; ground?: number; flow: FlowLook; tail?: number; bends: Bends; dust?: Partial<SetLook["dust"]>; smoke: { amount?: number; wind?: Vec3; beams: Shaft[] } }): SetLook {
   const [kx, , kz] = (o.key ??= [2.4, 6.2, 3]);
   const side = Math.sign(o.edge[0]) || 1;
   const ground = o.ground ?? 0.024;
@@ -93,6 +101,7 @@ function dark(hue: Vec3, o: { key?: Vec3; edge: Vec3; wet: number; ground?: numb
     shine: 1,
     fog: [7, 30],
     dust: { color: times(hue, 2.6), amount: 0.9, fall: 0.05, wind: 0.7, sway: 0.25, flicker: 0, ...o.dust },
+    smoke: { amount: o.smoke.amount ?? 1, wind: o.smoke.wind ?? [0.05, 0.02, 0.5], beams: beamsOf(hue, o.smoke.beams) },
     flow: o.flow,
     tail: o.tail ?? 4.6,
     bends: o.bends,
@@ -104,9 +113,9 @@ function dark(hue: Vec3, o: { key?: Vec3; edge: Vec3; wet: number; ground?: numb
 /** The pit lane's projects, each lit in its own way as well: the first hard from the side it is looked at, over a wet road;
     the second from over it, evenly, as a page is on a light table, over a floor like a mirror; the last from behind, so that it is mostly edges. */
 export const PIT_LOOKS: SetLook[] = [
-  dark(PIT_HUES[0], { key: [3, 6, 4], edge: [-4, 4, -5.5], wet: 0.95, flow: [1, 1, 1, 0.8], bends: [9, 7], dust: { amount: 1.5, fall: 0.03, wind: 0.15, sway: 1.1, flicker: 0.5 } }),
-  dark(PIT_HUES[1], { key: [1, 7, 0.5], edge: [4.5, 5, -3], wet: 1.6, ground: 0.006, flow: [0.7, 0.8, 0.8, 0.6], bends: [9, 7], dust: { amount: 0.8, fall: 0.35, wind: 0.05, sway: 0.1 } }),
-  dark(PIT_HUES[2], { key: [-2, 5, -4], edge: [3.4, 3.2, 6], wet: 0.7, flow: [1, 1, 1, 1], bends: [-8, 7], dust: { amount: 1.2, fall: 0, wind: 3.4, sway: 0.7, flicker: 0.3 } }),
+  dark(PIT_HUES[0], { key: [3, 6, 4], edge: [-4, 4, -5.5], wet: 0.95, flow: [1, 1, 1, 0.8], bends: [9, 7], dust: { amount: 1.5, fall: 0.03, wind: 0.15, sway: 1.1, flicker: 0.5 }, smoke: { wind: [0.12, 0.03, 0.15], beams: [[[-5, 9, 5], [0.5, 0, 1], 1.1, 0.16, 0.2], [[6, 9, 1], [0, 0, 1], 0.8, 0.14], [[-2, 9, -7], [0, 0, -1.5], 1, 0.2]] } }),
+  dark(PIT_HUES[1], { key: [1, 7, 0.5], edge: [4.5, 5, -3], wet: 1.6, ground: 0.006, flow: [0.7, 0.8, 0.8, 0.6], bends: [9, 7], dust: { amount: 0.8, fall: 0.35, wind: 0.05, sway: 0.1 }, smoke: { amount: 2.8, wind: [0.04, -0.12, 0.05], beams: [[[0, 10, 2], [0, 0, 2], 1, 0.12, 0.4], [[0, 10, -2.5], [0, 0, -2.5], 1, 0.12, 0.4], [[0, 10, -7], [0, 0, -7], 0.9, 0.12]] } }),
+  dark(PIT_HUES[2], { key: [-2, 5, -4], edge: [3.4, 3.2, 6], wet: 0.7, flow: [1, 1, 1, 1], bends: [-8, 7], dust: { amount: 1.2, fall: 0, wind: 3.4, sway: 0.7, flicker: 0.3 }, smoke: { amount: 1.5, wind: [0, 0, 1.6], beams: [[[4, 7, 8], [0, 0, -2], 1, 0.13], [[-5, 7, 8], [0, 0, -2], 1, 0.13], [[0, 9, -6], [0, 0, -3], 0.8, 0.2, 0.2]] } }),
 ];
 /** The pit lane's look `k` projects in: between two while the camera swings from one to the next. */
 export function laneLook(k: number): SetLook {
@@ -117,10 +126,10 @@ export function laneLook(k: number): SetLook {
 
 export const LOOKS: Record<StopId, SetLook> = {
   // Its tail points at the words here, and at the finish: the lines stop short of them.
-  grid: dark(HUES.grid, { edge: [-2.5, 4.2, -6.5], wet: 0.75, flow: [0.9, 1, 1, 0.8], tail: 1.9, bends: [-9, 7], dust: { amount: 1.5, fall: -0.24, wind: 0.35, sway: 0.6, flicker: 0.8 } }),
-  "f1-simulator": dark(HUES["f1-simulator"], { key: [-3, 6.2, 3], edge: [5, 4, -5.5], wet: 0.6, flow: [1, 0.7, 0.8, 1], bends: [-8, -9], dust: { fall: 0.12, wind: 2.2, sway: 0.25, flicker: 0.45 } }),
-  "lap-delta": dark(HUES["lap-delta"], { key: [3.4, 6, 2.4], edge: [-5.5, 4, -4.5], wet: 0.5, flow: [0.8, 1, 1, 0.6], bends: [10, -7], dust: { amount: 0.7, fall: 0, wind: 7, sway: 0.06 } }),
-  "vehicle-counter": dark(HUES["vehicle-counter"], { key: [2.4, 6.4, 3], edge: [-4.5, 4, -5.5], wet: 0.95, flow: [0.8, 0.9, 0.9, 1], bends: [-9, 8], dust: { fall: 4.6, wind: 0.9, sway: 0.02, amount: 1.15 } }),
+  grid: dark(HUES.grid, { edge: [-2.5, 4.2, -6.5], wet: 0.75, flow: [0.9, 1, 1, 0.8], tail: 1.9, bends: [-9, 7], dust: { amount: 1.5, fall: -0.24, wind: 0.35, sway: 0.6, flicker: 0.8 }, smoke: { amount: 0.95, wind: [0.1, 0.05, 0.3], beams: [[[-4.5, 9, -6], [0, 0, 0], 1.1, 0.16], [[4, 9, -5], [0.6, 0, 1.5], 0.9, 0.14], [[-1, 10, 10], [0, 0, 5], 0.8, 0.3]] } }),
+  "f1-simulator": dark(HUES["f1-simulator"], { key: [-3, 6.2, 3], edge: [5, 4, -5.5], wet: 0.6, flow: [1, 0.7, 0.8, 1], bends: [-8, -9], dust: { fall: 0.12, wind: 2.2, sway: 0.25, flicker: 0.45 }, smoke: { amount: 1.4, wind: [0.05, 0.02, 1.1], beams: [[[8, 6.5, -7], [0, 0.4, 0], 1.5, 0.12, 0.25], [[8, 7.5, -3], [0, 0, 2.5], 1.2, 0.1, 0.15], [[-6, 9, -6], [-1, 0, -2], 0.8, 0.2]] } }),
+  "lap-delta": dark(HUES["lap-delta"], { key: [3.4, 6, 2.4], edge: [-5.5, 4, -4.5], wet: 0.5, flow: [0.8, 1, 1, 0.6], bends: [10, -7], dust: { amount: 0.7, fall: 0, wind: 7, sway: 0.06 }, smoke: { amount: 2.8, wind: [0, 0, 2.6], beams: [[[-4.5, 10, -4], [-3, 0, -4], 1.2, 0.11, 0.15], [[4.5, 10, -4], [3, 0, -4], 1.2, 0.11, 0.15], [[0, 10, 5], [0, 0, 3], 1, 0.16]] } }),
+  "vehicle-counter": dark(HUES["vehicle-counter"], { key: [2.4, 6.4, 3], edge: [-4.5, 4, -5.5], wet: 0.95, flow: [0.8, 0.9, 0.9, 1], bends: [-9, 8], dust: { fall: 4.6, wind: 0.9, sway: 0.02, amount: 1.15 }, smoke: { amount: 0.55, wind: [0.08, -0.3, 0.3], beams: [[[0, 10, -0.5], [0, 0, 0], 1.3, 0.12, 0.1], [[-7, 8, -8], [-5, 0, -7], 0.8, 0.1], [[7, 8, -8], [5, 0, -7], 0.8, 0.1]] } }),
   // Its first project's, which the car comes down to; the others' follow (laneLook).
   "pit-lane": PIT_LOOKS[0],
   // The one white set. Nothing round the car at all: it floats, in light from everywhere, with two dark panels for its
@@ -133,6 +142,8 @@ export const LOOKS: Record<StopId, SetLook> = {
     shine: 0.7,
     fog: [16, 46],
     dust: { color: [1, 1, 1], amount: 0, fall: 0, wind: 0, sway: 0.3, flicker: 0 },
+    // Its lamps stand where the grid's do, unlit: a look between the two has them all.
+    smoke: { amount: 0, wind: [0, 0, 0.2], beams: beamsOf([0, 0, 0], [[[-4.5, 9, -6], [0, 0, 0], 0, 0.16], [[4, 9, -5], [0, 0, 1], 0, 0.14], [[0, 9, 6], [0, 0, 2], 0, 0.16]]) },
     flow: [0, 0, 0, 0],
     tail: 2,
     bends: [6, -5],
@@ -141,7 +152,7 @@ export const LOOKS: Record<StopId, SetLook> = {
   },
   // The start lights ahead of the car are its light: the fill grows with every column of them (world.ts).
   contact: {
-    ...dark(HUES.contact, { edge: [4.5, 3.4, 5.5], wet: 0.7, flow: [0.8, 1, 1, 0.9], tail: 1.9, bends: [-9, 0], dust: { amount: 1.2, fall: -0.16, wind: 0.9, sway: 0.5, flicker: 0.9 } }),
+    ...dark(HUES.contact, { edge: [4.5, 3.4, 5.5], wet: 0.7, flow: [0.8, 1, 1, 0.9], tail: 1.9, bends: [-9, 0], dust: { amount: 1.2, fall: -0.16, wind: 0.9, sway: 0.5, flicker: 0.9 }, smoke: { amount: 1.1, wind: [0.06, 0.05, 0.7], beams: [[[-5, 8, 7], [0, 0, 0], 1.1, 0.14], [[5, 8, 7], [0, 0, 0], 1.1, 0.14], [[0, 9, -7], [0, 0, -2], 0.9, 0.2, 0.1]] } }),
     rig: {
       key: lamp([-3, 6, -3.4], WHITE, 14, [0, 0.4, -0.4]),
       rim: lamp([4.5, 3.4, 5.5], HUES.contact, 60, [0, 0.4, 0]),

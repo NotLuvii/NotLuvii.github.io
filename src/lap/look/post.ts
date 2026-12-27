@@ -21,6 +21,7 @@ import { hazeOn, type Plume } from "./haze";
 import { createLeavesPass, type LeavesPass, type Sheet } from "./leaves";
 import { fullScreenTriangle } from "./shaders";
 import { createLiquidPass, type Liquid } from "./liquid";
+import type { SmokeFrame } from "./smoke";
 
 /** What a frame of the look needs beyond the camera: the chapter's grade, the warp's strength (0–1), how
     fast the camera swings across the picture (−1 to 1, swings.ts), the
@@ -45,11 +46,13 @@ export type LookFrame = {
   hidden?: boolean;
   /** The hot air in the picture (haze.ts). */
   haze?: readonly Plume[];
+  /** The smoke round the car (smoke.ts): none where there is none to see. */
+  smoke?: SmokeFrame;
 };
 export type PassContext = { renderer: WebGLRenderer; camera: PerspectiveCamera; color: Texture; depth: DepthTexture; frame: LookFrame };
 /** A pass that arrives later. "ao" and "dof" return the colour, darkened in its corners or blurred, which
-    replaces `color` for the rest of the chain; "streaks" returns its streak texture, which the composite adds. */
-export type LazyPass = { name: "ao" | "dof" | "streaks"; materials: ShaderMaterial[]; render(ctx: PassContext): Texture; resize(width: number, height: number): void; dispose(): void };
+    replaces `color` for the rest of the chain; "streaks" and "smoke" return light which the composite adds. */
+export type LazyPass = { name: "ao" | "dof" | "streaks" | "smoke"; materials: ShaderMaterial[]; render(ctx: PassContext): Texture; resize(width: number, height: number): void; dispose(): void };
 
 export type Post = {
   render(scene: Scene, camera: PerspectiveCamera, f: LookFrame): void;
@@ -78,7 +81,7 @@ const NO_COVER = [0, 0, 0, 0] as const;
 const PASS_MS = 3000;
 /** The ones that arrive after the first frame, in a chunk of their own: the composite has a place for the
     streaks and the dirt from the start, unlit until they arrive. */
-const LATER: readonly FxName[] = ["ao", "dof", "streaks", "dirt"];
+const LATER: readonly FxName[] = ["ao", "dof", "smoke", "streaks", "dirt"];
 
 /** A float colour buffer to draw into: WebGL2 needs one of these extensions to render to half floats. */
 const halfFloatTargets = (renderer: WebGLRenderer) =>
@@ -165,7 +168,12 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
       const streaks = lazy.find((p) => p.name === "streaks");
       // From the sharp image, before the depth of field: an out-of-focus lamp still streaks as a crisp line.
       if (streaks) u.tStreaks.value = streaks.render({ renderer, camera, color: sceneTarget.texture, depth: sceneTarget.depthTexture as DepthTexture, frame: f });
+      const smoke = f.smoke && lazy.find((p) => p.name === "smoke");
+      if (smoke) u.tSmoke.value = smoke.render({ renderer, camera, color, depth: sceneTarget.depthTexture as DepthTexture, frame: f });
+      u.uSmoke.value = smoke ? 1 : 0;
       u.tScene.value = color;
+      u.tDepth.value = sceneTarget.depthTexture;
+      u.uRange.value.set(camera.near, camera.far);
       if (passes.includes("haze")) {
         const seen = hazeOn(f.haze ?? [], camera);
         for (let i = 0; i < u.uHaze.value.length; i++) {
@@ -174,8 +182,6 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
           u.uHazeFrom.value[i].copy(seen[i].from);
           u.uHazeTo.value[i].copy(seen[i].to);
         }
-        u.tDepth.value = sceneTarget.depthTexture;
-        u.uRange.value.set(camera.near, camera.far);
       }
       if (bloom) u.tBloom.value = bloom.texture;
       u.uExposure.value = f.grade.exposure;

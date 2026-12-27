@@ -602,6 +602,7 @@ function boot() {
         liquid,
         cover: covered ? INTRO : [0, 0, 0, wet ? 1 - (1 - black) ** 2.2 : 0],
         haze: world.haze,
+        smoke: world.smoke,
       });
       const { calls, triangles } = stage.renderer.info.render;
       drawn = { calls, triangles };

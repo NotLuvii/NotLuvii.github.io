@@ -396,6 +396,7 @@ function boot() {
         liquid,
         cover: [0, 0, 0, 0],
         haze: world.haze,
+        smoke: world.smoke,
       });
       updatePins(stage.camera, world, canvas);
       cpuMs = performance.now() - began;

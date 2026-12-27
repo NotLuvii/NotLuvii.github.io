@@ -2,7 +2,8 @@ import { ShaderMaterial, type Texture, Vector2, Vector3, Vector4 } from "three";
 import { BLOOM } from "./bloom";
 import type { FxName } from "./fx";
 import { HAZE, HAZE_GLSL, PLUMES } from "./haze";
-import { COMMON } from "./shaders";
+import { COMMON, FAR_AT } from "./shaders";
+import { SMOKE_GLSL } from "./smoke";
 import { LIQUID_GLSL } from "./liquid";
 
 /** Film grain, in display space: its amplitude in the shadows and in the highlights. Fine enough that two
@@ -90,6 +91,8 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
       uHazeFrom: { value: Array.from({ length: PLUMES }, () => new Vector4()) },
       uHazeTo: { value: Array.from({ length: PLUMES }, () => new Vector4()) },
       uHaze: { value: Array.from({ length: PLUMES }, () => 0) },
+      tSmoke: { value: null as Texture | null },
+      uSmoke: { value: 0 },
       tDepth: { value: null as Texture | null },
       uRange: { value: new Vector2(0.1, 1000) },
       uVignette: { value: new Vector2(VIGNETTE.strength, VIGNETTE.inner) },
@@ -125,6 +128,12 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
       ${COMMON}
       #ifdef FX_LIQUID
         ${LIQUID_GLSL}
+      #endif
+      #if defined(FX_HAZE) || defined(FX_SMOKE)
+        ${FAR_AT}
+      #endif
+      #ifdef FX_SMOKE
+        ${SMOKE_GLSL}
       #endif
       #ifdef FX_HAZE
         uniform float uTime;
@@ -175,6 +184,9 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
           c += vec3(texture2D(tScene, uv + off).r, texture2D(tScene, uv).g, texture2D(tScene, uv - off).b);
         }
         c = min(c / taps, vec3(1000.0));
+        #ifdef FX_SMOKE
+          if (uSmoke > 0.0) c += smokeAt(from, farAt(from));
+        #endif
         // What the lens adds: bloom and streaks, brighter where the dirt on the glass catches them.
         vec3 lens = vec3(0.0);
         #ifdef FX_BLOOM

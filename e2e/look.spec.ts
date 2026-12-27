@@ -365,7 +365,7 @@ test.describe("the look", () => {
     await open(page, "&q=med");
     await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toContain("dof");
     // (The streaks, the dirt and the occlusion may have arrived after it, too.)
-    expect((await look(page)).passes.filter((n) => !["streaks", "dirt", "ao"].includes(n))).toEqual(["tone", "bloom", "grain", "vignette", "dof", "ca", "warp", "liquid", "haze"]);
+    expect((await look(page)).passes.filter((n) => !["streaks", "dirt", "ao", "smoke"].includes(n))).toEqual(["tone", "bloom", "grain", "vignette", "dof", "ca", "warp", "liquid", "haze"]);
     expect((await canvasStats(page)).spread).toBeGreaterThan(20);
     await open(page, "&q=low");
     await page.waitForTimeout(1000);
@@ -417,8 +417,21 @@ test.describe("the look", () => {
   });
 
   /** What `fx` changes at `t`, against the same frame without it: how much light it takes and gives, over the picture
-      (0–1), and how much of the picture it changes at all. */
-  const changes = async (page: Page, t: number, fx: string) => {
+      (0–1), and how much of the picture it changes at all; and by how much it changes a part of it (`part`: left, top,
+      right and bottom, as shares). `screen`: whose recording is in sight, which must have come both times. */
+  const changes = async (page: Page, t: number, fx: string, part: [number, number, number, number] = [0, 0, 1, 1], screen?: "f1-simulator") => {
+    const W = 480;
+    const shows = async () => {
+      // The projects' far lights come a moment after the rest, all at once: in for one picture and not for the other,
+      // they would be all the difference there is.
+      const placed = () => page.evaluate((t) => (window.__lap!.to(t), window.__lap!.redraw(), window.__lap!.set().place), NAMED);
+      await expect.poll(placed, { timeout: 30_000 }).toBe("lap-delta");
+      if (!screen) return;
+      await page.evaluate((t) => window.__lap!.to(t), t);
+      const held = () => page.evaluate((s) => (window.__lap!.redraw(), window.__lap!.screens()?.[s]), screen);
+      await expect.poll(async () => { const s = await held(); return !!s && s.frames > 0 && s.loaded === s.frames && s.drawn > 0; }, { timeout: 30_000 }).toBe(true);
+      await page.waitForTimeout(400);
+    };
     const read = () =>
       page.evaluate(
         (t) =>
@@ -439,14 +452,18 @@ test.describe("the look", () => {
         t,
       );
     await open(page, "&q=med&time=2&fx=tone");
+    await shows();
     const plain = await read();
     await open(page, `&q=med&time=2&fx=tone,${fx}`);
     await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toEqual(["tone", fx]);
+    await shows();
     const with_ = await read();
     // (A pass more rounds its colours once more: a step or two of 255 is no change.)
     const by = with_.map((v, i) => (Math.abs(v - plain[i]) > 0.01 ? v - plain[i] : 0));
     const mean = (of: (v: number) => number) => by.reduce((s, v) => s + of(v), 0) / by.length;
-    return { takes: mean((v) => Math.max(0, -v)), gives: mean((v) => Math.max(0, v)), over: mean((v) => Number(Math.abs(v) > 0.02)) };
+    const H = by.length / W;
+    const inside = by.filter((_, i) => { const [x, y] = [(i % W) / W, Math.floor(i / W) / H]; return x >= part[0] && y >= part[1] && x < part[2] && y < part[3]; });
+    return { within: inside.reduce((s, v) => s + Math.abs(v), 0) / inside.length, takes: mean((v) => Math.max(0, -v)), gives: mean((v) => Math.max(0, v)), over: mean((v) => Number(Math.abs(v) > 0.02)) };
   };
 
   /** Lap Delta's name, over the whole car: no screen is in sight, whose recording may be in for one frame and not for
@@ -477,6 +494,37 @@ test.describe("the look", () => {
     const seen = JSON.stringify(by);
     expect(by.over, seen).toBeGreaterThan(0.0005);
     expect(by.over, seen).toBeLessThan(0.15);
+  });
+
+  test("the smoke gives the dark light behind the car, takes none, and leaves the picture's foot black", async ({ page }) => {
+    test.slow();
+    // On the opening shot, which has the most of it.
+    const by = await changes(page, 0, "smoke", [0, 0.9, 1, 1]);
+    const seen = JSON.stringify(by);
+    expect(by.gives, seen).toBeGreaterThan(0.01);
+    expect(by.takes, seen).toBeLessThan(0.001);
+    // It is seen where the lamps fall, not everywhere.
+    expect(by.over, seen).toBeGreaterThan(0.1);
+    expect(by.over, seen).toBeLessThan(0.75);
+    expect(by.within, seen).toBeLessThan(0.03);
+  });
+
+  test("no smoke lies over a recording that is read", async ({ page, isMobile }) => {
+    test.slow();
+    // Well inside the screen, with nothing before it.
+    const by = await changes(page, 0.148, "smoke", isMobile ? [0.2, 0.2, 0.8, 0.36] : [0.48, 0.18, 0.86, 0.5], "f1-simulator");
+    const seen = JSON.stringify(by);
+    // Beside it there is a little, where it leaves any room (on a phone it doesn't); over it none at all.
+    if (!isMobile) expect(by.gives, seen).toBeGreaterThan(0.0001);
+    expect(by.within, seen).toBeLessThan(0.0001);
+  });
+
+  test("the paddock has no smoke, and phones have it elsewhere", async ({ page }) => {
+    test.slow();
+    const by = await changes(page, 0.7552, "smoke");
+    expect(by.over, JSON.stringify(by)).toBeLessThan(0.002);
+    await open(page, "&q=low");
+    await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toContain("smoke");
   });
 
   test("the pointer, or a finger, scatters the particles, which settle again; held still, nothing does", async ({ page, isMobile }) => {
@@ -561,7 +609,7 @@ test.describe("the look", () => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(String(e)));
     await open(page, "&q=med");
-    await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toEqual(["tone", "bloom", "grain", "vignette", "ao", "dof", "ca", "warp", "liquid", "haze", "streaks", "dirt"]);
+    await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toEqual(["tone", "bloom", "grain", "vignette", "ao", "dof", "ca", "warp", "liquid", "haze", "smoke", "streaks", "dirt"]);
     expect((await canvasStats(page)).spread).toBeGreaterThan(20);
     await open(page, "&q=low");
     await page.waitForTimeout(1000);

@@ -53,22 +53,16 @@ export function hazeOn(plumes: readonly Plume[], camera: PerspectiveCamera): See
     of its own that is caught in them, which is all there is to see of it before the dark. */
 export const HAZE = { bend: 0.3, speed: 2.6, glow: 0.09 };
 
-/** `hazeAt(uv, seen)`: how far what is seen at `uv` is moved, and how much the hot air there shows. Needs `hash12` (shaders.ts). */
+/** `hazeAt(uv, seen)`: how far what is seen at `uv` is moved, and how much the hot air there shows. Needs `hash12` and `farAt` (shaders.ts). */
 export const HAZE_GLSL = /* glsl */ `
   uniform vec4 uHazeFrom[${PLUMES}];
   uniform vec4 uHazeTo[${PLUMES}];
   uniform float uHaze[${PLUMES}];
-  uniform sampler2D tDepth;
-  uniform vec2 uRange;
   float eddy(vec2 p) {
     vec2 i = floor(p);
     vec2 f = p - i;
     f = f * f * (3.0 - 2.0 * f);
     return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), f.x), mix(hash12(i + vec2(0.0, 1.0)), hash12(i + 1.0), f.x), f.y) - 0.5;
-  }
-  float farAt(vec2 uv) {
-    float d = textureLod(tDepth, uv, 0.0).x;
-    return (uRange.x * uRange.y) / (uRange.y - d * (uRange.y - uRange.x));
   }
   vec3 hazeAt(vec2 uv, float aspect, float time) {
     vec2 shape = vec2(aspect, 1.0);

@@ -4,11 +4,12 @@ import { KEEP } from "./air";
 import { SCATTER, SCATTERS } from "./scatter";
 
 /* What is in the air of a section, each its own: embers over the grid, brake dust, the smoke lines of a wind tunnel,
-   rain. Two boxes of points travel with the camera and wrap round: a small one about the lens, out of focus where
-   it is near, and a large one that reaches back into the dark, so that there is a distance to look into. */
+   rain. Boxes of points travel with the camera and wrap round: a few large ones right by the lens, all out of focus, a
+   small box about it, and a large one that reaches back into the dark, so that there is a distance to look into. */
 
 /** The boxes: how wide each is (m), how large its points are (m), and how many it has. */
 export const MOTES = [
+  { box: 6, size: [0.03, 0.075], full: 90, light: 24 },
   { box: 9, size: [0.004, 0.014], full: 620, light: 160 },
   { box: 26, size: [0.014, 0.05], full: 5200, light: 480 },
 ] as const;
@@ -77,6 +78,8 @@ export function buildDust(light: boolean): Dust {
     geometry.setAttribute("position", new BufferAttribute(at, 3));
     geometry.setAttribute("kind", new BufferAttribute(kind, 1));
     const far = box > 20;
+    // Right by the lens there is nothing sharp: discs of light, all as wide as they are out of focus.
+    const by = box < 8;
     const material = new ShaderMaterial({
       name: "set:dust",
       transparent: true,
@@ -87,10 +90,10 @@ export function buildDust(light: boolean): Dust {
       blendDst: OneFactor,
       blendSrcAlpha: ZeroFactor,
       blendDstAlpha: OneFactor,
-      uniforms: { ...uniforms, ...SCATTER, uBox: { value: box }, uSize: { value: new Vector2(...size) }, uGlow: { value: far ? 2.2 : 1 }, uSeen: { value: far ? new Vector2(2.2, 4.5) : new Vector2(0.12, 0.5) } },
+      uniforms: { ...uniforms, ...SCATTER, uBox: { value: box }, uSize: { value: new Vector2(...size) }, uGlow: { value: far ? 2.2 : by ? 2.4 : 1 }, uDisc: { value: by ? 1 : 0 }, uSeen: { value: far ? new Vector2(2.2, 4.5) : by ? new Vector2(0.7, 1.4) : new Vector2(0.12, 0.5) } },
       vertexShader: /* glsl */ `
         attribute float kind;
-        uniform float uTime, uHeight, uRun, uSway, uFlicker, uBox, uGlow;
+        uniform float uTime, uHeight, uRun, uSway, uFlicker, uBox, uGlow, uDisc;
         uniform vec2 uGone, uSpeed, uSize, uSeen;
         uniform vec3 uEye;
         varying float vLight, vSoft, vWhite;
@@ -111,7 +114,8 @@ export function buildDust(light: boolean): Dust {
           float scale = projectionMatrix[1][1] * uHeight * 0.5 / d;
           float size = mix(uSize.x, uSize.y, kind * kind * kind);
           // Out of focus near the lens: bigger and thinner.
-          float blur = clamp(0.5 / d, 0.0, 1.2) * 0.022;
+          float blur = mix(clamp(0.5 / d, 0.0, 1.2) * 0.022, size, uDisc);
+          size = mix(size, 0.004, uDisc);
           float wide = max((size + blur) * scale, 1.4);
           gl_Position = projectionMatrix * mv;
           vec4 held = gl_Position;

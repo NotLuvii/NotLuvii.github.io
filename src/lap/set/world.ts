@@ -1,9 +1,10 @@
-import { type BufferAttribute, Color, Fog, Group, Mesh, MeshStandardMaterial, type Object3D, type PerspectiveCamera, Quaternion, type Scene, type Texture, Vector3, type WebGLRenderer } from "three";
+import { type BufferAttribute, Color, Fog, Group, Matrix4, Mesh, MeshStandardMaterial, type Object3D, type PerspectiveCamera, Quaternion, type Scene, type Texture, Vector3, type WebGLRenderer } from "three";
 import { lap } from "../../content";
 import { chapterAt, screensAt, SPANS, type StopId } from "../chapters";
 import type { Vec3 } from "../keyframes";
 import { type Plume, plumesOf } from "../look/haze";
 import { dropAt, isStay, LEAP, passageAt, plotAt, runAt } from "../look/passage";
+import { createSmokeDrift, type SmokeFrame } from "../look/smoke";
 import { rng } from "../random";
 import { isLight, type Tier } from "../tier";
 import { AIR, dissolve } from "./air";
@@ -27,6 +28,7 @@ import { buildSparks } from "./sparks";
 import { buildSpray } from "./spray";
 import { buildStream } from "./stream";
 import { buildThrough } from "./through";
+import { SHAPE } from "./wall";
 import { createWake, windFor } from "./wake";
 
 /* The lap's world: seven sets, along a road or one below the other. The car stays at the middle and they go by
@@ -49,6 +51,8 @@ export type World = {
   readonly pushed: boolean;
   /** The hot air behind the car, as it was last set. */
   readonly haze: readonly Plume[];
+  /** The smoke round it, as it was last set; none where there is none to see. */
+  readonly smoke: SmokeFrame | undefined;
   /** The floor's mirror, just before the scene draws. */
   before(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera): void;
   /** The car's model has come, with its shadow. It shows once `ready` has compiled its shaders. */
@@ -221,6 +225,10 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
     return { at: new Vector3().addScaledVector(right, across).addScaledVector(upward, n.at[1]), turn };
   };
   let haze: Plume[] = [];
+  const air_ = createSmokeDrift();
+  let smoke: SmokeFrame | undefined;
+  const screens = new Map(ids.map((id) => [id, group.getObjectByName(`screen:${id}`)] as const));
+  const clear = { to: new Matrix4(), half: [0.5 * SHAPE, 0.5] as const };
 
   return {
     group,
@@ -235,6 +243,9 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
     },
     get haze() {
       return haze;
+    },
+    get smoke() {
+      return smoke;
     },
     set(t, time, camera, { still, scroll, there = true, cut = false, raised = {}, face = [0, 0, 0], shift = 0, pointer }) {
       const { index, local } = chapterAt(t);
@@ -325,6 +336,19 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       places?.set({ t, time, dt: still || cut ? undefined : dt, head, keep, shade: seen * (1 - quiet) });
       // It blows the way the light on the car runs, harder behind a car that is launched.
       dust.set({ ...look.dust, amount: look.dust.amount * (1 - 0.9 * quiet), gust: launch.speed / 45, time, dt: still ? undefined : cut ? 0 : dt, camera, height: renderer.domElement.height, run, keep });
+      // It goes by as the car drives or falls, and thins out there, where the streaks of light are what is seen. By the
+      // finish it is as bright as the start lights make it.
+      const { wind: draught, beams, amount } = look.smoke;
+      const drifting = [draught, way.falls ? way.sets[0].y : 0, run] as const;
+      const drift = still ? air_.put(...drifting, time) : air_.step(...drifting, cut ? 0 : dt);
+      const hangs = amount * seen * (1 - 0.75 * way.flood) * (1 - 0.8 * quiet) * (0.25 + 0.75 * Math.min(1, lit)) * (1 - way.free) * (1 - way.inside);
+      const screen = screens.get(id);
+      const read = screen?.parent?.visible && screen.parent.parent?.visible;
+      if (read) {
+        screen.updateWorldMatrix(true, false);
+        clear.to.copy(screen.matrixWorld).invert();
+      }
+      smoke = hangs > 0.004 ? { amount: hangs, wind: draught, beams, color: look.hue, drift, keep, clear: read ? clear : undefined } : undefined;
       racing.set({
         color: line,
         bends: look.bends,

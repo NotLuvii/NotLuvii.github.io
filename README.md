@@ -106,13 +106,17 @@ There are two pages, and each links to the other:
   drawn into the 3D picture, where they curl and the liquid runs over them, and they are still the page's own text, links
   and buttons (`src/lap/panes.ts`, `src/lap/look/leaves.ts`). On a phone the words lie flat, and come and go in depth.
 - **Something in the air.** Each dark section has its own particles, near and far: embers, brake dust, wind, rain
-  and hanging dust (`src/lap/set/dust.ts`). The white paddock has none.
+  and hanging dust, and a few large ones right by the lens, out of focus (`src/lap/set/dust.ts`). The white paddock has none.
 - **The golden ratio.** On a wide screen the words have 38.2% of the width and the car stands at the middle of
   the other 61.8%; on a tall one it is the same upwards (`src/lap/framing.ts`). Type goes up by the ratio's
   square root.
 - **The look.** The passes over the scene are tone mapping, bloom, grain, vignette, ambient occlusion,
-  depth of field, chromatic aberration, a speed warp, the pointer's liquid, heat haze, streaks and lens dirt
+  depth of field, chromatic aberration, a speed warp, the pointer's liquid, heat haze, smoke, streaks and lens dirt
   (`src/lap/look/`).
+- **Smoke in the light.** Thin smoke hangs behind the car in every dark section, seen only where three beams of the
+  section's colour fall through it; the rest stays black. It is a volume the car stands in, not a picture of one: it is
+  found in a picture a quarter of the size, from the lens to whatever the depth says is there (`src/lap/look/smoke-pass.ts`).
+  The pointer pushes it aside, and none lies over a recording.
 - **Heat, light and air.** The air shimmers behind the exhausts and over glowing brakes, and bends only what is behind it
   (`src/lap/look/haze.ts`). Soft shadow gathers where the car's parts meet, found from the picture's depth, on the medium
   and high tiers (`src/lap/look/ao.ts`); phones keep the shading baked into the car. Light seeps through the car's paint and
@@ -147,7 +151,7 @@ Add these to the lap's address, for example `/?chapter=pit-lane&perf`.
 | `?q=min`, `low`, `lean`, `med` or `high` | Sets the quality tier, and leaves it there |
 | `?clean` | Hides the words, the header and the strip, for a clear picture of the scene |
 | `?perf` | Shows frames a second (the screen's refreshes, not the lap's drawn frames), and logs the start-up times |
-| `?fx=tone,bloom` or `?fx=none` | Draws with only these passes (`tone`, `bloom`, `grain`, `vignette`, `ao`, `dof`, `ca`, `warp`, `liquid`, `haze`, `streaks`, `dirt`), or none |
+| `?fx=tone,bloom` or `?fx=none` | Draws with only these passes (`tone`, `bloom`, `grain`, `vignette`, `ao`, `dof`, `ca`, `warp`, `liquid`, `haze`, `smoke`, `streaks`, `dirt`), or none |
 | `?grade=none` | Leaves each chapter's finish (contrast, colour, bloom) neutral |
 | `?still` | Stops time: no grain, particles or breathing between frames, and no wake behind the pointer |
 | `?pages=css` | Leaves the words' pages to CSS where the browser could draw them into the picture |

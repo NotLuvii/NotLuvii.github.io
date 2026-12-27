@@ -14,6 +14,15 @@ export const FULLSCREEN_VERT = /* glsl */ `
     gl_Position = vec4(position.xy, 0.0, 1.0);
   }`;
 
+/** `farAt(uv)`: how far off what the picture shows there is, in metres. */
+export const FAR_AT = /* glsl */ `
+  uniform sampler2D tDepth;
+  uniform vec2 uRange;
+  float farAt(vec2 uv) {
+    float d = textureLod(tDepth, uv, 0.0).x;
+    return (uRange.x * uRange.y) / (uRange.y - d * (uRange.y - uRange.x));
+  }`;
+
 /** Narkowicz's ACES fit, linear sRGB to display, the sRGB transfer, and a cheap hash for noise. */
 export const COMMON = /* glsl */ `
   vec3 acesFit(vec3 x) {

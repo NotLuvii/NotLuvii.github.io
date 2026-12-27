@@ -1,6 +1,6 @@
 import { chapters, checkerCopy, details, found, labels, lap, pit, pitRecorded, site, type Found } from "../../content";
 import { checkerCard, esc, headOf, link, pitStill, stillSize, totals } from "../../render";
-import { sizesTag } from "../render";
+import { long, sizesTag } from "../render";
 import { type Beat, beatsOf, indexOf, nextOf, type PartKey, placeOf, PROJECTS } from "./beats";
 
 /* A project's own page, written from src/content.ts at build time: real text, in order, that reads without JavaScript.
@@ -78,7 +78,7 @@ function words(id: string, b: Beat): string {
     case "name":
       return `
       <p class="which">${esc(lap.project)} ${indexOf(id) + 1} ${esc(lap.of)} ${PROJECTS.length}</p>
-      <h1 class="title project" id="title">${esc(p.name)}</h1>
+      <h1 class="title project"${long(p.name)} id="title">${esc(p.name)}</h1>
       <p class="kind">${esc(p.kind)}</p>`;
     case "what":
       return `${f.headline ? `
@@ -130,7 +130,7 @@ function words(id: string, b: Beat): string {
       const n = nextOf(id);
       return `
       <h2 class="which">${esc(lap.page.next)}</h2>
-      <p class="title project"><a class="on-to" href="${n.id}.html">${esc(n.name)}</a></p>
+      <p class="title project"${long(n.name)}><a class="on-to" href="${n.id}.html">${esc(n.name)}</a></p>
       <p class="kind">${esc(n.kind)}</p>
       <p class="links"><a class="pill" href="./#${id}" data-back>${esc(lap.page.back)}</a></p>`;
     }

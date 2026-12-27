@@ -660,7 +660,11 @@ html[data-live] .panel[data-side="foot"] {
   gap: 0.382rem;
 }
 .panel[data-side="foot"]::before {
-  background: linear-gradient(0deg, rgba(var(--shade), 0.8), rgba(var(--shade), 0.7) calc(var(--map-h) + 8.5rem), rgba(var(--shade), 0) calc(var(--map-h) + 18rem));
+  background: linear-gradient(0deg, rgba(var(--shade), 0.8), rgba(var(--shade), 0.7) calc(var(--map-h) + 8.5rem + var(--more, 0rem)), rgba(var(--shade), 0) calc(var(--map-h) + 18rem + var(--more, 0rem)));
+}
+/* One of two lines stands a line higher. */
+.panel[data-side="foot"]:has([data-long]) {
+  --more: 5.5rem;
 }
 /* The page the words are on: as laid out until the lap runs, and then a sheet over the whole screen that turns in depth
    (src/lap/pages.ts, whose LENS_PX the perspective is). */

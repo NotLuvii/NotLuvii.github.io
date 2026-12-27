@@ -270,7 +270,8 @@ export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promis
   if (want && place.straight && wake()) void apply();
   addEventListener("pagehide", () => {
     if (!ctx && !place.straight) return;
-    leavePlace(visit, tapes ? { lap: tapes.lap.currentTime, ...(tapes.paddock && { paddock: tapes.paddock.currentTime }) } : {}, Date.now(), want && ctx?.state === "running");
+    // One left again before its sound came on passes on that it was playing.
+    leavePlace(visit, tapes ? { lap: tapes.lap.currentTime, ...(tapes.paddock && { paddock: tapes.paddock.currentTime }) } : {}, Date.now(), want && (ctx?.state === "running" || place.straight));
   });
   // The browser may bring this page back as it was left: the song and the choice have gone on without it.
   addEventListener("pageshow", (e) => {

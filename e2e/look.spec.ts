@@ -768,7 +768,7 @@ test.describe("the look", () => {
     });
   }
 
-  test("a new pixel ratio (browser zoom, another screen) redraws at full sharpness", async ({ page, context }, info) => {
+  test("a new pixel ratio (browser zoom, another screen) redraws as sharp as the tier draws", async ({ page, context }, info) => {
     test.skip(info.project.name !== "desktop", "the screen's pixel ratio is emulated on the desktop project");
     await open(page, "&q=med");
     const buffer = () => page.evaluate(() => [(document.getElementById("gl") as HTMLCanvasElement).width, innerWidth]);
@@ -776,7 +776,8 @@ test.describe("the look", () => {
     // The window moves to a 1.5× screen: the CSS size stays the same, so no resize event fires.
     const cdp = await context.newCDPSession(page);
     await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1.5, mobile: false });
-    await expect.poll(buffer, { timeout: 15_000 }).toEqual([2160, 1440]);
+    // Not at all of its 2160: no more pixels than 1920×1200, at q=med.
+    await expect.poll(buffer, { timeout: 15_000 }).toEqual([1920, 1440]);
     // Browser zoom to 200% on that screen: the CSS size halves and the ratio doubles (capped at q=med's 1.5).
     await cdp.send("Emulation.setDeviceMetricsOverride", { width: 720, height: 450, deviceScaleFactor: 3, mobile: false });
     await expect.poll(buffer, { timeout: 15_000 }).toEqual([1080, 720]);

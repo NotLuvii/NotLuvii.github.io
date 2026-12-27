@@ -29,6 +29,9 @@ type Why = { part: string; name: string; text: string };
 /** The lines from a panel's labels to the car (pins.ts draws them), one for each. */
 const leaders = (n: number) => `<svg class="leaders" data-leaders aria-hidden="true">${'<path/><circle r="4"/>'.repeat(n)}</svg>`;
 
+/** Marks a project's name that takes two lines, so that what darkens the picture behind it reaches the line above it. */
+export const long = (name: string) => (name.length > 20 ? " data-long" : "");
+
 /** The side of the screen a panel stands on. A project's name stands along the foot, under the whole of the car, and
     what is said about it at the left of the part, which has the middle; elsewhere, the side its shot leaves free. */
 export function sideOf(stop: StopId, beat: number): "left" | "right" | "whole" | "foot" | "beside" {
@@ -99,7 +102,7 @@ function tool(c: Chapter, i: number) {
         html: `${i === 0 ? `
       <h2 class="visually-hidden">${esc(lap.acts[0].label)}</h2>` : ""}
       ${nth(i)}
-      <h3 id="${id}-title" class="title project" data-name>${esc(c.name)}</h3>
+      <h3 id="${id}-title" class="title project"${long(c.name)} data-name>${esc(c.name)}</h3>
       <div class="named"><p class="kind">${esc(join(c.kind, c.year))}</p>${goes(id)}</div>`,
       },
       {
@@ -132,7 +135,7 @@ function pitLane() {
       project: p.id,
       html: `
       ${nth(chapters.length + i)}
-      <h3${i === 0 ? ` id="pit-lane-title"` : ""} class="title project" data-name>${esc(p.title)}</h3>
+      <h3${i === 0 ? ` id="pit-lane-title"` : ""} class="title project"${long(p.title)} data-name>${esc(p.title)}</h3>
       <div class="named"><p class="kind">${esc(join(p.kind, p.year, p.note))}</p>${goes(p.id)}</div>`,
     },
     {

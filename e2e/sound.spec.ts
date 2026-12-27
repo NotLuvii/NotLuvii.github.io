@@ -213,14 +213,46 @@ test.describe("the sound itself", () => {
     await page.goto(LAP);
     await running(page);
     await startSound(page);
-    await page.reload();
+    // In a tab of its own: another visit.
+    const again = await page.context().newPage();
+    await again.goto(LAP);
+    await running(again);
+    await expect(again.locator("[data-entry]")).toBeHidden();
+    await expect(again.locator("[data-sound]")).toHaveAttribute("aria-pressed", "true");
+    expect((await sound(again)).state).toBe("none");
+    const v = again.viewportSize()!;
+    await again.mouse.click(v.width / 2, v.height / 2);
+    await expect.poll(async () => (await sound(again)).state, { timeout: 15_000 }).toBe("running");
+  });
+
+  test("from one page straight to the next sound goes on, and by the next press where the browser holds it", async ({ page }, info) => {
+    await page.goto(LAP);
     await running(page);
-    await expect(page.locator("[data-entry]")).toBeHidden();
+    await startSound(page);
+    // By a link, as a visitor goes: the browser lets a page play that something pressed on the last one led to.
+    const follow = (to: string) => page.evaluate((to) => { document.body.insertAdjacentHTML("beforeend", `<a id="go" href="${to}" style="position:fixed;inset:0;z-index:999">go</a>`); }, to).then(() => page.locator("#go").click());
+    await follow("/lap-delta.html?force3d&still&q=min");
+    await expect(page).toHaveURL(/lap-delta/);
     await expect(page.locator("[data-sound]")).toHaveAttribute("aria-pressed", "true");
-    expect((await sound(page)).state).toBe("none");
-    const v = page.viewportSize()!;
-    await page.mouse.click(v.width / 2, v.height / 2);
+    await follow(LAP);
+    await expect(page).not.toHaveURL(/lap-delta/);
+    await running(page);
+    await expect(page.locator("[data-sound]")).toHaveAttribute("aria-pressed", "true");
+    // The phone's browser holds sound back until something is pressed on the page itself.
+    if (info.project.name === "phone") await page.mouse.click(200, 300);
     await expect.poll(async () => (await sound(page)).state, { timeout: 15_000 }).toBe("running");
+  });
+
+  test("turned off on one page, sound stays off on the next", async ({ page }) => {
+    await page.goto(LAP);
+    await running(page);
+    await startSound(page);
+    await page.locator("[data-sound]").click();
+    await page.goto("/lap-delta.html?force3d&still&q=min");
+    await expect(page.locator("[data-sound]")).toHaveAttribute("aria-pressed", "false");
+    await page.goto(LAP);
+    await running(page);
+    expect((await sound(page)).state).toBe("none");
   });
 
   test("rapid toggling ends in the last state, with one context and one set of music", async ({ page }) => {

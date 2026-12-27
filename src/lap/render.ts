@@ -1,5 +1,5 @@
 import { about, atWork, chapters, checkerCopy, education, greeting, labels, lap, pit, pitRecorded, roles, site, type Chapter, type PitProject, type Role } from "../content";
-import { checkerCard, entry, esc, link, pitStill, renderHead, stillSize, totals } from "../render";
+import { aboutProject, checkerCard, entry, esc, link, notesOf, pitStill, renderHead, stepsOf, stillSize, totals } from "../render";
 import { beatAt, BEATS, globalT, isName, panelFrom, SPANS, type StopId } from "./chapters";
 import { PATH } from "./path";
 
@@ -21,7 +21,7 @@ const stopIndex = (id: StopId) => lap.stops.findIndex((s) => s.id === id);
 const join = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(", ");
 
 /** A panel's words, and the id of the place they make on the page (for links to it). */
-type Beat = { html: string; id?: string; why?: Why; lines?: number };
+type Beat = { html: string; id?: string; why?: Why; lines?: number; /** The project it is about: a press on it opens that one's sheet (pick.ts). */ project?: string };
 /** Why a part of the car stands in front of a panel's subject: a line of words, with a line to the part. */
 type Why = { part: string; name: string; text: string };
 /** The lines from a panel's labels to the car (pins.ts draws them), one for each. */
@@ -43,7 +43,7 @@ function stop(id: StopId, beats: Beat[], sheets = "", labelledBy = `${id}-title`
   <section class="stop stop-${id}" id="${id}" data-stop="${stopIndex(id)}" style="--span:${SPANS[id]}" aria-labelledby="${labelledBy}">${beats
     .map(
       (b, i) => `
-    <div class="stick"${b.id ? ` id="${b.id}"` : ""}${id === "pit-lane" ? ` style="flex-grow:${+(panelFrom(id, i + 1) - panelFrom(id, i)).toFixed(3)}"` : ""}><div class="panel" data-side="${sideOf(id, i)}"><div class="page"><div class="words">${b.html}${b.why ? `
+    <div class="stick"${b.id ? ` id="${b.id}"` : ""}${id === "pit-lane" ? ` style="flex-grow:${+(panelFrom(id, i + 1) - panelFrom(id, i)).toFixed(3)}"` : ""}><div class="panel" data-side="${sideOf(id, i)}"${b.project ? ` data-project="${b.project}-details"` : ""}><div class="page"><div class="words">${b.html}${b.why ? `
       <p class="why" data-part="${b.why.part}"><strong>${esc(b.why.name)}:</strong> ${esc(b.why.text)}</p>` : ""}
     </div></div>${b.why || b.lines ? leaders(b.lines ?? 1) : ""}</div></div>`
     )
@@ -75,13 +75,25 @@ function grid() {
   ]);
 }
 
-/** How a tool works: its three moments with their pictures, how it was recorded, and its code. */
+/** A project explained in full: what it is and what for, `shows` (its pictures), how it works, how it was checked,
+    what it can't do and what it is built with. Its links stay in sight with the way out. */
+function explained(p: { id: string; name: string; kind: string; lede: string; limitation: string; recorded: string; links: string; tryIt?: boolean }, shows: string) {
+  return `
+    <dialog class="sheet wide deep" id="${p.id}-details" aria-labelledby="${p.id}-details-title">
+      <header class="deep-head">
+        <h2 id="${p.id}-details-title" class="title" tabindex="-1">${esc(p.name)}</h2>
+        <p class="kind">${esc(p.kind)}</p>
+      </header>
+      <div class="deep-about"><p class="lede">${esc(p.lede)}</p>${aboutProject(p.id)}</div>${shows}${stepsOf(p.id, 3)}${notesOf(p.id, 3, p.limitation)}
+      <p class="fine">${esc(p.recorded)}</p>
+      <div class="deep-foot"><p class="links">${p.links}</p><p class="actions">${p.tryIt ? opens("try", checkerCopy.title, "pill primary") : ""}<button type="button" class="pill sheet-close" data-close>${esc(lap.close)}</button></p></div>
+    </dialog>`;
+}
+
 function workings(c: Chapter) {
-  return sheet(
-    `${c.id}-details`,
-    c.name,
+  return explained(
+    { ...c, kind: join(c.kind, c.year), recorded: `${c.recorded}${c.credit ? ` ${c.credit}` : ""}`, links: links(c) },
     `
-      <p>${esc(c.lede)}</p>
       <ol class="moments">${c.moments
         .map((m, i) => {
           const [w, h] = stillSize(c, i);
@@ -89,11 +101,7 @@ function workings(c: Chapter) {
         <li><img src="sequences/${c.sequence}/still-${i + 1}.webp" width="${w}" height="${h}" alt="${esc(m.alt)}" loading="lazy" decoding="async"><h3>${esc(m.title)}</h3><p>${esc(m.text)}</p></li>`;
         })
         .join("")}
-      </ol>
-      <p class="limit"><strong>${esc(labels.knownLimitation)}.</strong> ${esc(c.limitation)}</p>
-      <p class="fine">${esc(c.recorded)}${c.credit ? ` ${esc(c.credit)}` : ""}</p>
-      <p class="links">${links(c)}</p>`,
-    " wide"
+      </ol>`
   );
 }
 const links = (p: Pick<PitProject, "links">) => (p.links ?? []).map((l) => link(l.label, l.href)).join("");
@@ -112,13 +120,15 @@ function tool(c: Chapter, i: number) {
     id,
     [
       {
+        project: id,
         html: `${i === 0 ? `
       <h2 class="visually-hidden">${esc(lap.acts[0].label)}</h2>` : ""}
       ${nth(i)}
       <h3 id="${id}-title" class="title project" data-name>${esc(c.name)}</h3>
-      <p class="kind">${esc(join(c.kind, c.year))}</p>`,
+      <div class="named"><p class="kind">${esc(join(c.kind, c.year))}</p>${opens(`${id}-details`, lap.details)}</div>`,
       },
       {
+        project: id,
         why: lap.car.why[id as keyof typeof lap.car.why],
         html: `
       <p class="which" data-name>${esc(c.name)}</p>
@@ -127,6 +137,7 @@ function tool(c: Chapter, i: number) {
       <p class="actions">${opens(`${id}-details`, lap.details)}</p>`,
       },
       {
+        project: id,
         html: `${c.sequence === "traffic" ? totals() : ""}
       ${c.sequence === "traffic" ? "" : `<p class="which" data-name>${esc(c.name)}</p>
       `}<h4 class="subtitle">${esc(lap.limits)}</h4>
@@ -144,12 +155,14 @@ function pitLane() {
   const beats = (p: PitProject, i: number): Beat[] => [
     {
       id: p.id,
+      project: p.id,
       html: `
       ${nth(chapters.length + i)}
       <h3${i === 0 ? ` id="pit-lane-title"` : ""} class="title project" data-name>${esc(p.title)}</h3>
-      <p class="kind">${esc(join(p.kind, p.year, p.note))}</p>`,
+      <div class="named"><p class="kind">${esc(join(p.kind, p.year, p.note))}</p>${opens(`${p.id}-details`, lap.details)}</div>`,
     },
     {
+      project: p.id,
       why: (lap.car.whyPit as Record<string, Why>)[p.id],
       html: `
       <p class="which" data-name>${esc(p.title)}</p>
@@ -159,16 +172,10 @@ function pitLane() {
     },
   ];
   const details = (p: PitProject, i: number) =>
-    sheet(
-      `${p.id}-details`,
-      p.title,
+    explained(
+      { ...p, name: p.title, kind: join(p.kind, p.year, p.note), lede: p.summary, recorded: pitRecorded, links: links(p) },
       `
-      <p>${esc(p.summary)}</p>
-      <figure>${pitStill(i)}<figcaption>${esc(p.shows)}</figcaption></figure>
-      <p class="limit"><strong>${esc(labels.knownLimitation)}.</strong> ${esc(p.limitation)}</p>
-      <p class="fine">${esc(pitRecorded)}</p>
-      <p class="links">${links(p)}</p>`,
-      " wide"
+      <figure>${pitStill(i)}<figcaption>${esc(p.shows)}</figcaption></figure>`
     );
   return stop("pit-lane", pit.flatMap(beats), checkerSheet() + pit.map(details).join(""));
 }

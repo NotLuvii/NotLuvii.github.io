@@ -279,6 +279,18 @@ test.describe("the story", () => {
     await ctx.close();
   });
 
+  test("each project opens into its full explanation, and what comes after it keeps its place", async ({ page }) => {
+    await page.goto(BASIC);
+    await expect(page.locator("details.deep")).toHaveCount(6);
+    for (const id of ["f1-simulator", "stock-predict"]) {
+      const d = page.locator(`#${id} details.deep`);
+      await d.locator("summary").click();
+      await expect(d.locator(".steps > li").first()).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    }
+    expect(await axe(page)).toEqual([]);
+  });
+
   test("passes axe", async ({ page }) => {
     await page.goto(BASIC, { waitUntil: "networkidle" });
     expect(await axe(page)).toEqual([]);

@@ -1,3 +1,4 @@
+import { pickAt } from "./pick";
 import { createTrail, ribbon, smooth, TRAIL, widths } from "./trail";
 
 /* A cursor for mice, trackpads and pens: a dot where the pointer is, a ring that comes after it and grows over what
@@ -37,11 +38,11 @@ function spot(doc: Document, color: string): HTMLCanvasElement {
   return c;
 }
 
-/** What a ring over this element should be: a link or button grows it, a text field hides it. */
+/** What a ring over this element should be: a link or button, or a project on show, grows it, a text field hides it. */
 export function stateOver(el: Element | null): "" | "link" | "text" {
   if (!el) return "";
   if (el.closest("input, textarea, select, [contenteditable]:not([contenteditable=false])")) return "text";
-  if (el.closest("a[href], button, label, summary, [role=button]")) return "link";
+  if (el.closest("a[href], button, label, summary, [role=button]") || pickAt(el)) return "link";
   return "";
 }
 

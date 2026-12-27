@@ -1,4 +1,4 @@
-import { about, atWork, chapters, checkerCopy, counter, education, footer, greeting, labels, lap, more, pit, pitRecorded, roles, site, thread, type Chapter, type CheckKind, type PitProject, type Project } from "./content";
+import { about, atWork, chapters, checkerCopy, counter, details, education, footer, greeting, labels, lap, more, pit, pitRecorded, roles, site, thread, type Chapter, type CheckKind, type PitProject, type Project } from "./content";
 
 /** Escape text for HTML. */
 export const esc = (s: string) =>
@@ -31,6 +31,28 @@ function opening() {
   <p class="scroll-hint" aria-hidden="true">${esc(labels.scroll)}</p>
 </section>`;
 }
+
+/** What a project is for, in full. */
+export const aboutProject = (id: string) => details[id].about.map((p) => `<p>${esc(p)}</p>`).join("");
+/** How it works, a step at a time, under headings of the given level. */
+export const stepsOf = (id: string, level: 3 | 4) => `
+      <h${level} class="deep-title">${esc(lap.steps)}</h${level}>
+      <ol class="steps">${details[id].steps.map((s) => `<li><h${level + 1}>${esc(s.title)}</h${level + 1}><p>${esc(s.text)}</p></li>`).join("")}</ol>`;
+/** How it was checked, what it can't do (`first`: its main limitation, where that isn't said beside it) and what it is built with. */
+export function notesOf(id: string, level: 3 | 4, first?: string) {
+  const d = details[id];
+  const limits = [...(first ? [first] : []), ...d.limits];
+  const note = (title: string, body: string, cls = "") => `<div class="note${cls}"><h${level} class="deep-title">${esc(title)}</h${level}>${body}</div>`;
+  return `
+      <div class="notes">${d.checked ? note(lap.checked, `<p>${esc(d.checked)}</p>`) : ""}${limits.length ? note(limits.length > 1 ? lap.alsoLimits : labels.knownLimitation, limits.length > 1 ? `<ul class="points">${limits.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : `<p>${esc(limits[0])}</p>`, " limits") : ""}${note(lap.built, `<p>${esc(d.built.join(", "))}</p>`)}</div>`;
+}
+/** The same on the basic page: closed until it is asked for, and open to a page search. */
+const deep = (id: string, level: 3 | 4) => `
+  <details class="deep">
+    <summary>${esc(lap.details)}</summary>
+    <div class="deep-body">${aboutProject(id)}${stepsOf(id, level)}${notesOf(id, level)}
+    </div>
+  </details>`;
 
 /** Each sequence's still sizes, from its manifest (set by the build before rendering). */
 export type StillSizes = Record<string, [number, number][]>;
@@ -132,7 +154,7 @@ function chapter(c: Chapter, index: number) {
   </div>
   ${c.sequence === "traffic" ? totals() : ""}
   <p class="recorded">${esc(c.recorded)}${c.credit ? ` ${esc(c.credit)}` : ""}</p>
-  <p class="limit"><span class="limit-label">${esc(labels.knownLimitation)}</span> ${esc(c.limitation)}</p>
+  <p class="limit"><span class="limit-label">${esc(labels.knownLimitation)}</span> ${esc(c.limitation)}</p>${deep(c.id, 3)}
 </article>`;
 }
 
@@ -162,7 +184,7 @@ function pitProject(p: PitProject, i: number) {
       <figure>${pitStill(i)}<figcaption>${esc(p.shows)}</figcaption></figure>
       <div class="tool-words">${entry(p)}
         <p class="limit"><span class="limit-label">${esc(labels.knownLimitation)}</span> ${esc(p.limitation)}</p>
-      </div>${p.tryIt ? checker() : ""}
+      </div>${deep(p.id, 4)}${p.tryIt ? checker() : ""}
     </li><!--/tool-->`;
 }
 

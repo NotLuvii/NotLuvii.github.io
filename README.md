@@ -28,6 +28,10 @@ There are two pages, and each links to the other:
 - **One short thing at a time.** Each chapter is a few panels (`src/lap/chapters.ts`), and each shows only
   while its own shot does (`src/lap/panels.ts`). What is longer is one click away in a sheet, and all of it is
   always in the page's HTML.
+- **Every project opens.** A press on a project's name, the car or its screen (`src/lap/pick.ts`), or its button, opens it in
+  full: what it is for, how it works step by step, how it was checked, what it can't do and what it is built with. The
+  basic page has the same words, closed until asked for. They are `details` in `src/content.ts`, each one from the
+  project's own repository.
 - **Projects, then experience.** The lap has two halves, and says which it is in: each one's name fills the screen as
   the car falls into it, then goes up beside the wordmark (`src/lap/acts.ts`), and the strip along the foot groups its
   bars the same way. Every project opens with its number, its name and what kind of thing it is.

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { about, atWork, chapters, checkerCopy, education, greeting, lap, pit, pitRecorded, roles, site } from "../src/content";
+import { about, atWork, chapters, checkerCopy, education, greeting, lap, pit, pitRecorded, roles, site, details } from "../src/content";
 import { BEATS, SPANS, type StopId } from "../src/lap/chapters";
 import { startId } from "../src/lap/flags";
 import { renderLapBody, renderLapHead, setAssetSizes, sideOf } from "../src/lap/render";
@@ -127,9 +127,29 @@ describe("the lap page as written at build time", () => {
     }
   });
 
+  it("every project opens from its name, and from what it does", () => {
+    for (const p of [...chapters, ...pit]) {
+      const id = `${p.id}-details`;
+      const mine = [...body.matchAll(/<div class="panel"[^>]* data-project="([^"]+)">[\s\S]*?(?=<div class="stick"|<dialog|<\/section>)/g)].filter((m) => m[1] === id).map((m) => m[0]);
+      expect(mine.length, id).toBeGreaterThanOrEqual(2);
+      for (const html of mine.slice(0, 2)) expect(html, id).toContain(`data-opens="${id}"`);
+    }
+    // Nothing else is one: a press on the paddock's picture opens nothing.
+    expect(new Set([...body.matchAll(/data-project="([^"]+)"/g)].map((m) => m[1])).size).toBe(chapters.length + pit.length);
+  });
+
+  it("each project's sheet explains it in full, from content.ts", () => {
+    for (const p of [...chapters, ...pit]) {
+      const html = body.match(new RegExp(`<dialog class="sheet wide deep" id="${p.id}-details"[\\s\\S]*?</dialog>`))![0];
+      const d = details[p.id];
+      for (const w of [...d.about, ...d.steps.flatMap((s) => [s.title, s.text]), ...(d.checked ? [d.checked] : []), p.limitation, ...d.limits, d.built.join(", ")]) expect(html, p.id).toContain(esc(w));
+      for (const l of p.links ?? []) expect(html, p.id).toContain(`href="${esc(l.href)}"`);
+    }
+  });
+
   it("each tool's sheet shows how it works: its moments with their pictures, sized", () => {
     for (const c of chapters) {
-      const html = body.match(new RegExp(`<dialog class="sheet wide" id="${c.id}-details"[\\s\\S]*?</dialog>`))![0];
+      const html = body.match(new RegExp(`<dialog class="sheet wide deep" id="${c.id}-details"[\\s\\S]*?</dialog>`))![0];
       c.moments.forEach((m) => expect(html).toContain(`alt="${esc(m.alt)}"`));
       expect(html.match(/<img [^>]*width="\d+" height="\d+"[^>]*loading="lazy"/g)).toHaveLength(c.moments.length);
     }
@@ -137,7 +157,7 @@ describe("the lap page as written at build time", () => {
 
   it("each pit project's sheet has its picture, what it shows, its limitation and how it was recorded", () => {
     pit.forEach((p, i) => {
-      const html = body.match(new RegExp(`<dialog class="sheet wide" id="${p.id}-details"[\\s\\S]*?</dialog>`))![0];
+      const html = body.match(new RegExp(`<dialog class="sheet wide deep" id="${p.id}-details"[\\s\\S]*?</dialog>`))![0];
       expect(html).toContain(`src="sequences/pit/still-${i + 1}.webp"`);
       for (const w of [p.alt, p.shows, p.limitation, pitRecorded]) expect(html).toContain(esc(w));
     });
@@ -167,13 +187,13 @@ describe("the lap page as written at build time", () => {
     const count = (s: string) => s.split(/\s+/).length;
     chapters.forEach((c) => {
       expect(panels(c.id)[1]).toContain(`<p class="lede">${esc(c.short)}</p>`);
-      const sheet = body.match(new RegExp(`<dialog class="sheet wide" id="${c.id}-details"[\\s\\S]*?</dialog>`))![0];
+      const sheet = body.match(new RegExp(`<dialog class="sheet wide deep" id="${c.id}-details"[\\s\\S]*?</dialog>`))![0];
       for (const w of [c.lede, c.limitation]) expect(sheet).toContain(esc(w));
       for (const w of [c.short, c.shortLimit]) expect(count(w), w).toBeLessThanOrEqual(17);
     });
     pit.forEach((p, i) => {
       expect(panels("pit-lane")[2 * i + 1]).toContain(`<p class="lede">${esc(p.short)}</p>`);
-      expect(body.match(new RegExp(`<dialog class="sheet wide" id="${p.id}-details"[\\s\\S]*?</dialog>`))![0]).toContain(esc(p.summary));
+      expect(body.match(new RegExp(`<dialog class="sheet wide deep" id="${p.id}-details"[\\s\\S]*?</dialog>`))![0]).toContain(esc(p.summary));
       expect(count(p.short), p.short).toBeLessThanOrEqual(17);
     });
     for (const w of [...Object.values(lap.car.why), ...Object.values(lap.car.whyPit)]) expect(count(w.text), w.text).toBeLessThanOrEqual(12);

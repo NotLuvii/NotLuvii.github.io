@@ -239,6 +239,114 @@ export const pit: PitProject[] = [
 /** How the pit lane's projects were recorded. */
 export const pitRecorded = `Recorded from each project’s ${BRANCH} branch, running locally, December 2026.`;
 
+/** A project in full, for whoever opens it. Every fact is from its repository: its README, its code or its tests. */
+export type Detail = {
+  /** What it is for, and what it gives you. */
+  about: string[];
+  /** How it works, in the order it happens. */
+  steps: { title: string; text: string }[];
+  /** How it is known to work. */
+  checked?: string;
+  /** What else it can't do, after its main limitation. */
+  limits: string[];
+  built: string[];
+};
+
+export const details: Record<string, Detail> = {
+  "f1-simulator": {
+    about: [
+      "A result only tells you how a driver did in the car they had. This separates the two, so any driver can be put in a car they never raced.",
+      "Pick the drivers, their cars, a circuit and the weather. It gives the odds that each one wins, reaches the podium or retires, and replays one of the races on a map or from inside a car. It all runs in the browser, with no server.",
+    ],
+    steps: [
+      { title: "Separate the driver from the car", text: "Over 40,000 race and qualifying results become scores for where each driver finished in that field. A regression with more than 4,400 terms splits every score between the driver, the car, the team, age and experience. Teammates share a car, so comparing them is what tells the two apart." },
+      { title: "Rate them for rain, and for each era", text: "83 wet races give drivers a rating in the rain. They also get one for how well they suited each of 15 generations of F1 car. For a generation they never raced in, it’s estimated from the most similar ones they did." },
+      { title: "Measure the circuits", text: "Each of the 39 circuits has its own lap time, pit lane loss, tyre wear and chance of rain, and a measure of how hard it is to overtake there." },
+      { title: "Run the race, lap by lap", text: "Qualifying, the start, fuel, tyres, traffic, pit stops, safety cars, rain, crashes and breakdowns. Then it runs the whole race again, a thousand times unless you choose otherwise, and counts how often each result came up." },
+    ],
+    checked: "I compared it with eight real pairs of teammates, in the cars they shared. How often one finished ahead of the other came within 4.7 percentage points of the real season, on average. Its tests also give it made-up seasons with known answers and check that it finds them.",
+    limits: [
+      "Ratings from the 1950s are the least certain, because the data names a car’s maker and not the team that entered it.",
+      "How the 15 generations of car differ is a judgment call, written down in the code so it can be argued with.",
+    ],
+    built: ["Python", "NumPy", "pandas", "SciPy", "Streamlit", "JavaScript", "Web Workers", "three.js", "Blender"],
+  },
+  "lap-delta": {
+    about: [
+      "Two qualifying laps can end thousandths of a second apart and still be driven differently. This shows where each driver was faster, and what they did to be.",
+      "It covers 21 circuits of the 2026 season. The laps are saved as small files, so the comparison runs in the browser, with no server.",
+    ],
+    steps: [
+      { title: "Put both laps on one line", text: "A car’s position arrives only a few times a second. Every lap is placed on one line round the circuit, so 300 m into the lap is the same spot for both drivers." },
+      { title: "Set the clocks", text: "Each car’s telemetry clock is slightly out. Every car crosses the timing lines at the same places, so the clocks are moved until they agree with the official times. A lap that is still more than 0.12 s out is left out." },
+      { title: "Cut the lap at its corners", text: "It’s cut at its fastest points, so each piece holds a corner, its braking and its exit. What’s left is a subtraction: who gained there, and how much." },
+      { title: "Find the reason", text: "It looks for later braking, more speed at the slowest point, full throttle sooner, and more speed in or out. A difference under 15 m or 3 km/h is never given as a reason, because the data can’t tell it apart." },
+    ],
+    checked: "Its tests run the alignment and the comparison on made-up laps with known answers. Each real lap is also fitted to its three official sector times, so the gap is exact at the end of every sector.",
+    limits: ["It compares each driver’s best lap only. Two rounds of 2026 are left out, because their corner positions aren’t published."],
+    built: ["React", "TypeScript", "Vite", "Vitest", "Python"],
+  },
+  "vehicle-counter": {
+    about: [
+      "Give it a traffic video and it counts the cars, buses and trucks. Counting this way makes mistakes, so it also gives you a report to check the count with.",
+      "The report plays the video with a box on each vehicle, shows the totals as they grow, and keeps a log with a picture of every vehicle it counted.",
+    ],
+    steps: [
+      { title: "Find them", text: "YOLOv8 looks at each frame of the video and marks every car, bus and truck it sees." },
+      { title: "Follow them", text: "DeepSORT links those marks from one frame to the next, so each vehicle keeps one ID as it moves. It holds on to a vehicle it has lost sight of for up to 30 frames." },
+      { title: "Count them once", text: "Each confirmed ID is counted once, under the type it was first confirmed as. There’s no line to cross: every vehicle tracked anywhere in the picture counts." },
+      { title: "Say where it may be wrong", text: "The log flags a vehicle that may have been counted twice, one that mostly looked like another type, and one in view for under half a second. The totals stay as counted." },
+    ],
+    checked: "Its tests cover the log, each kind of flag, the boxes drawn on the video and how its frame rate is read. They run without the model.",
+    limits: [],
+    built: ["Python", "YOLOv8", "DeepSORT", "OpenCV", "JavaScript", "HTML", "CSS"],
+  },
+  "scam-detection": {
+    about: [
+      "Many scams use the same tricks: a rush, a greeting with no name, a link that isn’t what it seems. This looks for them and shows you each one it found, so you can judge for yourself.",
+      "It checks emails, text messages, listings and links. The checks run in the browser, with no account.",
+    ],
+    steps: [
+      { title: "Say what you have", text: "An email, a text message, a listing and a link each have rules of their own." },
+      { title: "Look for the warning signs", text: "In an email: urgent wording, generic greetings, lookalike addresses, shortened links, and requests for passwords or card details. In a listing: wire transfers, paying in advance, and moving the conversation to another app." },
+      { title: "Read a link without opening it", text: "It compares the address with a list of official shopping and payment sites. Then it looks for misspelled brands, a brand’s name placed in front of another site’s, unusual endings, and links without HTTPS." },
+      { title: "Add up the points", text: "Each sign adds its points, up to 100, and the list shows how many each one added. For an email, 40 is medium risk and 70 is high." },
+    ],
+    limits: ["A link is judged by its address alone. A small optional server can fetch a listing’s page and check its words too, but some sites block that."],
+    built: ["JavaScript", "HTML", "CSS", "Node.js", "Express", "Cheerio"],
+  },
+  "resume-analyzer": {
+    about: [
+      "Paste a job posting and add a resume, as a PDF or a Word file. It shows which of the skills the posting asks for are in the resume, and where.",
+      "It runs as a web page, and there’s a desktop version with drag and drop and charts.",
+    ],
+    steps: [
+      { title: "Read the resume", text: "It takes the text out of the PDF or Word file." },
+      { title: "Find the skills", text: "It looks for 329 technical and soft skills by name. One that is also an everyday word, like Go, React or Express, only counts when it’s written as a name." },
+      { title: "Weigh each one", text: "A skill the posting names three times counts three times as much as one it names once. The score is the share of that weight the resume covers." },
+      { title: "Show the evidence", text: "Every skill is marked as found or missing, with its weight, and each one found comes with the line of the resume that shows it. It suggests interview questions for the posting too." },
+    ],
+    checked: "Its tests cover how skills are matched, how the score is worked out, the web page’s answer and the desktop version.",
+    limits: ["A scanned resume is a picture, so there’s no text in it to read. An unusual layout can also be read badly."],
+    built: ["Python", "Flask", "PyMuPDF", "python-docx", "Tkinter", "JavaScript", "HTML", "CSS"],
+  },
+  "stock-predict": {
+    about: [
+      "A price prediction means little without its record. This one shows the two together, so you can see whether the guess is worth anything.",
+      "It also tracks a portfolio in the currency you choose: what it’s worth now, the gain on what was paid, how much it swings in a year, and its return for that risk.",
+    ],
+    steps: [
+      { title: "Learn one stock", text: "Each stock gets a model of its own, a random forest trained on its last two years of daily prices when you open it." },
+      { title: "Guess the next close", text: "It uses three things known when the market closes: the day’s move, how jumpy the week was, and how far the price is from its monthly average." },
+      { title: "Replay the last 60 trading days", text: "For each one, it sees only the days before, makes its guess, and is marked against what happened. The range shown round the next guess is wide enough for eight in ten of those misses." },
+      { title: "Compare it with no guess at all", text: "The same days are marked for the simplest guess there is: the same price as today. If the model doesn’t beat that by more than luck would, the page says so." },
+    ],
+    checked: "Its tests use made-up prices. They check that a past guess never uses the days after it, and that random prices don’t earn it any praise.",
+    limits: [],
+    built: ["Python", "Flask", "scikit-learn", "pandas", "NumPy", "yfinance", "JavaScript", "HTML", "CSS"],
+  },
+};
+
 /** Smaller ones, on the basic page only. */
 export const more: Project[] = [
   {
@@ -468,7 +576,12 @@ export const lap = {
   kmh: "km/h",
   close: "Close",
   /** The sheets: how each tool works, the whole of the experience, and what else there is to say. */
-  details: "How it works",
+  details: "About this project",
+  /** The headings in it. */
+  steps: "How it works",
+  checked: "How I checked it",
+  alsoLimits: "Known limitations",
+  built: "Built with",
   history: "Full experience",
   moreAbout: "More about me",
   /** The car's model, credited where it is seen (CC BY 4.0). */

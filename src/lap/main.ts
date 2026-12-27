@@ -1,6 +1,7 @@
 import { breath, frameCost, frameGate, REST_WAIT_MS, restReady } from "./ambient";
 import { chapterAt, chapterFromScroll, scrollFromT, tFromBounds, type Bounds } from "./chapters";
 import { bindDialogs } from "./dialog";
+import { bindPicks } from "./pick";
 import { lift, pinState, updatePins } from "./pins";
 import { hashId, parseFlags, startId, type Flags } from "./flags";
 import { createFinale } from "./finale";
@@ -110,6 +111,7 @@ declare global {
 
 performance.mark("lap:start");
 bindDialogs(document.getElementById("track")!);
+bindPicks();
 // The checker's code, the first time its sheet opens: the lap's first frame doesn't wait on it.
 document.getElementById("try")?.addEventListener("sheet:open", () => void import("../mount-checker").then((m) => m.mountCheckerWhenReady()), { once: true });
 // A ring for mice, trackpads and pens.

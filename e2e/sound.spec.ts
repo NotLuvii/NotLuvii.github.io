@@ -339,6 +339,18 @@ test.describe("the music follows the lap", () => {
     }
   });
 
+  test("the paddock has a song of its own, and nowhere else does", async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.goto(LAP);
+    await running(page);
+    await startSound(page);
+    for (const [id, track] of [["pit-lane", "lap"], ["paddock", "paddock"], ["contact", "lap"]]) {
+      await arrive(page, id);
+      await expect.poll(async () => (await sound(page)).track, { timeout: 15_000, message: id }).toBe(track);
+      await expect.poll(async () => (await sound(page)).level, { timeout: 15_000, message: id }).toBeGreaterThan(1e-4);
+    }
+  });
+
   test("scrolling fast opens the filter", async ({ page }) => {
     test.setTimeout(240_000);
     await page.goto(LAP);

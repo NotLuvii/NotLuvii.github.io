@@ -23,6 +23,10 @@ describe("the song", () => {
     expect(paddockCutoff(SONG_TOP)).toBeGreaterThanOrEqual(700);
   });
 
+  it("the site's own for the paddock is let out into the open: its air is above any wall's filter", () => {
+    for (const hz of [300, SONG_TOP]) expect(paddockCutoff(hz, false)).toBeGreaterThanOrEqual(4000);
+  });
+
   it("each chapter muffles it its own way", () => {
     const at = (id: StopId) => songCutoffAt(globalT(lap.stops.findIndex((s) => s.id === id), 0.5), 0);
     expect(at("vehicle-counter")).toBeLessThan(at("lap-delta"));
@@ -114,6 +118,7 @@ describe("the files", () => {
     expect([...SOUNDS]).toEqual(["music", "music-paddock", "v10-idle", "v10-low", "v10-high", "v10-launch", "car-drop", "wheel-gun", "air-jack", "garage", "pass-by"]);
     expect(soundName("./files/v10-low.mp3")).toBe("v10-low");
     expect(soundName("./files/site-sector.mp3")).toBe("site-sector");
+    expect(soundName("./files/site-music-paddock.mp3")).toBe("site-music-paddock");
     expect(soundName("./files/holiday.mp3")).toBeUndefined();
   });
 

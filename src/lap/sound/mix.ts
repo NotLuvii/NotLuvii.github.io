@@ -47,6 +47,6 @@ export const SONG_TOP = 1400;
 /** The song's filter: the chapter's, opened by speed half as far as it might be, and never past muffled. */
 export const songCutoffAt = (t: number, velocity: number) => Math.min(SONG_TOP, restAt(t) * Math.sqrt(speedLift(velocity)));
 
-/** The filter of the paddock's song, given the lap's: behind a wall still, but near enough for its tune and the voice to
-    come through. */
-export const paddockCutoff = (hz: number) => Math.min(800, hz);
+/** The filter of the paddock's song, given the lap's. A recording is behind a wall still, but near enough for its tune
+    and the voice to come through; the site's own is out in the open, as the car is there. */
+export const paddockCutoff = (hz: number, recorded = true) => (recorded ? Math.min(800, hz) : 6000);

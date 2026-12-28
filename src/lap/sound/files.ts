@@ -10,6 +10,7 @@ export const SOUNDS = ["music", "music-paddock", "v10-idle", "v10-low", "v10-hig
 /** The site's own: its music, the lap's moments, the interface. */
 export const SITE_SOUNDS = [
   "site-music",
+  "site-music-paddock",
   "site-sector",
   "site-verdict",
   "site-screen",

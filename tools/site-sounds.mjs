@@ -43,7 +43,8 @@ async function draw({ name, seconds, send, rate }) {
     };
   };
   const hz = (midi) => 440 * 2 ** ((midi - 69) / 12);
-  const ROOM = 2.4;
+  // The paddock's is a far larger place.
+  const ROOM = name === "site-music-paddock" ? 7 : 2.4;
   const ctx = new OfflineAudioContext(2, Math.ceil((seconds + (send ? ROOM : 0)) * rate), rate);
   const gain = (g, into) => {
     const n = new GainNode(ctx, { gain: g });
@@ -91,7 +92,7 @@ async function draw({ name, seconds, send, rate }) {
       room.copyToChannel(x.map((v) => v * k), c);
     }
     const conv = new ConvolverNode(ctx, { disableNormalization: true, buffer: room });
-    out.connect(gain(send * (name === "site-music" ? 0.5 : 0.5 / 0.32))).connect(conv).connect(ctx.destination);
+    out.connect(gain(send * (name.startsWith("site-music") ? 0.5 : 0.5 / 0.32))).connect(conv).connect(ctx.destination);
   }
   const env = gain(0, out);
   const g = env.gain;
@@ -143,6 +144,76 @@ async function draw({ name, seconds, send, rate }) {
         o.frequency.setValueAtTime(60, t);
         o.frequency.exponentialRampToValueAtTime(40, t + 0.12);
       }
+    },
+    /** The paddock's: weightless. No beat; eight wide chords that swell into one another, a thin shimmer over them, a
+        breath of air, and now and then a glass note left to ring in a very large room. */
+    "site-music-paddock": () => {
+      const PART = seconds / 8;
+      const chords = [
+        [40, 59, 62, 66, 67, 74],
+        [36, 55, 64, 66, 71, 74],
+        [43, 59, 62, 69, 71, 74],
+        [38, 57, 64, 66, 69, 76],
+        [45, 60, 64, 67, 71, 76],
+        [36, 59, 64, 67, 74, 78],
+        [47, 57, 62, 66, 69, 76],
+        [36, 55, 64, 67, 71, 74],
+      ];
+      g.setValueAtTime(0, 0);
+      g.linearRampToValueAtTime(1, 3);
+      g.setValueAtTime(1, seconds - 5);
+      g.linearRampToValueAtTime(0, seconds - 0.05);
+      const chance = random(7);
+      const soft = filter({ type: "lowpass", frequency: 2600, Q: 0.3 }, env);
+      osc("sine", 0.031, 0, seconds, gain(1100, soft.frequency));
+      const swell = (at, level, into) => {
+        const e = gain(0, into);
+        e.gain.setValueAtTime(0, Math.max(0, at - 2.5));
+        e.gain.setTargetAtTime(level, Math.max(0, at - 2.5), 1.6);
+        e.gain.setTargetAtTime(0, at + PART - 1.5, 1.7);
+        return e;
+      };
+      chords.forEach((chord, i) => {
+        const at = i * PART;
+        const from = Math.max(0, at - 2.5);
+        const to = Math.min(seconds, at + PART + 7);
+        chord.forEach((n, v) => {
+          const low = v === 0;
+          const side = new StereoPannerNode(ctx, { pan: low ? 0 : ((v % 2 ? -1 : 1) * (0.25 + 0.12 * v)) });
+          side.connect(swell(at + (low ? 0 : v * 0.35), low ? 0.08 : 0.075, soft));
+          for (const detune of low ? [0] : [-6, 1, 7]) osc(low ? "sine" : "triangle", hz(n), from, to, side, detune + chance() * 2);
+          // The same note two octaves up, barely there, coming and going.
+          if (v > 2) {
+            const drift = gain(0.5, swell(at + 1 + v * 0.4, 0.04, env));
+            osc("sine", 0.11 + 0.05 * chance(), from, to, gain(0.5, drift.gain));
+            const far = new StereoPannerNode(ctx, { pan: chance() * 1.6 - 0.8 });
+            far.connect(drift);
+            for (const detune of [-5, 5]) osc("sine", hz(n + 24), from, to, far, detune);
+          }
+        });
+        // Two or three glass notes to a chord, from its upper half.
+        const notes = i % 2 ? 2 : 3;
+        for (let k = 0; k < notes; k++) {
+          const when = at + 1.2 + (k + 0.6 * chance()) * ((PART - 1.5) / notes);
+          if (when > seconds - 7) continue;
+          const f = hz(chord[3 + Math.floor(chance() * 3)] + 12);
+          const place = new StereoPannerNode(ctx, { pan: chance() * 1.4 - 0.7 });
+          place.connect(env);
+          for (const [ratio, loud, rings] of [[1, 0.1, 1.5], [2.002, 0.032, 0.9], [3.01, 0.014, 0.45]]) {
+            const e = gain(0, place);
+            e.gain.setValueAtTime(0, when);
+            e.gain.linearRampToValueAtTime(loud, when + 0.03);
+            e.gain.setTargetAtTime(0, when + 0.03, rings);
+            osc("sine", f * ratio, when, when + 6.5, e);
+          }
+        }
+      });
+      // Air: noise, breathing slowly.
+      const air = gain(0.014, env);
+      osc("sine", 0.05, 0, seconds, gain(0.011, air.gain));
+      const band = filter({ type: "bandpass", frequency: 1800, Q: 0.8 }, air);
+      osc("sine", 0.023, 0, seconds, gain(700, band.frequency));
+      noise(0, seconds, band);
     },
     /** A whoosh from one side to the other, for a sector line. */
     "site-sector": () => {
@@ -286,6 +357,10 @@ async function main() {
     const song = (await make("site-music", seconds, 0.35)).map((c) => c.subarray(0, Math.round(seconds * RATE)));
     // Quieter than a recorded song (tools/sounds.mjs): its few low notes carry through the filter whole.
     write("site-music", level(song, { rms: 0.065 }), 96, "");
+    const PADDOCK = 76;
+    const high = (await make("site-music-paddock", PADDOCK, 1.5)).map((c) => c.subarray(0, PADDOCK * RATE));
+    // Its room rings on past its end: that is let down with it.
+    write("site-music-paddock", level(high.map((c) => c.map((x, i) => x * Math.min(1, (c.length - i) / (3 * RATE)))), { rms: 0.065 }), 96, "");
     for (const [name, [s, send]] of Object.entries(SHOTS)) {
       const drawn = trimmed(await make(name, s, send));
       const channels = send ? drawn : [drawn[0]];

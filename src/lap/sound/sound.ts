@@ -53,11 +53,12 @@ export type Tapes = { lap: HTMLAudioElement; paddock?: HTMLAudioElement };
 
 /** Builds the lap's sound in `ctx` (already started in the visitor's gesture). `tapes`: the songs. If the song can't be had the lap goes on without music; the rest still sounds. */
 export function createSound(ctx: AudioContext, tapes: Tapes | null): Sound {
+  const recorded = !!FILES["music-paddock"];
   const engine = createEngine(
     (c, { defineGraph }) => {
       const master = new Master(c);
       const song = tapes ? new Song(ctx, tapes.lap, CUTOFFS.grid) : null;
-      const paddock = tapes?.paddock ? new Song(ctx, tapes.paddock, paddockCutoff(CUTOFFS.grid), false) : null;
+      const paddock = tapes?.paddock ? new Song(ctx, tapes.paddock, paddockCutoff(CUTOFFS.grid, recorded), false) : null;
       const v10 = new V10(c);
       const ambience = new Ambience(c);
       const sfx = new Sfx(c);
@@ -79,7 +80,7 @@ export function createSound(ctx: AudioContext, tapes: Tapes | null): Sound {
   const { master, song, paddock, v10, ambience, sfx } = engine;
   const counts: Record<string, number> = {};
   // Each file as it arrives; a recording that doesn't leaves the site's own sound in its place. The songs are streamed.
-  const { music: _streamed, "music-paddock": _too, "site-music": _three, ...rest } = FILES;
+  const { music: _streamed, "music-paddock": _too, "site-music": _three, "site-music-paddock": _four, ...rest } = FILES;
   let waiting = Object.keys(rest).length;
   for (const [name, url] of Object.entries(rest) as [SoundName, string][])
     void loadAudioBuffer(ctx, url)
@@ -119,7 +120,7 @@ export function createSound(ctx: AudioContext, tapes: Tapes | null): Sound {
     },
     cutoff(hz) {
       song?.setCutoff(hz);
-      paddock?.setCutoff(paddockCutoff(hz));
+      paddock?.setCutoff(paddockCutoff(hz, recorded));
     },
     paddock(there) {
       if (!song || !paddock || there === inPaddock) return;

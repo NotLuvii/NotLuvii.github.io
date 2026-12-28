@@ -2,28 +2,18 @@ import { lap } from "../../content";
 import { chapterAt, type StopId } from "../chapters";
 import { WARP } from "../look/warp";
 
-/* The music's mood along the lap (spec 5.7): each chapter's chord, how open its low-pass filter is, and
-   how loud its pulse. Pure numbers: no audio here, so Vitest checks them in Node. */
+/* The music's filter along the lap (spec 5.7). Pure numbers: no audio here, so Vitest checks them in Node. */
 
-export type Mood = {
-  /** The low-pass filter's cutoff at rest, Hz. */
-  cutoff: number;
-  /** The pad's four notes, MIDI note numbers. */
-  chord: number[];
-  /** The pulse's level, 0–1. */
-  pulse: number;
-};
-
-/** One mood per stop, following the look: the vehicle counter is the most muffled, the
-    finish opens up, and the lap resolves from A minor at the grid to A major at the finish. */
-export const MOODS: Record<StopId, Mood> = {
-  grid: { cutoff: 900, chord: [45, 52, 60, 64], pulse: 0.3 },
-  "f1-simulator": { cutoff: 1500, chord: [41, 48, 57, 64], pulse: 0.6 },
-  "lap-delta": { cutoff: 800, chord: [38, 45, 53, 60], pulse: 0.6 },
-  "vehicle-counter": { cutoff: 550, chord: [36, 43, 52, 59], pulse: 0.7 },
-  "pit-lane": { cutoff: 1200, chord: [43, 50, 59, 66], pulse: 0.4 },
-  paddock: { cutoff: 2000, chord: [40, 47, 55, 62], pulse: 0.3 },
-  contact: { cutoff: 5000, chord: [45, 52, 61, 64], pulse: 0.8 },
+/** How open the low-pass filter the music plays through is at rest in each chapter, Hz, following the look: the vehicle
+    counter is the most muffled, and the finish opens up. */
+export const CUTOFFS: Record<StopId, number> = {
+  grid: 900,
+  "f1-simulator": 1500,
+  "lap-delta": 800,
+  "vehicle-counter": 550,
+  "pit-lane": 1200,
+  paddock: 2000,
+  contact: 5000,
 };
 
 /** The stops, in lap order (for the cues). */
@@ -33,7 +23,7 @@ const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
 const smooth = (x: number) => x * x * (3 - 2 * x);
 
-/** The two chapters either side of the nearest line, and how far the mood has gone from one to the other: a
+/** The two chapters either side of the nearest line, and how far the music has gone from one to the other: a
     half on the line, none at a chapter's middle. */
 export function blendAt(t: number): { from: StopId; to: StopId; blend: number } {
   const { index, local } = chapterAt(t);
@@ -43,25 +33,20 @@ export function blendAt(t: number): { from: StopId; to: StopId; blend: number } 
   return { from: STOP_IDS[index], to: STOP_IDS[index], blend: 0 };
 }
 
-/** The mood at lap progress t: its chapter's own at the middle, blended towards the next (the cutoff in log space, so it sweeps evenly by ear); the chord is the nearer
-    chapter's. */
-export function moodAt(t: number): Mood {
+/** The filter at rest at lap progress t: its chapter's own at the middle, going over to the next one's evenly by ear. */
+export function restAt(t: number): number {
   const { from, to, blend } = blendAt(t);
-  if (from === to || blend === 0) return MOODS[from];
-  const a = MOODS[from];
-  const b = MOODS[to];
-  return {
-    cutoff: Math.exp(lerp(Math.log(a.cutoff), Math.log(b.cutoff), blend)),
-    chord: blend < 0.5 ? a.chord : b.chord,
-    pulse: lerp(a.pulse, b.pulse, blend),
-  };
+  return Math.exp(lerp(Math.log(CUTOFFS[from]), Math.log(CUTOFFS[to]), blend));
 }
 
 /** How far the scroll speed opens the filter: two octaves at the speed readout's top (360 km/h). */
 export const speedLift = (velocity: number) => 2 ** (2 * Math.min(1, Math.abs(velocity) / WARP.fullSpeed));
 
-/** The filter's cutoff at lap progress t and scroll velocity, never above 12 kHz. */
-export const cutoffAt = (t: number, velocity: number) => Math.min(12000, moodAt(t).cutoff * speedLift(velocity));
+/** The most the song is ever opened to, Hz: it is heard as from the next garage along, all the way round. */
+export const SONG_TOP = 1400;
+/** The song's filter: the chapter's, opened by speed half as far as it might be, and never past muffled. */
+export const songCutoffAt = (t: number, velocity: number) => Math.min(SONG_TOP, restAt(t) * Math.sqrt(speedLift(velocity)));
 
-/** A MIDI note's frequency, Hz (A4 = 69 = 440 Hz). */
-export const midiHz = (n: number) => 440 * 2 ** ((n - 69) / 12);
+/** The filter of the paddock's song, given the lap's. A recording is behind a wall still, but near enough for its tune
+    and the voice to come through; the site's own is out in the open, as the car is there. */
+export const paddockCutoff = (hz: number, recorded = true) => (recorded ? Math.min(800, hz) : 6000);

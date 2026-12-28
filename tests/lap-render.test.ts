@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { about, atWork, chapters, checkerCopy, education, greeting, lap, pit, pitRecorded, roles, site } from "../src/content";
+import { about, atWork, chapters, checkerCopy, education, greeting, lap, pit, roles, site } from "../src/content";
 import { BEATS, SPANS, type StopId } from "../src/lap/chapters";
 import { startId } from "../src/lap/flags";
 import { renderLapBody, renderLapHead, setAssetSizes, sideOf } from "../src/lap/render";
+import { renderProjectBody } from "../src/lap/project/render";
 import { esc, setTotals } from "../src/render";
 
 setTotals(JSON.parse(readFileSync("public/sequences/traffic/manifest.json", "utf8")).result.final);
@@ -25,15 +26,15 @@ describe("the lap page as written at build time", () => {
     });
   });
 
-  it("carries every word of the content, as on the basic page", () => {
+  it("carries every word of the content but what its projects' own pages say (project-pages.test.ts)", () => {
     const words = [
       site.name,
       site.lede,
       site.availability,
       site.email,
-      ...chapters.flatMap((c) => [c.headline, c.lede, ...c.moments.flatMap((m) => [m.title, m.text]), c.limitation, c.recorded, ...(c.credit ? [c.credit] : [])]),
-      ...pit.flatMap((p) => [p.title, p.summary, p.shows, p.limitation]),
-      pitRecorded,
+      ...chapters.flatMap((c) => [c.name, c.short, c.shortLimit]),
+      ...pit.flatMap((p) => [p.title, p.short]),
+     
       ...atWork.flatMap((p) => [p.title, p.summary]),
       ...roles.flatMap((r) => [r.title, r.organization, ...r.points]),
       education.degree,
@@ -45,8 +46,16 @@ describe("the lap page as written at build time", () => {
     for (const w of words) expect(text, w).toContain(esc(w));
   });
 
+  it("a job's number, large, is one its own point states", () => {
+    for (const { figure, points, headline } of roles) if (figure) {
+      expect(points[headline]).toContain(figure.value);
+      expect(body).toContain(`<strong>${figure.value}</strong> ${esc(figure.of)}`);
+    }
+    expect(roles.filter((r) => /\d+%/.test(r.points[r.headline])).every((r) => r.figure)).toBe(true);
+  });
+
   it("states every figure in its text, with nothing waiting to count up", () => {
-    for (const f of ["75%", "50%", "40%", "100 out of 100"]) expect(text).toContain(f);
+    for (const f of ["75%", "50%", "40%"]) expect(text).toContain(f);
     expect(body).not.toContain("data-to");
   });
 
@@ -79,14 +88,15 @@ describe("the lap page as written at build time", () => {
     }
   });
 
-  it("the pit lane gives each project a panel with its words and links, and a place to link to", () => {
-    panels("pit-lane").forEach((html, i) => {
-      const p = pit[i];
-      for (const w of [p.title, p.summary, p.kind, p.year, p.note].filter((w): w is string => !!w)) expect(html, `${p.title}: ${w}`).toContain(esc(w));
-      for (const l of p.links ?? []) expect(html).toContain(`href="${esc(l.href)}"`);
+  it("the pit lane gives each project its name, then a panel with its words and links, and a place to link to", () => {
+    pit.forEach((p, i) => {
+      const [name, details] = panels("pit-lane").slice(2 * i, 2 * i + 2);
+      for (const w of [p.title, p.kind, p.year, p.note].filter((w): w is string => !!w)) expect(name, `${p.title}: ${w}`).toContain(esc(w));
+      for (const w of [p.title, p.short]) expect(details, `${p.title}: ${w}`).toContain(esc(w));
+      for (const l of p.links ?? []) expect(details).toContain(`href="${esc(l.href)}"`);
     });
-    expect(panels("pit-lane")).toHaveLength(pit.length);
-    for (const p of pit) expect(section("pit-lane")).toContain(`<div class="stick" id="${p.id}">`);
+    expect(panels("pit-lane")).toHaveLength(2 * pit.length);
+    for (const p of pit) expect(section("pit-lane")).toMatch(new RegExp(`<div class="stick" id="${p.id}"[^>]*>`));
   });
 
   it("the paddock tells each role by one point, and holds them all in the full history", () => {
@@ -110,7 +120,7 @@ describe("the lap page as written at build time", () => {
 
   it("every sheet has a button that opens it, a heading that takes the focus, and a way out", () => {
     const sheets = [...body.matchAll(/<dialog class="sheet[^"]*" id="([^"]+)" aria-labelledby="([^"]+)">([\s\S]*?)<\/dialog>/g)];
-    expect(sheets.map((s) => s[1]).sort()).toEqual(["f1-simulator-details", "history", "interests", "lap-delta-details", "resume-analyzer-details", "scam-detection-details", "stock-predict-details", "try", "vehicle-counter-details"]);
+    expect(sheets.map((s) => s[1]).sort()).toEqual(["history", "interests", "try"]);
     for (const [, id, label, html] of sheets) {
       expect(body, id).toMatch(new RegExp(`<button type="button" class="[^"]+" data-opens="${id}" aria-haspopup="dialog">`));
       expect(html, id).toContain(`<h2 id="${label}" class="title" tabindex="-1">`);
@@ -118,25 +128,20 @@ describe("the lap page as written at build time", () => {
     }
   });
 
-  it("each tool's sheet shows how it works: its moments with their pictures, sized", () => {
-    for (const c of chapters) {
-      const html = body.match(new RegExp(`<dialog class="sheet wide" id="${c.id}-details"[\\s\\S]*?</dialog>`))![0];
-      c.moments.forEach((m) => expect(html).toContain(`alt="${esc(m.alt)}"`));
-      expect(html.match(/<img [^>]*width="\d+" height="\d+"[^>]*loading="lazy"/g)).toHaveLength(c.moments.length);
+  it("every project opens from its name, and from what it does", () => {
+    for (const p of [...chapters, ...pit]) {
+      const { id } = p;
+      const mine = [...body.matchAll(/<div class="panel"[^>]* data-project="([^"]+)">[\s\S]*?(?=<div class="stick"|<dialog|<\/section>)/g)].filter((m) => m[1] === id).map((m) => m[0]);
+      expect(mine.length, id).toBeGreaterThanOrEqual(2);
+      for (const html of mine.slice(0, 2)) expect(html, id).toContain(`href="${id}.html"`);
     }
-  });
-
-  it("each pit project's sheet has its picture, what it shows, its limitation and how it was recorded", () => {
-    pit.forEach((p, i) => {
-      const html = body.match(new RegExp(`<dialog class="sheet wide" id="${p.id}-details"[\\s\\S]*?</dialog>`))![0];
-      expect(html).toContain(`src="sequences/pit/still-${i + 1}.webp"`);
-      for (const w of [p.alt, p.shows, p.limitation, pitRecorded]) expect(html).toContain(esc(w));
-    });
+    // Nothing else is one: a press on the paddock's picture opens nothing.
+    expect(new Set([...body.matchAll(/data-project="([^"]+)"/g)].map((m) => m[1])).size).toBe(chapters.length + pit.length);
   });
 
   it("the checker is a sheet in the pit lane, opened by a button in its panel", () => {
     const sector = section("pit-lane");
-    expect(panels("pit-lane")[0]).toContain(`<button type="button" class="pill primary" data-opens="try" aria-haspopup="dialog">${esc(checkerCopy.title)}</button>`);
+    expect(panels("pit-lane")[1]).toContain(`<button type="button" class="pill primary" data-opens="try" aria-haspopup="dialog">${esc(checkerCopy.title)}</button>`);
     const sheet = sector.match(/<dialog class="sheet try" id="try" aria-labelledby="try-title">([\s\S]*?)<\/dialog>/)!;
     expect(sheet).not.toBeNull();
     expect(sheet[1]).toContain(`<h2 id="try-title" class="title" tabindex="-1">${esc(checkerCopy.title)}</h2>`);
@@ -149,9 +154,53 @@ describe("the lap page as written at build time", () => {
 
   it("gives each tool's known limitation a panel of its own, as its track limits", () => {
     for (const c of chapters) {
-      expect(panels(c.id)[1]).toContain(`<h3 class="subtitle">${esc(lap.limits)}</h3>`);
-      expect(panels(c.id)[1]).toContain(esc(c.limitation));
+      expect(panels(c.id)[2]).toContain(`<h4 class="subtitle">${esc(lap.limits)}</h4>`);
+      expect(panels(c.id)[2]).toContain(esc(c.shortLimit));
     }
+  });
+
+  it("says each thing in about fifteen words beside the car, and all of it on its page", () => {
+    const count = (s: string) => s.split(/\s+/).length;
+    chapters.forEach((c) => {
+      expect(panels(c.id)[1]).toContain(`<p class="lede">${esc(c.short)}</p>`);
+      const page = renderProjectBody(c.id);
+      for (const w of [c.lede, c.limitation]) expect(page).toContain(esc(w));
+      for (const w of [c.short, c.shortLimit]) expect(count(w), w).toBeLessThanOrEqual(17);
+    });
+    pit.forEach((p, i) => {
+      expect(panels("pit-lane")[2 * i + 1]).toContain(`<p class="lede">${esc(p.short)}</p>`);
+      expect(renderProjectBody(p.id)).toContain(esc(p.summary));
+      expect(count(p.short), p.short).toBeLessThanOrEqual(17);
+    });
+    for (const w of [...Object.values(lap.car.why), ...Object.values(lap.car.whyPit)]) expect(count(w.text), w.text).toBeLessThanOrEqual(12);
+    for (const id of ["f1-simulator", "lap-delta", "vehicle-counter", "pit-lane"]) panels(id).forEach((p, i) => expect(words(p), `${id}, panel ${i + 1}`).toBeLessThanOrEqual(48));
+  });
+
+  it("the paddock says how the work is done in a few words, with the degree, and all of it a button away", () => {
+    const how = panels("paddock")[roles.length];
+    for (const a of about.approach) expect(how).toContain(`<li>${esc(a.short)}</li>`);
+    expect(how).toContain(esc(education.degree));
+    expect(words(how)).toBeLessThanOrEqual(45);
+    const more = body.match(/<dialog class="sheet" id="interests"[\s\S]*?<\/dialog>/)![0];
+    for (const a of about.approach) for (const w of [a.point, a.from]) expect(more).toContain(esc(w));
+  });
+
+  it("says of every project which one it is, its name and what kind of thing, before anything else", () => {
+    const first = [...chapters.map((c) => [panels(c.id)[0], c.name, c.kind, c.year]), ...pit.map((p, i) => [panels("pit-lane")[2 * i], p.title, p.kind, p.year])];
+    first.forEach(([html, name, kind, year], i) => {
+      const said = html!.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+      expect(said).toContain(`${esc(lap.project)} ${i + 1} ${esc(lap.of)} ${first.length} ${esc(name!)} ${esc(kind!)}`);
+      if (year) expect(said, name).toContain(year);
+    });
+    // And the name goes along with what is said next (glide.ts).
+    pit.forEach((p, i) => { for (const b of [0, 1]) expect(panels("pit-lane")[2 * i + b]).toMatch(new RegExp(`data-name>${esc(p.title)}<`)); });
+    for (const c of chapters) for (const b of [0, 1]) expect(panels(c.id)[b]).toMatch(new RegExp(`data-name>${esc(c.name)}<`));
+  });
+
+  it("keeps the projects and the experience apart: a heading each, and a name over their bars", () => {
+    expect([...body.replace(/<dialog[\s\S]*?<\/dialog>/g, "").matchAll(/<h2[^>]*>([^<]*)<\/h2>/g)].map((m) => m[1]).slice(0, 2)).toEqual(lap.acts.map((a) => a.label));
+    const nav = body.match(/<nav class="map"[\s\S]*?<\/nav>/)![0];
+    for (const a of lap.acts) expect(nav).toContain(`<li><span class="map-group" style="--stops:${a.stops}" aria-hidden="true">${esc(a.label)}</span><a href="#${a.at}"`);
   });
 
   it("starts with a way to the basic portfolio, and keeps one and the email on every screen", () => {
@@ -188,7 +237,7 @@ describe("the lap page as written at build time", () => {
     const head = renderLapHead();
     expect(head).toContain("<title>Luvneet Bamrah: Software that shows its work</title>");
     expect(head).toContain(esc(site.description));
-    expect(head).toContain('<meta name="theme-color" content="#0a0203">');
+    expect(head).toContain('<meta name="theme-color" content="#000000">');
   });
 
   it("has the sound toggle in the header, off, before the basic portfolio", () => {
@@ -201,7 +250,7 @@ describe("the lap page as written at build time", () => {
     expect(body).toContain(`data-entry role="group" aria-label="${esc(lap.sound.group)}" hidden`);
     expect(body).toContain(`data-enter="on">${esc(lap.sound.on)}<`);
     expect(body).toContain(`data-enter="off">${esc(lap.sound.off)}<`);
-    expect([lap.sound.on, lap.sound.off, lap.sound.group]).toEqual(["Start with sound", "Start muted", "Sound for the lap"]);
+    expect([lap.sound.on, lap.sound.off, lap.sound.group]).toEqual(["Enter with sound", "Enter without sound", "Sound for the lap"]);
   });
 
   it("carries its assets' sizes for the loader, escaped so no file name can close the script", () => {

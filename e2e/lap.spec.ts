@@ -1,11 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import { chapters, checkerCopy, lap, pit, site } from "../src/content";
-import { BEATS, chapterAt, globalT } from "../src/lap/chapters";
-import { frameAt, PIT_READ, READING, screenFrame, type ToolStop } from "../src/lap/screens";
+import { chapterAt, globalT } from "../src/lap/chapters";
+import { frameAt, pitRead, READING, screenFrame, type ToolStop } from "../src/lap/screens";
 import { towerRows } from "../src/lap/set/tower";
 import type { Form } from "../src/sequence";
 import { axe } from "./helpers";
-import { atRest, canvasSpread, canvasStats, goTo, lapState, PANELS, revealed, running, settled, SMALL } from "./lap-helpers";
+import { atRest, canvasSpread, canvasStats, goTo, lapState, PANELS, revealed, running, settled, SMALL, smaller, STUDIOS, toChecker } from "./lap-helpers";
 import { GO_AT, LIGHTS_AT, STEP } from "../src/lap/set/launch";
 
 /** The lap, with the WebGL checks skipped so it can be tested on browsers with software GL. */
@@ -193,6 +193,7 @@ test.describe("the lap page", () => {
 
   test("the scam checker works on the lap, as the tool does", async ({ page }) => {
     await page.goto(`${LAP}&chapter=pit-lane`);
+    await toChecker(page);
     await page.getByRole("button", { name: checkerCopy.title }).click();
     const card = page.locator("dialog#try[open] [data-checker]");
     await card.getByRole("button", { name: checkerCopy.sample }).click();
@@ -202,7 +203,7 @@ test.describe("the lap page", () => {
 
   test("while the checker is open, the camera holds", async ({ page }) => {
     await page.goto(`${LAP}&chapter=pit-lane`);
-    await running(page);
+    await toChecker(page);
     await page.getByRole("button", { name: checkerCopy.title }).click();
     const input = page.locator("dialog#try[open] textarea");
     await expect(input).toBeEnabled();
@@ -222,7 +223,7 @@ test.describe("the lap page", () => {
     page.on("request", (r) => asked.push(r.url()));
     const checkerCode = () => asked.filter((u) => /\/assets\/[^/]*checker[^/]*\.js/.test(u));
     await page.goto(`${LAP}&chapter=pit-lane`);
-    await running(page);
+    await toChecker(page);
     await page.waitForTimeout(1000);
     expect(checkerCode()).toEqual([]);
     await page.getByRole("button", { name: checkerCopy.title }).click();
@@ -361,7 +362,7 @@ test.describe("the running lap", () => {
     await screensIn(page);
     for (const stop of ["f1-simulator", "lap-delta", "pit-lane"] as const) {
       // The pit lane's, in its first project's share.
-      const w = stop === "pit-lane" ? (PIT_READ.map((x) => x / BEATS[stop]) as [number, number]) : READING[stop];
+      const w = stop === "pit-lane" ? pitRead(0) : READING[stop];
       await toLocal(page, stop, (w[0] + w[1]) / 2);
       // Every frame in, and the camera at rest: then the frame shown is the one for where the camera is.
       await expect.poll(async () => { const s = await screen(page, stop); return s && s.loaded === s.frames && s.frames > 0; }, { timeout: 90_000 }).toBe(true);
@@ -464,6 +465,8 @@ test.describe("the running lap", () => {
       test.setTimeout(180_000);
       // With the floor's mirror, which draws the scene once more: the car alone is 30 calls, twice.
       const cap = q === "low" ? { calls: 110, triangles: 250_000 } : { calls: 120, triangles: 400_000 };
+      // On a desktop a smaller window of the same shape draws the same scene at every keyframe, and sooner.
+      if (info.project.name === "desktop") await smaller(page);
       await page.goto(`/?force3d&still&q=${q}`);
       await running(page);
       await settled(page);
@@ -585,6 +588,25 @@ test.describe("the running lap", () => {
     await ctx.close();
   });
 
+  /** How bright the picture is in each of 16 × 16 parts of it, 0–255. */
+  const blocks = (page: Page) =>
+    page.evaluate(
+      () =>
+        new Promise<number[]>((resolve) => {
+          window.__lap!.redraw();
+          requestAnimationFrame(() => {
+            const c = document.createElement("canvas");
+            c.width = c.height = 128;
+            const x = c.getContext("2d")!;
+            x.drawImage(document.getElementById("gl") as HTMLCanvasElement, 0, 0, 128, 128);
+            const d = x.getImageData(0, 0, 128, 128).data;
+            const sums = new Array<number>(256).fill(0);
+            for (let i = 0; i < 128 * 128; i++) sums[((i >> 10) << 4) + ((i & 127) >> 3)] += (d[4 * i] + d[4 * i + 1] + d[4 * i + 2]) / 192;
+            resolve(sums);
+          });
+        }),
+    );
+
   for (const q of ["low", "med"]) {
   test(`losing the WebGL context keeps the text, and rendering comes back (q=${q})`, async ({ page }) => {
     test.slow();
@@ -597,9 +619,10 @@ test.describe("the running lap", () => {
     if (q === "med")
       await expect
         .poll(() => page.evaluate(() => window.__lap!.look().passes), { timeout: 20_000 })
-        .toEqual(["tone", "bloom", "grain", "vignette", "dof", "ca", "warp", "streaks", "dirt"]);
-    // The screens too: Sector 1's is in the shot.
+        .toEqual(["tone", "bloom", "grain", "vignette", "ao", "dof", "ca", "warp", "liquid", "haze", "smoke", "streaks", "dirt"]);
+    // The screens too: Sector 1's is in the shot of what its tool does.
     await screensIn(page);
+    await toLocal(page, "f1-simulator", 0.5);
     await expect.poll(async () => (await screen(page, "f1-simulator"))?.drawn ?? 0, { timeout: 40_000 }).toBeGreaterThan(0);
     // With all its frames in: until then the nearest one that is stands in.
     await expect.poll(async () => { const s = await screen(page, "f1-simulator"); return !!s && s.loaded === s.frames; }, { timeout: 40_000 }).toBe(true);
@@ -608,20 +631,23 @@ test.describe("the running lap", () => {
     await page.evaluate(() => window.__lap!.redraw());
     await page.waitForTimeout(300);
     const before = await canvasStats(page);
+    const picture = await blocks(page);
     await page.evaluate(() => {
       const ext = (document.getElementById("gl") as HTMLCanvasElement).getContext("webgl2")!.getExtension("WEBGL_lose_context")!;
       (window as unknown as { __lose: WEBGL_lose_context }).__lose = ext;
       ext.loseContext();
     });
     await page.waitForTimeout(300);
-    await expect(page.getByRole("heading", { level: 2, name: chapters[0].headline })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 4, name: chapters[0].headline })).toBeVisible();
     await page.evaluate(() => (window as unknown as { __lose: WEBGL_lose_context }).__lose.restoreContext());
     await expect.poll(() => canvasSpread(page), { timeout: 20_000 }).toBeGreaterThan(20);
     // The same view as before the loss, give or take a little.
     const after = await canvasStats(page);
     expect(Math.abs(after.mean - before.mean), JSON.stringify({ before, after })).toBeLessThan(before.mean * 0.1 + 2);
-    // The screens draw their pictures again, at the same frame.
-    await expect.poll(async () => (await screen(page, "f1-simulator"))!.drawn).toBeGreaterThan(shown.drawn);
+    // The screens show their pictures again, at the same frame: nowhere is the view another.
+    await expect
+      .poll(async () => { const now = await blocks(page); return Math.max(...now.map((v, i) => Math.abs(v - picture[i]))); }, { timeout: 20_000 })
+      .toBeLessThan(6);
     expect((await screen(page, "f1-simulator"))!.frame).toBe(shown.frame);
     expect(errors).toEqual([]);
   });
@@ -638,12 +664,14 @@ test.describe("the running lap", () => {
   for (const url of [LAP, "/?force3d&q=med&still"]) {
     test(`no frame of the lap compiles a shader or makes a reflection (${url})`, async ({ page }) => {
       test.setTimeout(180_000);
+      // What is compiled doesn't depend on how large the window is.
+      await smaller(page);
       await page.goto(url);
       await running(page);
       await settled(page);
       await screensIn(page);
       if (url !== LAP) await expect.poll(() => page.evaluate(() => window.__lap!.look().passes), { timeout: 20_000 }).toEqual(expect.arrayContaining(["dof", "streaks"]));
-      await expect.poll(() => page.evaluate(() => window.__lap!.set().studios), { timeout: 20_000 }).toBe(lap.stops.length);
+      await expect.poll(() => page.evaluate(() => window.__lap!.set().studios), { timeout: 20_000 }).toBe(STUDIOS);
       const keys = await page.evaluate(() => window.__lap!.keys.length);
       for (let k = 0; k < keys; k++) {
         await page.evaluate((k) => window.__lap!.jump(k), k);
@@ -653,7 +681,7 @@ test.describe("the running lap", () => {
     });
   }
 
-  test("a click on a button partly under the strip still opens its sheet", async ({ page }) => {
+  test("a click on a button partly under the strip still does what it says", async ({ page }) => {
     test.setTimeout(150_000);
     // Short enough that the panel rolls, and its button starts half covered.
     await page.setViewportSize({ width: 1000, height: 420 });
@@ -668,11 +696,11 @@ test.describe("the running lap", () => {
         window.__lap!.to(t);
         await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
         const top = strip.getBoundingClientRect().top;
-        for (const b of document.querySelectorAll<HTMLElement>(".panel[data-tall][data-on] button[data-opens]")) {
+        for (const b of document.querySelectorAll<HTMLElement>(".panel[data-tall][data-on] :is(button[data-opens], a[data-goes])")) {
           const r = b.getBoundingClientRect();
           const x = r.left + r.width / 2;
           const p = parseFloat(getComputedStyle(b.closest(".panel")!).paddingBottom);
-          if (r.bottom > innerHeight - p + 6 && r.top + 6 < top && document.elementFromPoint(x, r.top + 4) === b) return { x, y: r.top + 4, opens: b.dataset.opens! };
+          if (r.bottom > innerHeight - p + 6 && r.top + 6 < top && document.elementFromPoint(x, r.top + 4) === b) return { x, y: r.top + 4, opens: b.dataset.opens, goes: b.dataset.goes };
         }
       }
       return null;
@@ -682,7 +710,8 @@ test.describe("the running lap", () => {
     await page.mouse.down();
     await page.waitForTimeout(300);
     await page.mouse.up();
-    await expect(page.locator(`dialog#${at!.opens}`)).toBeVisible();
+    if (at!.goes) await expect(page).toHaveURL(new RegExp(`/${at!.goes}\\.html$`));
+    else await expect(page.locator(`dialog#${at!.opens}`)).toBeVisible();
   });
 
   test("words found by the browser's own search bring the lap to them", async ({ page }) => {
@@ -811,7 +840,7 @@ test.describe("the running lap", () => {
     await settled(page);
     // The recordings' first pictures too, and the other sets' reflections, made while nothing else runs.
     await screensIn(page);
-    await expect.poll(() => page.evaluate(() => window.__lap!.set().studios), { timeout: 20_000 }).toBe(lap.stops.length);
+    await expect.poll(() => page.evaluate(() => window.__lap!.set().studios), { timeout: 20_000 }).toBe(STUDIOS);
     await page.waitForTimeout(1500);
     const a = (await lapState(page)).frames;
     await page.waitForTimeout(500);
@@ -874,35 +903,108 @@ test.describe("the words over the scene", () => {
   });
 });
 
+test.describe("the sectors", () => {
+  const f1 = (beat: number) => PANELS.find((p) => p.stop === "f1-simulator" && p.beat === beat)!.t;
+  const swing = (page: Page) => page.evaluate(() => window.__lap!.swing());
+
+  test("the camera swings to a project's part as the scroll gets there, its name goes with it, and back", async ({ page }) => {
+    test.slow();
+    await page.goto(LAP);
+    await running(page);
+    await goTo(page, f1(0));
+    expect(await swing(page)).toEqual({ zone: 0, busy: false });
+    await expect(page.locator(".panel[data-on] [data-name]")).toHaveText(chapters[0].name);
+    for (const [beat, zone] of [[1, 1], [2, 2], [1, 1], [0, 0]]) {
+      // Scrolled there, not put there: how many frames the swing takes, at most a tenth of a second each.
+      const frames = await page.evaluate(
+        async ([local, zone]) => {
+          const el = document.getElementById("f1-simulator")!;
+          const lap = window.__lap!;
+          scrollTo({ top: el.getBoundingClientRect().top + scrollY + local * el.offsetHeight, behavior: "instant" });
+          let n = 0;
+          let seen = false;
+          for (let i = 0; i < 400; i++) {
+            await new Promise((r) => requestAnimationFrame(r));
+            const s = lap.swing();
+            if (s.busy) (seen = true), n++;
+            if (seen && !s.busy && s.zone === zone) break;
+          }
+          return seen ? n : -1;
+        },
+        [chapterAt(f1(beat)).local, zone],
+      );
+      expect(frames, `to panel ${beat + 1}`).toBeGreaterThan(0);
+      await revealed(page);
+      expect((await swing(page)).zone).toBe(zone);
+      const on = page.locator(".panel[data-on]");
+      await expect(on).toHaveCount(1);
+      await expect(on.locator("[data-name]")).toHaveText(chapters[0].name);
+    }
+  });
+
+  test("a jump into the middle of one lands there, with no swing", async ({ page }) => {
+    await page.goto(LAP);
+    await running(page);
+    await goTo(page, f1(1));
+    expect(await swing(page)).toEqual({ zone: 1, busy: false });
+    await expect(page.locator(".panel[data-on]")).toHaveCount(1);
+  });
+
+  test("the header says which half of the lap this is: the projects, then the experience", async ({ page }) => {
+    await page.goto(LAP);
+    await running(page);
+    const acts = () => page.locator("[data-act]").evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.state ?? ""));
+    expect(await acts()).toEqual(["", ""]);
+    for (const { stop, beat, t } of PANELS) {
+      await goTo(page, t);
+      expect(await acts(), `${stop} ${beat + 1}`).toEqual(stop === "grid" || stop === "contact" ? ["", ""] : stop === "paddock" ? ["", "small"] : ["small", ""]);
+    }
+    if (isPhone(page)) return;
+    // Beside the name, clear of the links.
+    await goTo(page, f1(1));
+    const [act, name, links] = await page.evaluate(() => ['[data-act="f1-simulator"]', ".wordmark", ".hud nav, .sound-toggle"].map((q) => document.querySelector(q)!.getBoundingClientRect().toJSON() as DOMRect));
+    expect(act.left).toBeGreaterThan(name.right);
+    expect(act.right).toBeLessThan(links.left);
+  });
+});
+
 test.describe("the cursor", () => {
   test("the cursor follows the pointer, grows over a link and gives way over the checker's text box", async ({ page }) => {
     test.skip(isPhone(page), "fine pointers only");
     test.slow();
     await page.goto(`${LAP}&chapter=pit-lane`);
-    await running(page);
+    await toChecker(page);
     // Loading can hold the main thread (and the ring with it) for seconds under the software renderer.
     await settled(page);
     const cursor = page.locator(".cursor");
     await expect(cursor).toHaveCount(1);
-    // The system's own pointer stays (an enlarged one too, and while loading holds the page): the ring is
-    // an accent over it.
-    expect(await page.evaluate(() => getComputedStyle(document.documentElement).cursor)).not.toBe("none");
-    expect(await page.locator(".map a").first().evaluate((a) => getComputedStyle(a).cursor)).toBe("pointer");
+    const shape = (css: string) => page.locator(css).first().evaluate((e) => getComputedStyle(e).cursor);
+    // Until the lap's own cursor is there, the system's is.
+    expect(await shape("body")).not.toBe("none");
     const centre = () => cursor.evaluate((c) => { const r = c.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
     await page.mouse.move(900, 300);
     await page.mouse.move(1000, 400, { steps: 4 });
+    expect(await shape("body")).toBe("none");
+    expect(await shape(".map a")).toBe("none");
+    // The dot is where the pointer is, at once.
+    const dot = (await page.locator(".cursor-dot").boundingBox())!;
+    expect([dot.x + dot.width / 2, dot.y + dot.height / 2]).toEqual([1000, 400]);
     // Within 2 px of the pointer in 2 s, or where it was then.
     let c = await centre();
     for (const until = Date.now() + 2_000; Math.hypot(c.x - 1000, c.y - 400) >= 2 && Date.now() < until; c = await centre()) await page.waitForTimeout(50);
     expect(Math.hypot(c.x - 1000, c.y - 400), `the ring at ${JSON.stringify(c)}`).toBeLessThan(2);
     await page.locator(".map a").first().hover();
     await expect(cursor).toHaveAttribute("data-state", "link");
-    await page.locator('[data-opens="try"]').click();
+    // Grown, it is still round the pointer.
+    const over = (await page.locator(".map a").first().boundingBox())!;
+    await expect.poll(async () => { const at = await centre(); return Math.hypot(at.x - over.x - over.width / 2, at.y - over.y - over.height / 2); }).toBeLessThan(3);
+    await page.locator('.panel [data-opens="try"]').click();
     await expect(page.locator("dialog#try[open]")).toHaveCount(1);
     await expect(cursor).toBeHidden();
     // Once the checker's code is in (it loads as the sheet opens; until then its text box is disabled).
     await expect(page.locator("dialog#try textarea")).toBeEnabled({ timeout: 15_000 });
     expect(await page.locator("dialog#try textarea").evaluate((t) => getComputedStyle(t).cursor)).toBe("text");
+    expect(await shape("dialog#try h2")).not.toBe("none");
   });
 
   test("no cursor of its own on a phone", async ({ page }) => {
@@ -919,8 +1021,8 @@ test.describe("sheets and the pointer", () => {
     test.skip(isPhone(page), "a mouse drag");
     test.slow();
     await page.goto(`${LAP}&chapter=pit-lane`);
-    await running(page);
-    await page.locator('[data-opens="try"]').click();
+    await toChecker(page);
+    await page.locator('.panel [data-opens="try"]').click();
     const sheet = page.locator("dialog#try[open]");
     await expect(sheet).toHaveCount(1);
     const box = (await sheet.boundingBox())!;
@@ -1071,6 +1173,36 @@ test.describe("the finish", () => {
     await expect.poll(async () => { const l = await finish(); return [l.lit, l.gone, l.black]; }, { timeout: 90_000 }).toEqual([3, 0, 0]);
     await expect(page.locator("#gl")).toHaveCSS("opacity", "1");
   });
+
+  test("once it is black the words go to the middle, and back with the picture; ones taller than the screen stay", async ({ page }) => {
+    /** How far the furthest line of words is from the screen's middle, sideways. */
+    const off = () =>
+      page.evaluate(() =>
+        Math.max(
+          ...[...document.querySelectorAll(".stop-contact .words > *")].map((e) => {
+            const r = document.createRange();
+            r.selectNodeContents(e);
+            const b = r.getBoundingClientRect();
+            return Math.abs((b.left + b.right) / 2 - document.documentElement.clientWidth / 2);
+          }),
+        ),
+      );
+    await page.setViewportSize({ width: 960, height: 760 });
+    await page.goto(LAP);
+    await running(page);
+    const before = globalT(lap.stops.length - 1, 0.45);
+    await goTo(page, before);
+    expect(await off()).toBeGreaterThan(150);
+    await goTo(page, 1);
+    await expect.poll(off, { timeout: 30_000 }).toBeLessThan(12);
+    expect((await page.locator(".contact-line").innerText()).replace(/\s+/g, " ")).toBe(site.availability);
+    await goTo(page, before);
+    await expect.poll(off, { timeout: 30_000 }).toBeGreaterThan(150);
+    await page.setViewportSize(SMALL);
+    await goTo(page, 1);
+    await expect(page.locator("#gl")).toHaveCSS("opacity", "0");
+    expect(await off()).toBeGreaterThan(100);
+  });
 });
 
 test.describe("the skills on the open car", () => {
@@ -1105,8 +1237,62 @@ test.describe("the skills on the open car", () => {
     await page.locator('.skills [data-part="floor"] dd').hover();
     await expect.poll(() => y("floor"), { timeout: 60_000 }).toBeLessThan(was - 4);
     // On a tool, one line: why that part is out.
-    await goTo(page, PANELS[1].t);
+    await goTo(page, PANELS.find((p) => p.stop === "f1-simulator" && p.beat === 1)!.t);
     expect((await page.evaluate(() => window.__lap!.pins())).map((p) => p.name)).toEqual([lap.car.why["f1-simulator"].part]);
+  });
+
+  test("the floating car turns to the mouse, and none of the skills' parts goes under the words", async ({ page }) => {
+    test.skip(isPhone(page), "a touch has no pointer to turn to");
+    test.slow();
+    await page.goto(LAP.replace("&still", ""));
+    await running(page);
+    await settled(page);
+    await goTo(page, skills.t);
+    const v = page.viewportSize()!;
+    const pins = () => page.evaluate(() => window.__lap!.pins());
+    // How far apart its ends look: the camera leans to the mouse as well, which slides both of them alike.
+    const length = async () => {
+      const at = Object.fromEntries((await pins()).map((p) => [p.name, p.x]));
+      return at["front-wing"] - at["rear-wing"];
+    };
+    // It swings for some 3 seconds of the lap's time, at most a quarter of one a frame.
+    const rest = async () => {
+      const from = (await lapState(page)).frames;
+      await page.waitForTimeout(3500);
+      await expect.poll(async () => (await lapState(page)).frames - from, { timeout: 120_000 }).toBeGreaterThan(18);
+    };
+    const boxes = await page.locator(".skills [data-part]").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON() as DOMRect));
+    const xs: number[] = [];
+    for (const [x, y] of [[8, 8], [v.width - 8, v.height - 8]]) {
+      await page.mouse.move(x, y);
+      await rest();
+      xs.push(await length());
+      for (const p of await pins()) expect(boxes.some((b) => p.x > b.left && p.x < b.right && p.y > b.top && p.y < b.bottom), `${p.name}, mouse at ${x}, ${y}`).toBe(false);
+    }
+    expect(xs[1] - xs[0]).toBeGreaterThan(20);
+  });
+
+  test("in the paddock the pointer pushes a floating part as it goes by, which drifts back", async ({ page }) => {
+    test.skip(isPhone(page), "a mouse");
+    test.slow();
+    await page.goto(LAP.replace("&still", ""));
+    await running(page);
+    await settled(page);
+    await goTo(page, skills.t);
+    const wing = () => page.evaluate(() => window.__lap!.pins().find((p) => p.name === "front-wing")!);
+    const pushed = () => page.evaluate(() => window.__lap!.pushed());
+    expect(await pushed()).toBe(false);
+    const { x, y } = await wing();
+    await page.mouse.move(x - 160, y);
+    await page.mouse.move(x + 160, y, { steps: 6 });
+    await expect.poll(pushed).toBe(true);
+    // On its own clock, a quarter of a second a frame at most: back in its place, and nothing left to draw for.
+    await expect.poll(pushed, { timeout: 120_000 }).toBe(false);
+    // On the road, where it stands, the car is not.
+    await goTo(page, 0.1);
+    await page.mouse.move(400, 300);
+    await page.mouse.move(900, 400, { steps: 6 });
+    expect(await pushed()).toBe(false);
   });
 
   // Type is set a little taller on one system than on another: a panel with only just enough room overflows there.
@@ -1145,16 +1331,23 @@ test("the pit lane shows a project at a time, each with its own words", async ({
   await running(page);
   for (const { beat, t } of PANELS.filter((p) => p.stop === "pit-lane")) {
     await goTo(page, t);
-    await expect(page.locator(".panel[data-on] h3")).toHaveText(pit[beat].title);
+    // Its name over the whole car, then what it does beside its part.
+    const project = pit[beat >> 1];
+    await expect(page.locator(".panel[data-on] [data-name]")).toHaveText(project.title);
+    if (beat % 2) await expect(page.locator(".panel[data-on] .lede")).toHaveText(project.short);
   }
 });
 
 test.describe("the sheets", () => {
-  /** Opens Sector 1's "How it works" from its button. */
+  /** Opens the paddock's full history from its button. */
   async function openFirst(page: Page) {
-    await page.goto(`${LAP}&chapter=f1-simulator`);
+    await page.goto(`${LAP}&chapter=paddock`);
     await running(page);
-    const button = page.locator('[data-opens="f1-simulator-details"]');
+    const button = page.locator('.panel [data-opens="history"]').first();
+    await button.focus();
+    await page.keyboard.press("Shift");
+    const beat = await button.evaluate((b) => [...b.closest(".stop")!.querySelectorAll(".panel")].indexOf(b.closest(".panel")!));
+    await goTo(page, PANELS.find((p) => p.stop === "paddock" && p.beat === beat)!.t);
     await button.click();
     const sheet = page.locator("dialog.sheet[open]");
     await expect(sheet).toHaveCount(1);
@@ -1166,7 +1359,7 @@ test.describe("the sheets", () => {
     const { button, sheet } = await openFirst(page);
     await expect(sheet).toHaveAttribute("id", (await button.getAttribute("data-opens"))!);
     await expect(sheet.locator("h2")).toBeFocused();
-    await expect(sheet.locator("h2")).toHaveText(chapters[0].name);
+    await expect(sheet.locator("h2")).toHaveText(lap.history);
     await page.keyboard.press("Escape");
     await expect(page.locator("dialog.sheet[open]")).toHaveCount(0);
     await expect(button).toBeFocused();
@@ -1215,12 +1408,65 @@ test.describe("the sheets", () => {
     expect(await page.evaluate(() => scrollY)).toBe(resized.y);
   });
 
-  for (const [stop, id] of [["f1-simulator", "f1-simulator-details"], ["paddock", "history"], ["paddock", "interests"]] as const)
+  /** A press on the picture, where the car is and no words are. */
+  const pressCar = async (page: Page) => {
+    const { width, height } = page.viewportSize()!;
+    const at = { x: width * 0.62, y: height * 0.3 };
+    if (isPhone(page)) await page.touchscreen.tap(at.x, at.y);
+    else await page.mouse.click(at.x, at.y);
+  };
+
+  test("a press on each project's car goes to that project's page, and back lands on it again", async ({ page }) => {
+    test.setTimeout(240_000);
+    const names = [...chapters.map((c) => ({ id: c.id, name: c.name, stop: c.id as string, beat: 0 })), ...pit.map((p, i) => ({ id: p.id, name: p.title, stop: "pit-lane", beat: 2 * i }))];
+    // The first, one in the middle and the last: the rest are the same code.
+    for (const { id, name, stop, beat } of [names[0], names[3], names[5]]) {
+      await page.goto("about:blank");
+      await page.goto(LAP);
+      await running(page);
+      const { t } = PANELS.find((p) => p.stop === stop && p.beat === beat)!;
+      await goTo(page, t);
+      await pressCar(page);
+      await expect(page).toHaveURL(new RegExp(`/${id}\\.html$`));
+      await expect(page.locator("h1")).toHaveText(name);
+      await page.goBack();
+      await expect(page).toHaveURL(new RegExp(`#${id}$`));
+      await running(page);
+      await expect.poll(() => page.evaluate(() => document.querySelector<HTMLElement>(".panel[data-on][data-project]")?.dataset.project)).toBe(id);
+    }
+  });
+
+  test("a project's name opens it too; a drag, its other words and the paddock's picture open nothing", async ({ page }) => {
+    await page.goto(LAP);
+    await running(page);
+    await goTo(page, PANELS.find((p) => p.stop === "f1-simulator" && p.beat === 1)!.t);
+    const open = page.locator("dialog[open]");
+    await page.locator(".panel[data-on] .lede").click();
+    if (!isPhone(page)) {
+      const { width, height } = page.viewportSize()!;
+      await page.mouse.move(width * 0.6, height * 0.3);
+      await page.mouse.down();
+      await page.mouse.move(width * 0.7, height * 0.35, { steps: 4 });
+      await page.mouse.up();
+    }
+    await page.waitForTimeout(200);
+    await expect(open).toHaveCount(0);
+    await goTo(page, PANELS.find((p) => p.stop === "paddock" && p.beat === 1)!.t);
+    await pressCar(page);
+    await page.waitForTimeout(200);
+    await expect(open).toHaveCount(0);
+    expect(new URL(page.url()).pathname).toBe("/");
+    await goTo(page, PANELS.find((p) => p.stop === "f1-simulator" && p.beat === 1)!.t);
+    await page.locator(".panel[data-on] [data-name]").click();
+    await expect(page).toHaveURL(/\/f1-simulator\.html$/);
+  });
+
+  for (const [stop, id] of [["paddock", "history"], ["paddock", "interests"]] as const)
     test(`axe passes with ${id} open`, async ({ page }) => {
       await page.goto(LAP);
       await running(page);
       // Its button's own panel: focus brings it, wherever it is in the stop.
-      await page.locator(`#${stop} [data-opens="${id}"]`).focus();
+      await page.locator(`#${stop} .panel [data-opens="${id}"]`).first().focus();
       await atRest(page);
       await page.keyboard.press("Enter");
       await expect(page.locator(`dialog#${id}[open]`)).toHaveCount(1);

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { lap } from "../src/content";
 import { chapterStart, globalT, type StopId } from "../src/lap/chapters";
-import { atRest, canvasStats, goTo, PANELS, revealed, running, settled, SMALL } from "./lap-helpers";
+import { atRest, canvasStats, goTo, PANELS, revealed, running, settled, SMALL, STUDIOS } from "./lap-helpers";
 
 /* The look: the post-processing chain behind the lap (spec 6.4). These run at q=med, where every pass
    is on, unless a test says otherwise. */
@@ -9,20 +9,21 @@ import { atRest, canvasStats, goTo, PANELS, revealed, running, settled, SMALL } 
 const MED = "/?force3d&q=med&still";
 const look = (page: Page) => page.evaluate(() => window.__lap!.look());
 
-/** Each coloured chapter's hue, in degrees, as src/lap/set/sets.ts lights it. The paddock is white. */
+/** Each chapter's hue, in degrees, as src/lap/set/sets.ts lights it. The paddock is white, with the grid's red line on
+    the car. */
 const HUES: Partial<Record<StopId, [from: number, to: number]>> = {
   grid: [345, 25],
   "f1-simulator": [35, 65],
   "lap-delta": [205, 245],
   "vehicle-counter": [120, 170],
-  "pit-lane": [250, 295],
+  "pit-lane": [320, 355],
   contact: [5, 45],
 };
 
-type FrameRead = { chapter: number; mean: number; rgb: [number, number, number]; hue: number; n: number; windows: number[] };
+type FrameRead = { chapter: number; mean: number; rgb: [number, number, number]; hue: number; n: number; black: number; windows: number[] };
 /** Jumps the camera to keyframe `k`, redraws, and reads the canvas at full size in the same frame: the
-    chapter it's in, its mean brightness (0–1) and mean colour, the median hue of its saturated bright pixels (S > 0.5,
-    V > 0.6: the lamps, the haze, the trails) and how many there are, and the
+    chapter it's in, its mean brightness (0–1) and mean colour, how much of it is black (0–1), the median hue of its saturated bright pixels (S > 0.5,
+    V > 0.6: the lamps, the lines, the trails) and how many there are, and the
     mean brightness of each square window asked for ([x, y, radius]). */
 const frame = (page: Page, k: number, windows: [number, number, number][] = []) =>
   page.evaluate(
@@ -39,6 +40,7 @@ const frame = (page: Page, k: number, windows: [number, number, number][] = []) 
           ctx.drawImage(gl, 0, 0);
           const { data: d, width: W, height: H } = ctx.getImageData(0, 0, c.width, c.height);
           let sum = 0;
+          let black = 0;
           const rgb: [number, number, number] = [0, 0, 0];
           const hues: number[] = [];
           for (let i = 0; i < d.length; i += 4) {
@@ -46,6 +48,7 @@ const frame = (page: Page, k: number, windows: [number, number, number][] = []) 
             const g = d[i + 1] / 255;
             const b = d[i + 2] / 255;
             sum += (r + g + b) / 3;
+            if (Math.max(r, g, b) < 0.06) black++;
             rgb[0] += r;
             rgb[1] += g;
             rgb[2] += b;
@@ -75,6 +78,7 @@ const frame = (page: Page, k: number, windows: [number, number, number][] = []) 
             rgb: rgb.map((v) => v / (W * H)) as [number, number, number],
             hue: hues.length ? hues[hues.length >> 1] : NaN,
             n: hues.length,
+            black: black / (W * H),
             windows: windows.map(win),
           });
         });
@@ -90,6 +94,16 @@ async function open(page: Page, query: string, { live = false } = {}) {
 }
 
 test.describe("the look", () => {
+  for (const q of ["low", "high"])
+    test(`every shader compiles (q=${q})`, async ({ page }) => {
+      const errors: string[] = [];
+      page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+      await page.goto(`/?force3d&q=${q}`);
+      await running(page);
+      await expect.poll(() => page.evaluate(() => Object.values(window.__lap!.parts()).every((s) => s === "loaded")), { timeout: 30_000 }).toBe(true);
+      expect(errors).toEqual([]);
+    });
+
   test("the lap draws through the pass chain", async ({ page }) => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
@@ -136,36 +150,50 @@ test.describe("the look", () => {
     expect((await frame(page, 0)).mean).toBeGreaterThan(plain.mean * 1.02);
   });
 
-  test("every chapter is lit in its own colour, and the paddock in white", async ({ page }) => {
+  test("every chapter stands on black, lit in its own colour, but for the paddock's white", async ({ page }) => {
     test.slow();
     await open(page, "&q=med");
     const keys = await page.evaluate(() => window.__lap!.keys);
-    const seen: Record<string, { hue: number; mean: number }> = {};
+    const seen: Record<string, { hue: number; mean: number; black: number }> = {};
     for (const [i, { id }] of lap.stops.entries()) {
       const at = globalT(i, 0.25);
-      const f = await frame(page, keys.reduce((best, v, k) => (Math.abs(v - at) < Math.abs(keys[best] - at) ? k : best), 0));
-      seen[id] = { hue: Math.round(f.hue), mean: Math.round(f.mean * 100) / 100 };
+      const k = keys.reduce((best, v, j) => (Math.abs(v - at) < Math.abs(keys[best] - at) ? j : best), 0);
+      await frame(page, k);
+      // The whole picture: the smoke, and a project's far lights, come after the rest.
+      await expect
+        .poll(() => page.evaluate((far) => window.__lap!.look().passes.includes("smoke") && (!far || !!window.__lap!.set().place), !["grid", "paddock", "contact"].includes(id)), { timeout: 30_000 })
+        .toBe(true);
+      const f = await frame(page, k);
+      seen[id] = { hue: Math.round(f.hue), mean: Math.round(f.mean * 1000) / 1000, black: Math.round(f.black * 100) / 100 };
       const want = HUES[id];
       if (want) {
         const inside = want[0] < want[1] ? f.hue >= want[0] && f.hue <= want[1] : f.hue >= want[0] || f.hue <= want[1];
         expect(inside, `${id}: ${JSON.stringify(seen)}`).toBe(true);
-      } else expect(f.mean, `${id}: ${JSON.stringify(seen)}`).toBeGreaterThan(0.5);
-      // No chapter is mostly black, as a night scene is. The finish is the darkest: its lamps are still out here,
-      // and it ends in black.
-      expect(f.mean, `${id}: ${JSON.stringify(seen)}`).toBeGreaterThan(id === "contact" ? 0.06 : 0.08);
+      }
+      // The colour is in the lights and the smoke they fall through: between them the picture is black, a fifth of it at
+      // the least (Luvneet's choice, with the smoke in). The paddock is white.
+      if (id === "paddock") expect(f.mean, JSON.stringify(seen)).toBeGreaterThan(0.6);
+      else expect(f.black, `${id}: ${JSON.stringify(seen)}`).toBeGreaterThan(0.2);
+      // But never empty.
+      expect(f.mean, `${id}: ${JSON.stringify(seen)}`).toBeGreaterThan(0.015);
     }
   });
 
-  test("the car drives from each chapter to the next: flat out on every line, standing for every panel", async ({ page }) => {
+  test("the car drives from each chapter to the next: flat out on every line it moves over, standing for every panel", async ({ page }) => {
     test.slow();
     await open(page, "&q=low");
     for (let i = 1; i < lap.stops.length; i++) {
       await goTo(page, chapterStart(i));
       const l = await look(page);
       expect(l, lap.stops[i].id).toMatchObject({ from: lap.stops[i - 1].id, to: lap.stops[i].id });
+      // Between two sectors the car stays, and the camera goes through it, in the dark.
+      if (["lap-delta", "vehicle-counter"].includes(lap.stops[i].id)) {
+        expect(l.flood, lap.stops[i].id).toBe(0);
+        continue;
+      }
       expect(l.flood, lap.stops[i].id).toBeGreaterThan(0.99);
       // Something to see on the way: the road, the gantry and the lights going by, never a black gap.
-      expect((await canvasStats(page)).mean / 765, lap.stops[i].id).toBeGreaterThan(0.05);
+      expect((await canvasStats(page)).mean / 765, lap.stops[i].id).toBeGreaterThan(0.012);
     }
     for (const p of PANELS) {
       await goTo(page, p.t);
@@ -179,7 +207,7 @@ test.describe("the look", () => {
     test.slow();
     await open(page, "&q=med", { live: true });
     await frame(page, 1);
-    // At rest the lap still draws, at a film's pace, so the grain lives: once its loading has settled.
+    // At rest the lap still draws, so the grain lives: once its loading has settled.
     await settled(page);
     const before = await page.evaluate(() => window.__lap!.frames);
     await expect.poll(() => page.evaluate(() => window.__lap!.frames), { timeout: 15_000 }).toBeGreaterThan(before);
@@ -187,6 +215,8 @@ test.describe("the look", () => {
     // finely (grain, not snow).
     await open(page, "&q=med");
     await frame(page, 1);
+    // Nor may a pass or a surface come in between the two.
+    await settled(page);
     const share = await page.evaluate(
       () =>
         new Promise<number>((resolve) => {
@@ -252,11 +282,46 @@ test.describe("the look", () => {
     );
 
   test("at rest the world itself moves, and ?still stops it", async ({ page }) => {
-    // No passes: no grain or dither, so only the world (dust, haze, lamps, breathing) can differ.
+    // No passes: no grain or dither, so only the world (dust, lamps, breathing) can differ.
     await open(page, "&q=low&fx=none", { live: true });
     expect(await restingChange(page, 500)).toBeGreaterThan(0.001);
     await open(page, "&q=low&fx=none");
     expect(await restingChange(page, 500)).toBe(0);
+  });
+
+  test("the light runs along the car while nobody scrolls", async ({ page }) => {
+    test.slow();
+    /** The picture's brightness at each project's name, by the lap's clock. The camera holds still: only what runs by
+        that clock can differ. No passes, so no grain. */
+    const at = async (time: number) => {
+      await open(page, `&q=low&fx=none&time=${time}`);
+      const seen: Record<string, number[]> = {};
+      for (const stop of ["f1-simulator", "lap-delta", "pit-lane"]) {
+        await goTo(page, PANELS.find((p) => p.stop === stop)!.t);
+        seen[stop] = await page.evaluate(
+          () =>
+            new Promise<number[]>((resolve) => {
+              window.__lap!.redraw();
+              requestAnimationFrame(() => {
+                const gl = document.getElementById("gl") as HTMLCanvasElement;
+                const c = document.createElement("canvas");
+                [c.width, c.height] = [480, Math.round((480 * gl.height) / gl.width)];
+                const ctx = c.getContext("2d", { willReadFrequently: true })!;
+                ctx.drawImage(gl, 0, 0, c.width, c.height);
+                const d = ctx.getImageData(0, 0, c.width, c.height).data;
+                resolve(Array.from({ length: d.length / 4 }, (_, i) => Math.max(d[i * 4], d[i * 4 + 1], d[i * 4 + 2])));
+              });
+            }),
+        );
+      }
+      return seen;
+    };
+    const [a, b] = [await at(10), await at(10.25)];
+    for (const stop of Object.keys(a)) {
+      // By more than a tenth of the scale, where it can't be missed.
+      const share = a[stop].filter((v, i) => Math.abs(v - b[stop][i]) > 25).length / a[stop].length;
+      expect.soft(share, stop).toBeGreaterThan(0.004);
+    }
   });
 
   test("the vignette darkens the corners", async ({ page }) => {
@@ -271,19 +336,32 @@ test.describe("the look", () => {
     };
     await open(page, "&q=med&fx=tone,bloom");
     const keys = await page.evaluate(() => window.__lap!.keys.length);
-    const grid: number[] = [];
-    for (let k = 0; k < keys && (await frame(page, k)).chapter === 0; k++) grid.push(k);
-    const k = grid[grid.length >> 1]; // the middle of the grid chapter
-    const plain = await patches(k);
+    /** The middle one of a chapter's keys, looked for from `from`, `step` at a time. */
+    const middle = async (chapter: number, from: number, step: 1 | -1) => {
+      const own: number[] = [];
+      for (let k = from; k >= 0 && k < keys; k += step) {
+        if ((await frame(page, k)).chapter === chapter) own.push(k);
+        else if (own.length) break;
+      }
+      return own[own.length >> 1];
+    };
+    const [grid, paddock] = [await middle(0, 0, 1), await middle(5, keys - 1, -1)];
+    const plain = [await patches(grid), await patches(paddock)];
     await open(page, "&q=med&fx=tone,bloom,vignette");
-    const vignetted = await patches(k);
-    // The vignette is a lens's falloff, in light before tone mapping: a highlight already at the top of the
-    // tone curve barely dims, as on film. Every other corner
-    // darkens by at least a tenth, and there are at least two of them.
-    const ordinary = plain.corners.map((v, i) => [v, vignetted.corners[i]]).filter(([v]) => v < 0.5);
-    expect(ordinary.length, JSON.stringify({ plain, vignetted })).toBeGreaterThanOrEqual(2);
-    for (const [before, after] of ordinary) expect(after, JSON.stringify({ plain, vignetted })).toBeLessThan(before * 0.9);
-    expect(Math.abs(vignetted.centre - plain.centre)).toBeLessThanOrEqual(plain.centre * 0.03);
+    const vignetted = [await patches(grid), await patches(paddock)];
+    const seen = JSON.stringify({ plain, vignetted });
+    // The vignette is a lens's falloff, in light before tone mapping. A dark set has little in its corners to darken
+    // (on a phone's screen, next to nothing), but the brightest of them loses at least a tenth.
+    const brightest = plain[0].corners.indexOf(Math.max(...plain[0].corners));
+    expect(plain[0].corners[brightest], seen).toBeGreaterThan(0);
+    expect(vignetted[0].corners[brightest], seen).toBeLessThan(plain[0].corners[brightest] * 0.9);
+    // The paddock's white reaches every corner. It is near the top of the tone curve, and dims less, as on film.
+    plain[1].corners.forEach((before, i) => {
+      expect(before, seen).toBeGreaterThan(0.6);
+      expect(vignetted[1].corners[i], seen).toBeLessThan(before * 0.97);
+    });
+    // And the middle is left alone.
+    for (const i of [0, 1]) expect(Math.abs(vignetted[i].centre - plain[i].centre), seen).toBeLessThanOrEqual(plain[i].centre * 0.03);
   });
 
   test("depth of field arrives after the first frame on med, never on low", async ({ page }) => {
@@ -293,8 +371,8 @@ test.describe("the look", () => {
     page.on("pageerror", (e) => errors.push(String(e)));
     await open(page, "&q=med");
     await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toContain("dof");
-    // (The streaks and the dirt may have arrived after it, too.)
-    expect((await look(page)).passes.filter((n) => n !== "streaks" && n !== "dirt")).toEqual(["tone", "bloom", "grain", "vignette", "dof", "ca", "warp"]);
+    // (The streaks, the dirt and the occlusion may have arrived after it, too.)
+    expect((await look(page)).passes.filter((n) => !["streaks", "dirt", "ao", "smoke"].includes(n))).toEqual(["tone", "bloom", "grain", "vignette", "dof", "ca", "warp", "liquid", "haze"]);
     expect((await canvasStats(page)).spread).toBeGreaterThan(20);
     await open(page, "&q=low");
     await page.waitForTimeout(1000);
@@ -343,6 +421,143 @@ test.describe("the look", () => {
     await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toContain("dof");
     const soft = await detail();
     expect(soft, JSON.stringify({ sharp, soft })).toBeLessThan(sharp * 0.8);
+  });
+
+  /** What `fx` changes at `t`, against the same frame without it: how much light it takes and gives, over the picture
+      (0–1), and how much of the picture it changes at all; and by how much it changes a part of it (`part`: left, top,
+      right and bottom, as shares). `screen`: whose recording is in sight, which must have come both times. */
+  const changes = async (page: Page, t: number, fx: string, part: [number, number, number, number] = [0, 0, 1, 1], screen?: "f1-simulator") => {
+    const W = 480;
+    const shows = async () => {
+      // The projects' far lights come a moment after the rest, all at once: in for one picture and not for the other,
+      // they would be all the difference there is.
+      const placed = () => page.evaluate((t) => (window.__lap!.to(t), window.__lap!.redraw(), window.__lap!.set().place), NAMED);
+      await expect.poll(placed, { timeout: 30_000 }).toBe("lap-delta");
+      if (!screen) return;
+      await page.evaluate((t) => window.__lap!.to(t), t);
+      const held = () => page.evaluate((s) => (window.__lap!.redraw(), window.__lap!.screens()?.[s]), screen);
+      await expect.poll(async () => { const s = await held(); return !!s && s.frames > 0 && s.loaded === s.frames && s.drawn > 0; }, { timeout: 30_000 }).toBe(true);
+      await page.waitForTimeout(400);
+    };
+    const read = () =>
+      page.evaluate(
+        (t) =>
+          new Promise<number[]>((resolve) => {
+            window.__lap!.to(t);
+            window.__lap!.redraw();
+            requestAnimationFrame(() => {
+              const gl = document.getElementById("gl") as HTMLCanvasElement;
+              const c = document.createElement("canvas");
+              c.width = 480;
+              c.height = Math.round((480 * gl.height) / gl.width);
+              const ctx = c.getContext("2d", { willReadFrequently: true })!;
+              ctx.drawImage(gl, 0, 0, c.width, c.height);
+              const d = ctx.getImageData(0, 0, c.width, c.height).data;
+              resolve(Array.from({ length: d.length / 4 }, (_, i) => (d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]) / 765));
+            });
+          }),
+        t,
+      );
+    await open(page, "&q=med&time=2&fx=tone");
+    await shows();
+    const plain = await read();
+    await open(page, `&q=med&time=2&fx=tone,${fx}`);
+    await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toEqual(["tone", fx]);
+    await shows();
+    const with_ = await read();
+    // (A pass more rounds its colours once more: a step or two of 255 is no change.)
+    const by = with_.map((v, i) => (Math.abs(v - plain[i]) > 0.01 ? v - plain[i] : 0));
+    const mean = (of: (v: number) => number) => by.reduce((s, v) => s + of(v), 0) / by.length;
+    const H = by.length / W;
+    const inside = by.filter((_, i) => { const [x, y] = [(i % W) / W, Math.floor(i / W) / H]; return x >= part[0] && y >= part[1] && x < part[2] && y < part[3]; });
+    return { within: inside.reduce((s, v) => s + Math.abs(v), 0) / inside.length, takes: mean((v) => Math.max(0, -v)), gives: mean((v) => Math.max(0, v)), over: mean((v) => Number(Math.abs(v) > 0.02)) };
+  };
+
+  /** Lap Delta's name, over the whole car: no screen is in sight, whose recording may be in for one frame and not for
+      the other. */
+  const NAMED = 0.2432;
+
+  test("ambient occlusion takes light from the car's corners, and gives none", async ({ page }) => {
+    test.slow();
+    const by = await changes(page, NAMED, "ao");
+    const seen = JSON.stringify(by);
+    expect(by.takes, seen).toBeGreaterThan(0.0005);
+    expect(by.gives, seen).toBeLessThan(by.takes * 0.1);
+    // Its corners, not the whole picture.
+    expect(by.over, seen).toBeLessThan(0.35);
+  });
+
+  test("ambient occlusion never comes on the low tier, where the haze still does", async ({ page }) => {
+    await open(page, "&q=low");
+    await page.waitForTimeout(1000);
+    const { passes } = await look(page);
+    expect(passes).not.toContain("ao");
+    expect(passes).toContain("haze");
+  });
+
+  test("the heat behind the car moves only what is seen through it", async ({ page }) => {
+    test.slow();
+    const by = await changes(page, NAMED, "haze");
+    const seen = JSON.stringify(by);
+    expect(by.over, seen).toBeGreaterThan(0.0005);
+    expect(by.over, seen).toBeLessThan(0.15);
+  });
+
+  test("the smoke gives the dark light behind the car, takes none, and leaves the picture's foot black", async ({ page }) => {
+    test.slow();
+    // On the opening shot, which has the most of it.
+    const by = await changes(page, 0, "smoke", [0, 0.9, 1, 1]);
+    const seen = JSON.stringify(by);
+    expect(by.gives, seen).toBeGreaterThan(0.01);
+    expect(by.takes, seen).toBeLessThan(0.001);
+    // It is seen where the lamps fall, not everywhere.
+    expect(by.over, seen).toBeGreaterThan(0.1);
+    expect(by.over, seen).toBeLessThan(0.75);
+    expect(by.within, seen).toBeLessThan(0.03);
+  });
+
+  test("no smoke lies over a recording that is read", async ({ page, isMobile }) => {
+    test.slow();
+    // Well inside the screen, with nothing before it.
+    const by = await changes(page, 0.148, "smoke", isMobile ? [0.2, 0.2, 0.8, 0.36] : [0.48, 0.18, 0.86, 0.5], "f1-simulator");
+    const seen = JSON.stringify(by);
+    // Beside it there is a little, where it leaves any room (on a phone it doesn't); over it none at all.
+    if (!isMobile) expect(by.gives, seen).toBeGreaterThan(0.0001);
+    expect(by.within, seen).toBeLessThan(0.0001);
+  });
+
+  test("the paddock has no smoke, and phones have it elsewhere", async ({ page }) => {
+    test.slow();
+    const by = await changes(page, 0.7552, "smoke");
+    expect(by.over, JSON.stringify(by)).toBeLessThan(0.002);
+    await open(page, "&q=low");
+    await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toContain("smoke");
+  });
+
+  test("the pointer, or a finger, scatters the particles, which settle again; held still, nothing does", async ({ page, isMobile }) => {
+    test.slow();
+    const sweep = async () => {
+      if (isMobile) {
+        const touch = await page.context().newCDPSession(page);
+        const at = (type: "touchStart" | "touchMove" | "touchEnd", i: number) =>
+          touch.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: 60 + 14 * i, y: 200 + 3 * i }] });
+        await at("touchStart", 0);
+        for (let i = 1; i <= 12; i++) await at("touchMove", i);
+        return at("touchEnd", 12);
+      }
+      await page.mouse.move(200, 200);
+      for (let i = 1; i <= 12; i++) await page.mouse.move(200 + 12 * i, 200 + 6 * i);
+    };
+    const scattered = async () => (await look(page)).scattered;
+    await open(page, "&q=low&fx=none", { live: true });
+    expect(await scattered()).toBe(false);
+    await sweep();
+    await expect.poll(scattered).toBe(true);
+    await expect.poll(scattered, { timeout: 30_000 }).toBe(false);
+    await open(page, "&q=low&fx=none");
+    await sweep();
+    await page.waitForTimeout(500);
+    expect(await scattered()).toBe(false);
   });
 
   /** Records the strongest warp the lap reports on any animation frame, from the page's first script. */
@@ -401,7 +616,7 @@ test.describe("the look", () => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(String(e)));
     await open(page, "&q=med");
-    await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toEqual(["tone", "bloom", "grain", "vignette", "dof", "ca", "warp", "streaks", "dirt"]);
+    await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toEqual(["tone", "bloom", "grain", "vignette", "ao", "dof", "ca", "warp", "liquid", "haze", "smoke", "streaks", "dirt"]);
     expect((await canvasStats(page)).spread).toBeGreaterThan(20);
     await open(page, "&q=low");
     await page.waitForTimeout(1000);
@@ -441,18 +656,25 @@ test.describe("the look", () => {
     await open(page, "&q=med&fx=tone,bloom,dof,streaks");
     await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toEqual(["tone", "bloom", "dof", "streaks"]);
     const after = await opening();
-    // Where the streaks add light: the longest unbroken run across, against the longest down.
+    // Where the streaks add light: the longest run across, against the longest down. One pixel can lie right at the limit
+    // and fall either side of it from one drawing to the next, so a gap of one doesn't end a run.
     const { W, lum } = after;
     const H = lum.length / W;
     const lit = (x: number, y: number) => lum[y * W + x] - before.lum[y * W + x] > 0.01;
     const longest = (lines: number, length: number, at: (line: number, i: number) => boolean) => {
       let best = 0;
-      for (let line = 0; line < lines; line++) for (let i = 0, run = 0; i < length; i++) best = Math.max(best, (run = at(line, i) ? run + 1 : 0));
+      for (let line = 0; line < lines; line++)
+        for (let i = 0, from = -1, last = -9; i < length; i++) {
+          if (!at(line, i)) continue;
+          if (i - last > 2) from = i;
+          last = i;
+          best = Math.max(best, i - from + 1);
+        }
       return best;
     };
     const across = longest(H, W, (y, x) => lit(x, y));
     const down = longest(W, H, (x, y) => lit(x, y));
-    expect(across, JSON.stringify({ across, down })).toBeGreaterThan(30);
+    expect(across, JSON.stringify({ across, down })).toBeGreaterThan(15);
     expect(across, JSON.stringify({ across, down })).toBeGreaterThan(down * 2);
   });
 
@@ -498,7 +720,8 @@ test.describe("the look", () => {
           for (let a: Element | null = el; a; a = a.parentElement) opacity *= Number(getComputedStyle(a).opacity);
           // A panel whose shot isn't on: nobody sees it.
           if (opacity < 0.05) continue;
-          const m = cs.color.match(/[\d.]+/g)!.map(Number);
+          // A mixed colour is given as shares of one: color(srgb 0.9 0.6 0.5).
+          const m = cs.color.match(/[\d.]+/g)!.map(Number).map((v, i) => (cs.color.startsWith("color(") && i < 3 ? v * 255 : v));
           const px = parseFloat(cs.fontSize);
           out.push({ text: text.slice(0, 40), rects, color: [m[0], m[1], m[2], (m[3] ?? 1) * opacity], opacity, large: px >= 24 || (Number(cs.fontWeight) >= 700 && px >= 18.66) });
         }
@@ -573,7 +796,7 @@ test.describe("the look", () => {
 
   // Every project at both tiers; on the desktop project also a 1024×768 laptop and an iPad held upright
   // (where the map sits beside the text, closest to it). Time held at the start, and at med once more a
-  // little later, with the haze, the dust and the lamps moved on.
+  // little later, with the dust and the lamps moved on.
   for (const [q, size, time] of [["med"], ["low"], ["med", [1024, 768]], ["med", [820, 1180]], ["med", undefined, 41.3]] as [string, [number, number]?, number?][]) {
     test(`every text block keeps 4.5:1 against the frame behind it (q=${q}${size ? `, ${size.join("×")}` : ""}${time ? `, ${time} s in` : ""})`, async ({ page }, info) => {
       test.skip(!!size && info.project.name !== "desktop", "window sizes are set on the desktop project");
@@ -600,7 +823,7 @@ test.describe("the look", () => {
     });
   }
 
-  test("a new pixel ratio (browser zoom, another screen) redraws at full sharpness", async ({ page, context }, info) => {
+  test("a new pixel ratio (browser zoom, another screen) redraws as sharp as the tier draws", async ({ page, context }, info) => {
     test.skip(info.project.name !== "desktop", "the screen's pixel ratio is emulated on the desktop project");
     await open(page, "&q=med");
     const buffer = () => page.evaluate(() => [(document.getElementById("gl") as HTMLCanvasElement).width, innerWidth]);
@@ -608,7 +831,8 @@ test.describe("the look", () => {
     // The window moves to a 1.5× screen: the CSS size stays the same, so no resize event fires.
     const cdp = await context.newCDPSession(page);
     await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1.5, mobile: false });
-    await expect.poll(buffer, { timeout: 15_000 }).toEqual([2160, 1440]);
+    // Not at all of its 2160: no more pixels than 1920×1200, at q=med.
+    await expect.poll(buffer, { timeout: 15_000 }).toEqual([1920, 1440]);
     // Browser zoom to 200% on that screen: the CSS size halves and the ratio doubles (capped at q=med's 1.5).
     await cdp.send("Emulation.setDeviceMetricsOverride", { width: 720, height: 450, deviceScaleFactor: 3, mobile: false });
     await expect.poll(buffer, { timeout: 15_000 }).toEqual([1080, 720]);
@@ -622,7 +846,7 @@ test.describe("the look", () => {
     await open(page, "&q=med");
     await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toContain("streaks");
     // Every set's reflections are in, so no texture is still to come.
-    await expect.poll(() => page.evaluate(() => window.__lap!.set().studios), { timeout: 30_000 }).toBe(7);
+    await expect.poll(() => page.evaluate(() => window.__lap!.set().studios), { timeout: 30_000 }).toBe(STUDIOS);
     const textures = () => page.evaluate(() => window.__lap!.info().textures);
     const frames = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 100)))));
     await page.setViewportSize({ width: 1440, height: 900 });

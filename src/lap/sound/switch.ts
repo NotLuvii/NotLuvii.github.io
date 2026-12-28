@@ -1,7 +1,6 @@
-import { pit } from "../../content";
-import type { Tier } from "../tier";
+import { leavePlace, takePlace } from "./carry";
 import { readChoice, writeChoice, type Choice } from "./choice";
-import type { Director, Sound } from "./sound";
+import type { Director, Sound, Tapes } from "./sound";
 
 /** What the sound is doing, for the debug object (`__lap.sound`). */
 export type SoundDebug = {
@@ -10,9 +9,12 @@ export type SoundDebug = {
   /** AudioContexts made this visit (one at most), and sets of music built in them (one at most). */
   contexts: number;
   pads: number;
-  /** The music's filter cutoff as playing (Hz), and its chord (MIDI notes). */
+  /** The music's filter cutoff as playing (Hz). */
   cutoff: number;
-  chord: number[];
+  /** Every sound's file has come, or can't. */
+  ready: boolean;
+  /** Which of the songs is heard. */
+  track: Sound["track"];
   /** Moments sounded this visit, by name. */
   cues: Record<string, number>;
   /** The master bus: RMS and peak of the last read, the largest peak since sound began. */
@@ -26,15 +28,15 @@ export type SoundDebug = {
 export type SoundSwitch = {
   /** Called every frame with where the lap is: hides the card once the visitor leaves the grid, and
       keeps the debug readings current. */
-  update(s: { t: number; velocity: number; chapter: number; launch: { lit: number; gone: number } }): void;
+  update(s: { t: number; velocity: number; chapter: number; launch: { lit: number; gone: number; black: number }; since: number }): void;
   readonly debug: SoundDebug;
 };
 
 type SoundModule = typeof import("./sound");
 
-const storage = (): Storage | null => {
+const storage = (of: "localStorage" | "sessionStorage" = "localStorage"): Storage | null => {
   try {
-    return localStorage;
+    return window[of];
   } catch {
     return null;
   }
@@ -60,21 +62,38 @@ function activates(e: Event): boolean {
     off until the visitor turns it on; their choice is kept on the device. The AudioContext is made and
     resumed inside the visitor's gesture (Safari and Chrome start it nowhere else); the audio code itself
     loads only then, or ahead of time for a visitor who chose sound before. Nothing in the sound can stop
-    the lap: any fault turns sound off and says so. A first visit's card waits for `ask` (the loader, whose
-    place it takes). */
-export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promise<SoundModule>; ask: Promise<void> }): SoundSwitch {
-  const debug: SoundDebug = { choice: "unset", state: "none", contexts: 0, pads: 0, cutoff: 0, chord: [], cues: {}, level: 0, peak: 0, peakMax: 0, voices: 0 };
+    the lap: any fault turns sound off and says so. The startup screen asks every time; past it, or on a link into
+    the lap, what was chosen before stands, and only a first visit is asked. The card waits for `ask` (the
+    loader, whose place it takes). */
+export function mountSound(doc: Document, opts: { load: () => Promise<SoundModule>; songs?: { lap?: string; paddock?: string }; ask: Promise<void> }): SoundSwitch {
+  const debug: SoundDebug = { choice: "unset", state: "none", contexts: 0, pads: 0, cutoff: 0, ready: false, track: null, cues: {}, level: 0, peak: 0, peakMax: 0, voices: 0 };
   const toggle = doc.querySelector<HTMLButtonElement>("[data-sound]");
   const card = doc.querySelector<HTMLElement>("[data-entry]");
   const store = storage();
+  // Where the songs go on from, if they were playing on another of the site's pages (carry.ts).
+  const visit = storage("sessionStorage");
+  const place = takePlace(visit, Date.now());
+  const madeAt = Date.now();
 
   let ctx: AudioContext | null = null;
+  // The songs' players. iOS lets one play only once it has been loaded or started inside a gesture.
+  let tapes: Tapes | null = null;
+  const tape = (src: string, from = 0) => {
+    const a = new Audio();
+    a.preload = "auto";
+    a.loop = true;
+    a.src = src;
+    a.load();
+    // Before it has loaded, this is where it will start.
+    if (from) a.currentTime = from;
+    return a;
+  };
   let sound: Sound | null = null;
   let director: Director | null = null;
   // Set at each start or resume: the director begins again from wherever the lap is then.
   let fresh = false;
   // Where the lap was at its last frame.
-  let seen = { t: 0, velocity: 0, launch: { lit: 0, gone: 0 } };
+  let seen = { t: 0, velocity: 0, launch: { lit: 0, gone: 0, black: 0 }, since: NaN };
   let module: Promise<SoundModule> | null = null;
   // The visitor's latest wish; every press bumps `seq`, so only the last one acts.
   let want = false;
@@ -105,6 +124,11 @@ export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promis
         ctx = new AudioContext({ latencyHint: "balanced" });
         debug.contexts++;
         ctx.addEventListener("statechange", settle);
+        const { lap, paddock } = opts.songs ?? {};
+        // As long as it took to come to this, the song would have gone on.
+        const late = place.straight ? (Date.now() - madeAt) / 1000 : 0;
+        const from = (s?: number) => (s === undefined ? 0 : s + late);
+        if (lap) tapes = { lap: tape(lap, from(place.songs.lap)), paddock: paddock ? tape(paddock, from(place.songs.paddock)) : undefined };
       }
       void ctx.resume().catch(() => {});
       return true;
@@ -155,8 +179,8 @@ export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promis
       if (mine !== seq || !want || !ctx) return refresh();
       try {
         if (!sound) {
-          sound = m.createSound(ctx, opts.tier);
-          director = m.createDirector(sound, pit.length);
+          sound = m.createSound(ctx, tapes);
+          director = m.createDirector(sound);
           debug.pads++;
         }
         // A hidden tab stays quiet; it starts when the tab comes back.
@@ -187,6 +211,18 @@ export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promis
   let asking = false;
   // The lap has been past the grid: the card has had its chance this visit.
   let left = false;
+  // The startup screen is up: whatever was chosen before, it asks again.
+  const stored = readChoice(store);
+  let open = doc.documentElement.dataset.intro !== undefined;
+  /** Past the startup screen without an answer: what was chosen before stands. */
+  const keep = () => {
+    if (!open) return;
+    open = false;
+    if (!stored) return;
+    hideCard();
+    want = stored === "on";
+    pressed(want);
+  };
   const hideCard = () => {
     if (!card || !asking) return;
     asking = false;
@@ -201,6 +237,7 @@ export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promis
     }, 300);
   };
   const choose = (c: Choice) => {
+    open = false;
     debug.choice = c;
     writeChoice(store, c);
     pressed(c === "on");
@@ -210,14 +247,14 @@ export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promis
     void apply();
   };
 
-  const stored = readChoice(store);
   if (stored) {
     debug.choice = stored;
-    pressed(stored === "on");
-  } else if (card) {
+    if (!open) pressed(stored === "on");
+  }
+  if (card && (open || !stored)) {
     void opts.ask.then(() => {
       // Chosen on the header's toggle meanwhile, or already past the grid: nothing to ask.
-      if (debug.choice !== "unset" || left) return;
+      if (left || (!open && debug.choice !== "unset")) return;
       asking = true;
       card.hidden = false;
     });
@@ -225,9 +262,30 @@ export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promis
   if (stored === "on") {
     // A visitor who chose sound before: it starts at their first click, tap or key (the browser allows
     // no sooner), with the audio code fetched meanwhile.
-    want = true;
+    want = !open;
     requestAnimationFrame(() => void fetchModule().catch(() => {}));
   }
+  // Straight from another of the site's pages, where it was playing, it goes on: browsers let it, as the visitor
+  // pressed something there. Where one doesn't, it waits for the next press, as any returning visitor's.
+  if (want && place.straight && wake()) void apply();
+  addEventListener("pagehide", () => {
+    if (!ctx && !place.straight) return;
+    // One left again before its sound came on passes on that it was playing.
+    leavePlace(visit, tapes ? { lap: tapes.lap.currentTime, ...(tapes.paddock && { paddock: tapes.paddock.currentTime }) } : {}, Date.now(), want && (ctx?.state === "running" || place.straight));
+  });
+  // The browser may bring this page back as it was left: the song and the choice have gone on without it.
+  addEventListener("pageshow", (e) => {
+    if (!e.persisted) return;
+    const now = takePlace(visit, Date.now()).songs;
+    if (tapes && now.lap !== undefined) tapes.lap.currentTime = now.lap;
+    if (tapes?.paddock && now.paddock !== undefined) tapes.paddock.currentTime = now.paddock;
+    const c = readChoice(store);
+    if (!c || c === debug.choice) return;
+    debug.choice = c;
+    want = c === "on";
+    pressed(want);
+    if (!want || wake()) void apply();
+  });
   // Until sound plays, every gesture that could start it tries to (the first may not count: a touch's
   // start, a Shift). The card and the toggle decide for themselves.
   const onGesture = (e: Event) => {
@@ -261,8 +319,15 @@ export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promis
     const c = (e.target as Element).closest<HTMLElement>("[data-enter]")?.dataset.enter;
     if (c === "on" || c === "off") choose(c);
   });
+  // The startup screen gone by another way than its buttons (the scroll bar, the focus moving into the page).
+  if (open && stored)
+    new MutationObserver((_, o) => {
+      if (doc.documentElement.dataset.intro === "") return;
+      o.disconnect();
+      keep();
+    }).observe(doc.documentElement, { attributeFilter: ["data-intro"] });
   toggle?.addEventListener("click", () => choose(toggle.getAttribute("aria-pressed") === "true" ? "off" : "on"));
-  // A hidden tab goes quiet, its pulse's clock stopped; it plays again when it comes back, if sound is
+  // A hidden tab goes quiet, its song paused; it plays again when it comes back, if sound is
   // still on.
   doc.addEventListener("visibilitychange", () => {
     if (!ctx) return;
@@ -300,21 +365,25 @@ export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promis
       debug.peak = peak;
       debug.peakMax = Math.max(debug.peakMax, peak);
       debug.cutoff = sound.cutoffHz;
-      debug.chord = sound.chord;
+      debug.track = sound.track;
       debug.voices = sound.voices;
     }
-    if (sound) debug.cues = { ...sound.counts };
+    if (sound) {
+      debug.cues = { ...sound.counts };
+      debug.ready = sound.ready;
+    }
   }
 
   let readAt = 0;
   return {
-    update({ t, velocity, chapter, launch }) {
+    update({ t, velocity, chapter, launch, since }) {
       // Past the grid without choosing: the card goes, unremembered, and the next visit asks again.
       if (chapter >= 1) {
         left = true;
+        keep();
         hideCard();
       }
-      seen = { t, velocity, launch };
+      seen = { t, velocity, launch, since };
       direct(seen);
       // The debug readings, at most ten a second (the lap calls this every frame while the tab shows).
       const now = performance.now();

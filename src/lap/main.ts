@@ -1,26 +1,41 @@
 import { breath, frameCost, frameGate, REST_WAIT_MS, restReady } from "./ambient";
 import { chapterAt, chapterFromScroll, scrollFromT, tFromBounds, type Bounds } from "./chapters";
 import { bindDialogs } from "./dialog";
+import { bindPicks } from "./pick";
 import { lift, pinState, updatePins } from "./pins";
 import { hashId, parseFlags, startId, type Flags } from "./flags";
+import { createFinale } from "./finale";
+import { mountIntro } from "./intro";
 import { fxFor, type FxName } from "./look/fx";
 import { gradeFor } from "./look/grade";
 import type { Row } from "./set/tower";
-import { alone, type Passage, passageAt, TOP } from "./look/passage";
+import { alone, kmh, type Passage, passageAt } from "./look/passage";
+import { createFollower, createLiquid } from "./look/liquid";
 import { createWarp, isCut } from "./look/warp";
+import { createActs } from "./acts";
 import { updateHud } from "./hud";
+import { createPages } from "./pages";
 import { createPanels } from "./panels";
+import type { createPanes } from "./panes";
 import { mountCursor } from "./cursor";
+import { followPointer } from "./pointer";
+import { PADDOCK_SONG, SONG } from "./sound/song";
 import { mountSound, type SoundDebug } from "./sound/switch";
-import { KEYFRAMES, PATH } from "./path";
+import type { Pose, Vec3 } from "./keyframes";
+import { KEYFRAMES, LINES, PATH } from "./path";
+import { Color } from "three";
 import { Progress, Spring2 } from "./progress";
 import { createStage, type Stage } from "./stage";
-import { chooseTier, type Tier } from "./tier";
+import { chooseTier, isLight, keepTier, keptTier, type Tier, visit } from "./tier";
 import { createWatchdog } from "./watchdog";
 import { mountLoader } from "./loading/loader";
 import { lapParts, readSizes } from "./loading/parts";
+import { loadPasses } from "./loading/passes";
 import { createQueue, type PartState, type Queue } from "./loading/queue";
-import type { Launch } from "./set/launch";
+import { type Launch, launchedFor } from "./set/launch";
+import { Swing } from "./set/hover";
+import { createScatter } from "./set/scatter";
+import { createSwings } from "./swings";
 import { buildWorld } from "./set/world";
 import type { ScreenState, Screens } from "./set/screens";
 import type { ToolStop } from "./screens";
@@ -39,7 +54,7 @@ type LapDebug = {
   cuts: number;
   /** Each keyframe's lap progress, for ?s and tests. */
   keys: number[];
-  /** Frames drawn so far: every frame while something moves, 30 a second at rest (none with ?still, or in a
+  /** Frames drawn so far: every frame while something moves, fewer at rest (none with ?still, or in a
       hidden tab). */
   frames: number;
   /** The ambient clock, in seconds: what moves at rest moves with it. It stands still with ?still. */
@@ -60,21 +75,28 @@ type LapDebug = {
   lateCompiles: string[];
   /** The last frame's draw calls and triangles (every pass counted), and the geometries and textures on the GPU. */
   info(): { calls: number; triangles: number; geometries: number; textures: number };
-  /** The look: the passes running, the drive between chapters (how fast, and how far the colour has turned
+  /** The camera's swings in the sectors (swings.ts): which stretch between two of their lines it is in, and whether
+      it is on its way round. */
+  swing(): { zone: number; busy: boolean };
+  /** The look: the passes running, whether the pointer has scattered the particles and has liquid behind it, the drive between chapters (how fast, and how far the colour has turned
       from one to the next), and the warp's strength. */
-  look(): { passes: FxName[]; warp: number } & Passage;
+  look(): { passes: FxName[]; warp: number; scattered: boolean; liquid: boolean } & Passage;
   /** The recordings on the screens (null until their chunk loads, after the start chapter's parts): each one's frame
       drawn, frames in, frames in all, draws so far, and for the vehicle counter the totals it shows. */
   screens(): Record<ToolStop, ScreenState> | null;
   /** The labels with a line to the car, in the panels on show: each one's part, and where its line ends on
       screen (CSS pixels). None on phones, where they stand in the words. */
   pins(): { name: string; x: number; y: number }[];
+  /** Whether anything the pointer has pushed in the paddock is still off its place. */
+  pushed(): boolean;
   /** The timing tower's rows, top down, and how many are lit (null until they're painted). */
   tower(): { rows: Row[]; lit: number } | null;
   jump(key: string | number): void;
   /** Goes straight to a lap progress, with the camera already there. */
   to(t: number): void;
   redraw(): void;
+  /** How high the water behind the pointer stands at a place of the window (0–1 across and down). */
+  water(x: number, y: number): number;
   /** The finish: its lamps lit, how far the car has gone, and how black the picture is. */
   launch(): Launch;
   /** The sound: off until the visitor chooses it. */
@@ -93,18 +115,22 @@ declare global {
 
 performance.mark("lap:start");
 bindDialogs(document.getElementById("track")!);
+bindPicks();
 // The checker's code, the first time its sheet opens: the lap's first frame doesn't wait on it.
 document.getElementById("try")?.addEventListener("sheet:open", () => void import("../mount-checker").then((m) => m.mountCheckerWhenReady()), { once: true });
 // A ring for mice, trackpads and pens.
 mountCursor();
 boot();
 
+/** The startup screen's own black (lap.css, .intro-sheet), in light: the picture is that while it is up. */
+const INTRO: readonly [...Vec3, number] = (({ r, g, b }) => [r, g, b, 1] as const)(new Color("#0a0506"));
+
 function boot() {
   const html = document.documentElement;
   const flags = parseFlags(location.search);
   performance.mark("lap:flags");
   // The watchdog may lower both while the lap runs.
-  let tier = chooseTier(flags, { coarse: matchMedia("(pointer: coarse)").matches, minDim: Math.min(innerWidth, innerHeight) });
+  let tier = chooseTier(flags, { coarse: matchMedia("(pointer: coarse)").matches, minDim: Math.min(innerWidth, innerHeight) }, keptTier(visit()));
   if (flags.clean) html.classList.add("clean");
 
   const canvas = document.getElementById("gl") as HTMLCanvasElement;
@@ -138,10 +164,16 @@ function boot() {
   let arrived: false | "near" | "far" = false;
   const panels = createPanels(track, (elsewhere) => (arrived = elsewhere ? "far" : "near"));
 
+  const pages = createPages(panels.leaves);
+
+  const acts = createActs(document);
+
   const progress = new Progress();
   // A jump (a deep link, ?s, the page settling at load) puts the camera straight there,
   // rather than flying the lap between.
   let jumped = true;
+  // The lap was put where it is since the last drawn frame.
+  let cut = false;
   const settle = () => {
     progress.target = tFromBounds(scrollY, bounds);
     progress.snap();
@@ -219,15 +251,15 @@ function boot() {
 
   // Pointer parallax, on fine pointers only: the camera leans up to 1.5° towards the pointer.
   const sway = new Spring2();
-  let px = 0;
-  let py = 0;
-  if (matchMedia("(pointer: fine)").matches) {
-    addEventListener("pointermove", (e) => {
-      px = (e.clientX / innerWidth) * 2 - 1;
-      py = (e.clientY / innerHeight) * 2 - 1;
-    }, { passive: true });
-    html.addEventListener("pointerleave", () => (px = py = 0));
-  }
+  // And the car turns to it, with a weight of its own (set/hover.ts); not while time is held still.
+  const swing = new Swing();
+  // And it leaves liquid behind (look/liquid.ts).
+  const liquid = createLiquid();
+  const follow1 = createFollower();
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
+  const pointer = followPointer(() => !calm.matches && liquid.splash());
+  // The particles scatter from it, and from a finger that scrolls (set/scatter.ts).
+  const scatter = createScatter();
 
   // The scene stays behind its veil until the visitor's first chapter is in (or a while), a bar counting it.
   let firstFrame!: () => void;
@@ -237,8 +269,10 @@ function boot() {
     settled: new Promise((r) => (chapterIn = r)),
     firstFrame: new Promise((r) => (firstFrame = r)),
   });
+  const finale = createFinale(document.querySelector<HTMLElement>(".stop-contact .panel")!);
   // Sound is off until the visitor chooses it; its code loads only once they do.
-  const sound = mountSound(document, { tier, load: () => import("./sound/sound"), ask: loader.gone });
+  const sound = mountSound(document, { load: () => import("./sound/sound"), songs: { lap: SONG, paddock: PADDOCK_SONG }, ask: loader.gone });
+  mountIntro(document, { progress: () => queue?.progress().first ?? 0, ready: loader.ready });
   // Read as each frame ends: a reflection made between frames is no part of either.
   let drawn = { calls: 0, triangles: 0 };
   const debug: LapDebug = {
@@ -260,9 +294,11 @@ function boot() {
       const { memory } = stage.renderer.info;
       return { ...drawn, geometries: memory.geometries, textures: memory.textures };
     },
-    look: () => ({ passes: [...stage.post.passes], ...passageAt(progress.value), warp: warpStrength }),
+    swing: () => ({ zone: swings.zone, busy: swings.busy }),
+    look: () => ({ passes: [...stage.post.passes], ...passageAt(progress.value), warp: warpStrength, scattered: scatter.alive, liquid: liquid.alive }),
     screens: () => screens?.state() ?? null,
     pins: () => pinState(),
+    pushed: () => world.pushed,
     tower: () => screens?.tower() ?? null,
     jump,
     to: (t) => {
@@ -271,6 +307,7 @@ function boot() {
       settle();
     },
     redraw: () => (stage.stale = true),
+    water: (x, y) => stage.post.water([x, 1 - y]),
     launch: () => world.launch,
     sound: sound.debug,
     get tier() {
@@ -285,34 +322,6 @@ function boot() {
 
   const base = import.meta.env.BASE_URL;
 
-  /** The depth of field, in a chunk of its own once the start chapter's parts are in (spec 9): never on the low tier. */
-  const loadDofLater = () =>
-    fx.includes("dof")
-      ? import("./look/dof")
-          .then(({ createDof }) => {
-            return stage.post.add(createDof(stage.renderer, tier === "high" ? 1 : 0.5));
-          })
-          .then(() => {
-            stage.stale = true;
-          })
-          .catch((e: unknown) => console.warn("The depth of field didn't load, so the lap draws without it.", e))
-      : undefined;
-
-  /** The streaks and the lens dirt, in a chunk of their own after the depth of field: never on the low tier. */
-  const loadStreaksLater = () =>
-    fx.includes("streaks") || fx.includes("dirt")
-      ? import("./look/streaks")
-          .then(async ({ createStreaks, lensDirt }) => {
-            if (fx.includes("streaks")) await stage.post.add(createStreaks(stage.renderer));
-            if (fx.includes("dirt")) stage.post.setDirt(lensDirt());
-            stage.stale = true;
-          })
-          .catch((e: unknown) => console.warn("The streaks didn't load, so the lap draws without them.", e))
-      : undefined;
-
-  /** The passes that come in chunks of their own, one after the other. */
-  const loadPassesLater = () => void Promise.resolve(loadDofLater()).finally(loadStreaksLater);
-
   /** The recordings on the screens, in a chunk of their own once the start chapter's parts are in. */
   let screens: Screens | undefined;
   const loadScreensLater = () =>
@@ -322,13 +331,34 @@ function boot() {
         stage.stale = true;
       })
       .catch((e: unknown) => console.warn("The screens didn't load, so they stay dark.", e));
-  // After a lost GPU context, the screens draw their pictures again.
+  /** The projects' places, in a chunk of their own too. */
+  const loadPlacesLater = () =>
+    import("./set/places")
+      .then(({ buildPlaces }) => world.places(buildPlaces(isLight(tier)), stage.compile))
+      .then(() => void (stage.stale = true))
+      .catch((e: unknown) => console.warn("The projects' places didn't load, so the car stands in the dark.", e));
+  // After a lost GPU context, what was made on it is made again.
   canvas.addEventListener("webglcontextrestored", () => {
     world.refresh();
     if (firstIn) reflectAhead();
-    screens?.refresh();
+    stage.stale = true;
   });
   const programs = () => (stage.renderer.info.programs ?? []) as { id: number; name: string }[];
+
+  /** The words' pages in the picture itself, where the browser can hand them over (panes.ts): in a chunk of its own, for a
+      mouse on a wide screen, once the scene is in. */
+  let panes: ReturnType<typeof createPanes> | undefined;
+  let repainted = false;
+  const roomy = matchMedia("(pointer: fine) and (min-width: 60rem) and (min-height: 38rem)");
+  const loadPanesLater = () =>
+    fx.includes("liquid") && !flags.still && flags.pages !== "css" && roomy.matches
+      ? import("./panes")
+          .then(({ canDrawPages, createPanes }) => {
+            if (canDrawPages()) panes = createPanes(panels.leaves, () => (repainted = true));
+          })
+          .catch((e: unknown) => console.warn("The words' pages stay on the page.", e))
+      : undefined;
+  void loader.ready.then(() => setTimeout(() => void loadPanesLater(), 1000));
 
   /** The other sets' reflections, one at a time while the lap rests and the page is idle, so neither a chapter
       line nor a scroll stalls for them. One reached before its turn is made as its chapter comes. */
@@ -383,8 +413,9 @@ function boot() {
     // of its that never answers mustn't keep the screens dark.
     void Promise.race([queue.first, new Promise((r) => setTimeout(r, REST_WAIT_MS))]).then(() => {
       passesIn = true;
-      loadPassesLater();
+      void loadPasses(stage, fx, tier);
       void loadScreensLater();
+      void loadPlacesLater();
     });
   };
 
@@ -392,7 +423,7 @@ function boot() {
   let first = true;
   // The chapter the loading last ordered itself from.
   let focused = -1;
-  // At rest the lap still draws, at most 30 frames a second (the grain, the dust, the haze, the breathing);
+  // At rest the lap still draws, at most 30 frames a second (the grain, the dust, the breathing);
   // while something moves, every frame the screen gives (the low tier: 30 at most). Nothing with ?still,
   // and nothing at all in a hidden tab.
   let gate = frameGate(tier);
@@ -419,6 +450,7 @@ function boot() {
     if (verdict === "offer") return offer.show(stops[debug.chapter].id);
     const next = verdict.drop;
     const nextFx = fxFor(next, flags.fx);
+    if (typeof flags.watchdog !== "number") keepTier(visit(), next);
     dropping = true;
     void stage.prepareTier(next, nextFx).then((change) => {
       swapTier = () => {
@@ -428,7 +460,7 @@ function boot() {
         fx = nextFx;
         gate = frameGate(next);
         dropping = false;
-        if (passesIn) loadPassesLater();
+        if (passesIn) void loadPasses(stage, fx, tier);
       };
       stage.stale = true;
     });
@@ -448,10 +480,11 @@ function boot() {
   let drawnY = NaN;
   // How much of the picture the finish has taken: the page behind the canvas is black.
   let drawnBlack = 0;
+  let shown = "1";
   let drawnTarget = NaN;
   const MOVED = 1e-6;
-  let pose = PATH(0);
-  let poseT = 0;
+  // In the sectors the camera swings from shot to shot in its own time, and the words go with it.
+  const swings = createSwings();
   // The speed warp at each chapter line; the lap keeps drawing while it fades, then once more at 0.
   const warp = createWarp();
   let warpStrength = 0;
@@ -481,7 +514,19 @@ function boot() {
     } else progress.target = target;
     arrived = false;
     progress.step(dt);
-    sway.step(px, py, dt);
+    sway.step(pointer.x, pointer.y, dt);
+    if (!flags.still) swing.step(pointer.x, pointer.y, dt);
+    // Not under the startup screen or a sheet, nor once the finish is black.
+    const covered = html.dataset.intro === "";
+    const open = html.hasAttribute("data-dialog");
+    const free = !(flags.still || drawnBlack === 1 || covered || open);
+    scatter.step(free ? (pointer.finger ?? pointer.at) : null, innerWidth / innerHeight, dt);
+    if (scatter.alive) stage.stale = true;
+    // It bends what is behind it, so there is none to see over the startup screen, nor over the finish's black.
+    const wet = stage.post.passes.includes("liquid");
+    if (wet) {
+      liquid.step(follow1(flags.still || open || calm.matches ? null : pointer.at, dt), innerWidth / innerHeight, dt);
+    }
     debug.t = progress.value;
     debug.target = progress.target;
     debug.velocity = progress.velocity;
@@ -491,8 +536,13 @@ function boot() {
       queue?.focus(focused);
       offer.at(stops[focused].id);
     }
-    panels.update(scrollFromT(progress.value, bounds));
-    sound.update({ t: progress.value, velocity: progress.velocity, chapter: debug.chapter, launch: world.launch });
+    const swung = swings.busy;
+    swings.step(progress.target, progress.value, dt, jumped || first);
+    if (swung || swings.busy) stage.stale = true;
+    panels.update(scrollFromT(swings.seen, bounds), !jumped && !first);
+    const turned = pages.step(scrollFromT(swings.seen, bounds) / innerHeight, flags.still ? 0 : sway.x, flags.still ? 0 : sway.y, jumped || first ? 0 : dt);
+    acts(progress.value, !jumped && !first);
+    sound.update({ t: progress.value, velocity: progress.velocity, chapter: debug.chapter, launch: world.launch, since: world.landing.since });
     // A screen whose frame changed (the lap moved, or a frame came in) draws the lap.
     if (screens?.update(progress.value)) stage.stale = true;
     // Once the finish is black, the pointer sways nothing that can be seen.
@@ -501,34 +551,61 @@ function boot() {
     warpStrength = fx.includes("warp") ? warp.step(progress.value, progress.velocity, dt, jumped || first) : 0;
     if (jumped) {
       jumped = false;
+      cut = true;
       stage.stale = true;
     }
-    // The finish counts its lights and launches the car in its own time.
-    if (world.launch.busy || progress.target !== drawnTarget) stage.stale = true;
+    // The finish counts its lights and launches the car in its own time, and a landing settles in its.
+    if (world.launch.busy || world.landing.busy || (!flags.still && drawnBlack < 1 && swing.busy(pointer.x, pointer.y)) || world.pushed || progress.target !== drawnTarget) stage.stale = true;
     const raised = lift(dt);
     if (raised?.moving) stage.stale = true;
-    if (progress.value !== poseT) {
-      pose = { ...PATH(progress.value), centre: alone(passageAt(progress.value)) };
-      poseT = progress.value;
-    }
-    updateHud({ index: chapterAt(progress.value).index, t: progress.value, velocity: progress.velocity, car: world.launch.speed || TOP * passageAt(progress.value).flood }, now);
-    const want = moved || stage.stale || warped || warpStrength > 0 ? "motion" : flags.still || drawnBlack === 1 || !restReady(loaded(), now - firstAt) ? undefined : "ambient";
-    if (!stage.lost && !document.hidden && want && gate(now, want)) {
+    const way = passageAt(progress.value);
+    const at = swings.pose;
+    // A tool's name is short: on a tall screen the car needn't go as far up for it as for the words beside a part.
+    const named = LINES.some((l) => l.stop === chapterAt(swings.seen).index) ? 0.45 * (1 - Math.min(1, Math.abs(at.shift))) : 0;
+    // The car falls first, and the camera after it.
+    const pose: Pose = { ...at, pos: [at.pos[0], at.pos[1] + way.lag, at.pos[2]], centre: Math.max(alone(way), named) };
+    updateHud({ index: chapterAt(progress.value).index, t: progress.value, velocity: progress.velocity, car: world.launch.speed || kmh(way) }, now);
+    const want = moved || stage.stale || warped || warpStrength > 0 ? "motion" : flags.still || drawnBlack === 1 || covered || !restReady(loaded(), now - firstAt) ? undefined : document.hasFocus() ? "ambient" : "away";
+    // With nothing of the picture to see, only the words' pages are drawn, and the liquid that bends them.
+    const blank = covered || drawnBlack === 1;
+    const over = (wet && liquid.alive && (!blank || panes !== undefined)) || (panes !== undefined && (turned || repainted));
+    const only = over && want !== "motion" && !first && blank;
+    // Sharp as the page itself, or it stays the page.
+    const sharp = panes !== undefined && roomy.matches && wet && !stage.lost && stage.renderer.getPixelRatio() >= Math.min(2, devicePixelRatio) - 0.01;
+    if (panes && !sharp) panes.drop();
+    const leaves = () => ((repainted = false), sharp ? panes!.sheets(covered) : undefined);
+    if (!stage.lost && !document.hidden && only) {
+      stage.pour({ leaves: covered ? (leaves(), undefined) : leaves(), liquid, cover: covered ? INTRO : [0, 0, 0, 1], seed: debug.frames++ });
+    } else if (!stage.lost && !document.hidden && (want || over) && gate(now, over || !want ? "motion" : want)) {
       swapTier?.();
       swapTier = undefined;
-      world.set(progress.value, flags.still ? time + 10 : time, pose.pos, { still: flags.still, scroll: progress.target, there: loaded() && html.dataset.scene === "ready", raised: raised?.parts });
+      world.set(progress.value, flags.still ? time + 10 : time, pose.pos, { still: flags.still, scroll: progress.target, there: loaded() && html.dataset.scene === "ready", cut, raised: raised?.parts, face: swing.face, shift: pose.shift, pointer: { at: free && !calm.matches ? (pointer.finger ?? pointer.at) : null, by: stage.camera } });
+      cut = false;
+      // The car throws them outward as it comes down, and as it is launched.
+      const { gone } = world.launch;
+      scatter.burst(gone > 0 ? launchedFor(gone) : world.landing.since);
       drawnTarget = progress.target;
       const { black } = world.launch;
-      if (black !== drawnBlack) canvas.style.opacity = String(1 - (drawnBlack = black));
+      if (black !== drawnBlack) drawnBlack = black;
+      finale(black);
       const b = flags.still ? { x: 0, y: 0 } : breath(time);
       const began = performance.now();
       const programsBefore = first || flags.force3d ? new Set(programs().map((p) => p.id)) : undefined;
-      stage.render(pose, { x: sway.x + b.x, y: sway.y + b.y }, {
+      // A landing jolts the camera a little, with the car.
+      const { sink } = world.landing;
+      stage.render(sink ? { ...pose, pos: [pose.pos[0], pose.pos[1] - 0.45 * sink, pose.pos[2]] } : pose, { x: sway.x + b.x, y: sway.y + b.y }, {
         grade: gradeFor(progress.value, flags.grade),
         warp: warpStrength,
+        rush: fx.includes("warp") ? swings.rush : 0,
         focus: pose.focus,
+        deep: pose.deep,
         seed: debug.frames,
         time,
+        leaves: covered ? (leaves(), undefined) : leaves(),
+        liquid,
+        cover: covered ? INTRO : [0, 0, 0, wet ? 1 - (1 - black) ** 2.2 : 0],
+        haze: world.haze,
+        smoke: world.smoke,
       });
       const { calls, triangles } = stage.renderer.info.render;
       drawn = { calls, triangles };
@@ -556,13 +633,17 @@ function boot() {
         void loadLater().catch((e: unknown) => console.warn("The lap couldn't start loading its models and surfaces.", e));
       }
     }
+    if (!first) html.toggleAttribute("data-liquid", wet);
+    // The finish's black: in the picture where there is liquid to run over it, or else the page's own behind it.
+    const seen = String(!wet ? 1 - drawnBlack : drawnBlack === 1 && !liquid.alive && !panes ? 0 : 1);
+    if (seen !== shown) canvas.style.opacity = shown = seen;
     meter?.(dt);
     requestAnimationFrame(frame);
   }
   // Every shader the first frame needs, compiled first and in parallel where the browser allows: compiled
   // one by one inside the first draw, they held a phone's main thread for half a second.
   // The sets that aren't on show are compiled with the one that is, so no chapter line stalls.
-  world.set(progress.value, time, pose.pos, { still: flags.still, scroll: progress.value });
+  world.set(progress.value, time, PATH(progress.value).pos, { still: flags.still, scroll: progress.value });
   world.all(true);
   void stage.compileAll().then(() => requestAnimationFrame(frame));
   world.all(false);

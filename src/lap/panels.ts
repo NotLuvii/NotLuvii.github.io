@@ -2,31 +2,44 @@
    stands still over the scene, and shows only while its own shot does, so that one short thing is read at a
    time and nothing is read while the car drives from one section to the next. */
 
+import { handOver } from "./glide";
+import type { Leaf, Side } from "./pages";
+import { LINES } from "./path";
+
 /** In screens of scroll: how long a panel takes to come or go, and how far it keeps from a chapter line. */
-export const FADE = 0.16;
+export const FADE = 0.25;
 export const CLEAR = 0.5;
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 
+/** `comes`, `goes`: with one of the camera's swings (swings.ts), all at once, in its own time (glide.ts). */
+type Edge = { first?: boolean; last?: boolean; opens?: boolean; ends?: boolean; comes?: boolean; goes?: boolean };
+/** Where in its share a panel begins to come, and has gone. */
+const between = (length: number, o: Edge): [number, number] => [o.opens ? CLEAR : 0, length - (o.ends ? CLEAR : 0)];
+
 /** How strongly a panel shows `s` screens into its share of `length` screens. The lap's first panel is there
     from the start, and its last stays. */
-export function shown(s: number, length: number, o: { first?: boolean; last?: boolean; opens?: boolean; ends?: boolean }): number {
-  const from = o.opens ? CLEAR : 0;
-  const to = length - (o.ends ? CLEAR : 0);
-  const come = o.first ? 1 : clamp01((s - from) / FADE);
-  const go = o.last ? 1 : clamp01((to - s) / FADE);
+export function shown(s: number, length: number, o: Edge): number {
+  const [from, to] = between(length, o);
+  const come = o.first ? 1 : o.comes ? Number(s >= 0) : clamp01((s - from) / FADE);
+  const go = o.last ? 1 : o.goes ? Number(s < length) : clamp01((to - s) / FADE);
   return Math.min(come, go);
+}
+
+/** Where in its share it stands in full, and a little inside that. */
+function standing(length: number, o: Edge): [number, number] {
+  const [from, to] = between(length, o);
+  return [(o.first || o.comes ? 0 : from + FADE) + 0.05, (o.last || o.goes ? length : to - FADE) - 0.05];
 }
 
 /** How far down a panel taller than the screen has been read (0–1), `s` screens into its share: it rolls
     between its coming and its going. */
-export function rolled(s: number, length: number, o: Parameters<typeof shown>[2]): number {
-  const from = (o.first ? 0 : (o.opens ? CLEAR : 0) + FADE) + 0.05;
-  const to = length - (o.last ? 0 : (o.ends ? CLEAR : 0) + FADE) - 0.05;
+export function rolled(s: number, length: number, o: Edge): number {
+  const [from, to] = standing(length, o);
   return clamp01((s - from) / Math.max(0.01, to - from));
 }
 
-type Panel = { el: HTMLElement; words: HTMLElement; top: number; length: number; over: number; at: number; roll: number; edge: Parameters<typeof shown>[2] };
+type Panel = { el: HTMLElement; words: HTMLElement; top: number; length: number; over: number; at: number; roll: number; edge: Edge; leaf: Leaf };
 
 /** `arrive` is told when the focus has moved the page to a control, and whether that is on another panel: the
     lap goes straight there, so that what has the focus is never still on its way. */
@@ -36,8 +49,11 @@ export function createPanels(track: HTMLElement, arrive: (elsewhere: boolean) =>
     const stop = stick.parentElement!;
     const mine = [...stop.querySelectorAll(".stick")];
     const [first, last] = [i === 0, i === all.length - 1];
+    const swings = LINES.some((l) => l.stop === Number(stop.dataset.stop));
     const el = stick.querySelector<HTMLElement>(".panel")!;
-    return { el, words: el.querySelector<HTMLElement>(".words")!, top: 0, length: 1, over: 0, at: NaN, roll: NaN, edge: { first, last, opens: mine[0] === stick, ends: mine[mine.length - 1] === stick } };
+    const page = el.querySelector<HTMLElement>(".page")!;
+    const leaf: Leaf = { el, page, mover: page, side: el.dataset.side as Side, at: 0, way: 1, tall: false };
+    return { leaf, el, words: el.querySelector<HTMLElement>(".words")!, top: 0, length: 1, over: 0, at: NaN, roll: NaN, edge: { first, last, opens: mine[0] === stick, ends: mine[mine.length - 1] === stick, comes: swings && mine[0] !== stick, goes: swings && mine[mine.length - 1] !== stick } };
   });
   let vh = 1;
   html.dataset.live = "";
@@ -50,7 +66,7 @@ export function createPanels(track: HTMLElement, arrive: (elsewhere: boolean) =>
       p.length = (p.edge.last ? Math.max(0.5 * vh, r.height - vh) : r.height) / vh;
       const style = getComputedStyle(p.el);
       p.over = Math.max(0, p.words.offsetHeight - (p.el.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)));
-      p.el.toggleAttribute("data-tall", p.over > 0);
+      p.el.toggleAttribute("data-tall", (p.leaf.tall = p.over > 0));
       p.roll = NaN;
     }
   };
@@ -68,8 +84,7 @@ export function createPanels(track: HTMLElement, arrive: (elsewhere: boolean) =>
       const room = p.words.offsetHeight - p.over;
       share = clamp01((y - room / 2) / p.over);
     }
-    const from = (p.edge.first ? 0 : (p.edge.opens ? CLEAR : 0) + FADE) + 0.05;
-    const to = p.length - (p.edge.last ? 0 : (p.edge.ends ? CLEAR : 0) + FADE) - 0.05;
+    const [from, to] = standing(p.length, p.edge);
     return p.top + (from + share * (to - from)) * vh;
   };
 
@@ -102,13 +117,22 @@ export function createPanels(track: HTMLElement, arrive: (elsewhere: boolean) =>
   });
 
   return {
-    /** Brings every panel up to date with a scroll position (the damped one the camera follows). */
-    update(scroll: number) {
+    leaves: panels.map((p) => p.leaf),
+    /** Brings every panel up to date with a scroll position (the damped one the camera follows). `flows`: the lap
+        came there, and wasn't put there. */
+    update(scroll: number, flows = false) {
+      let [left, came]: (Panel | undefined)[] = [];
       for (const p of panels) {
         const s = (scroll - p.top) / vh;
         const at = shown(s, p.length, p.edge);
         if (at !== p.at) {
-          p.at = at;
+          if (p.edge.comes || p.edge.goes) {
+            if (p.at === 1 && at === 0) left = p;
+            if (p.at === 0 && at === 1) came = p;
+          }
+          // Which way the words are on: in, or out the other side (pages.ts).
+          p.leaf.way = s < p.length / 2 ? 1 : -1;
+          p.at = p.leaf.at = at;
           p.el.style.setProperty("--at", at.toFixed(3));
           p.el.toggleAttribute("data-on", at > 0.5);
           p.el.toggleAttribute("data-off", at === 0);
@@ -121,6 +145,7 @@ export function createPanels(track: HTMLElement, arrive: (elsewhere: boolean) =>
           p.words.style.transform = "";
         }
       }
+      if (flows && left && came) handOver(left.el, came.el);
     },
   };
 }

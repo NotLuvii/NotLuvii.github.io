@@ -1,23 +1,23 @@
-/* A cursor for mice, trackpads and pens: a ring that trails the pointer as an accent, grows over what can
-   be clicked, and goes over text fields and while a sheet is open (see .cursor in lap.css). The system's
-   own pointer stays: an enlarged one is kept, and one shows while loading holds the page. It draws only
-   while it moves. */
+import { pickAt } from "./pick";
+
+/* A cursor for mice, trackpads and pens: a dot where the pointer is, and a ring that comes after it and grows over what
+   can be clicked (.cursor in lap.css). What it leaves behind it is in the picture: look/liquid.ts. The
+   system's own pointer stands in for it while the lap loads, which can hold the page and with it anything the page
+   draws; over text fields; and while a sheet is open. It draws only while something of it moves. */
 
 /** How quickly the ring catches the pointer: a critically damped spring at this rate (per second) is within
-    a pixel of a 200 px move in about 0.2 s, and never overshoots. */
-const RATE = 35;
+    a pixel of a 200 px move in about 0.35 s, and never overshoots. */
+const RATE = 22;
 
-/** What a ring over this element should be: a link or button grows it, a text field hides it. */
-function stateOver(el: Element | null): "" | "link" | "text" {
+/** What a ring over this element should be: a link or button, or a project on show, grows it, a text field hides it. */
+export function stateOver(el: Element | null): "" | "link" | "text" {
   if (!el) return "";
   if (el.closest("input, textarea, select, [contenteditable]:not([contenteditable=false])")) return "text";
-  if (el.closest("a[href], button, label, summary, [role=button]")) return "link";
+  if (el.closest("a[href], button, label, summary, [role=button]") || pickAt(el)) return "link";
   return "";
 }
 
-/** A 28 px ring that trails a fine pointer (critically damped) over the system's own, grows to 1.6× over
-    links and buttons, and goes over text fields and while a sheet is open. null on coarse pointers,
-    forced colours or reduced motion. */
+/** Mounts it, and gives its ring. null on coarse pointers, forced colours or reduced motion. */
 export function mountCursor(doc: Document = document): HTMLElement | null {
   const win = doc.defaultView;
   if (!win) return null;
@@ -27,7 +27,10 @@ export function mountCursor(doc: Document = document): HTMLElement | null {
   const ring = doc.createElement("div");
   ring.className = "cursor";
   ring.setAttribute("aria-hidden", "true");
-  doc.body.append(ring);
+  const dot = doc.createElement("div");
+  dot.className = "cursor-dot";
+  dot.setAttribute("aria-hidden", "true");
+  doc.body.append(ring, dot);
   const html = doc.documentElement;
 
   // Where the ring is, how fast it moves, and where the pointer is, in CSS pixels.
@@ -42,7 +45,8 @@ export function mountCursor(doc: Document = document): HTMLElement | null {
   let last = 0;
   let state = "";
 
-  const place = () => (ring.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`);
+  // Its place is `translate`, which its size (`scale`, in lap.css) leaves alone: in `transform` it would be scaled too.
+  const place = () => (ring.style.translate = `${x.toFixed(1)}px ${y.toFixed(1)}px`);
 
   /** One axis of the spring over dt seconds, solved exactly, so a long frame can't overshoot. */
   const spring = (p: number, v: number, to: number, dt: number): [number, number] => {
@@ -68,6 +72,12 @@ export function mountCursor(doc: Document = document): HTMLElement | null {
     place();
   };
 
+  const wake = () => {
+    if (frame) return;
+    last = performance.now();
+    frame = win.requestAnimationFrame(step);
+  };
+
   win.addEventListener(
     "pointermove",
     (e) => {
@@ -81,21 +91,33 @@ export function mountCursor(doc: Document = document): HTMLElement | null {
         y = ty;
         place();
       }
-      ring.dataset.shown = "";
+      dot.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
+      ring.dataset.shown = dot.dataset.shown = "";
+      if (html.dataset.scene === "ready") html.dataset.cursor = "";
       const next = stateOver(e.target as Element | null);
       if (next !== state) {
         state = next;
-        if (state) ring.dataset.state = state;
-        else delete ring.dataset.state;
+        for (const el of [ring, dot])
+          if (state) el.dataset.state = state;
+          else delete el.dataset.state;
       }
-      if (!frame) {
-        last = performance.now();
-        frame = win.requestAnimationFrame(step);
-      }
+      wake();
     },
     { passive: true }
   );
+  win.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (e.pointerType === "touch" || state === "text") return;
+      ring.dataset.down = "";
+    },
+    { passive: true }
+  );
+  for (const type of ["pointerup", "pointercancel"]) win.addEventListener(type, () => delete ring.dataset.down, { passive: true });
   // Gone while the pointer is outside the window.
-  html.addEventListener("pointerleave", () => delete ring.dataset.shown);
+  html.addEventListener("pointerleave", () => {
+    delete ring.dataset.shown;
+    delete dot.dataset.shown;
+  });
   return ring;
 }

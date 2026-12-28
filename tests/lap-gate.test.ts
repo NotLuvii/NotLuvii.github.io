@@ -7,7 +7,9 @@ type Env = { reduced?: boolean; webgl2?: boolean; exts?: string[]; throws?: bool
 function run({ reduced = false, webgl2 = true, exts = ["EXT_color_buffer_float"], throws = false, search = "", hash = "" }: Env = {}) {
   const replace = vi.fn();
   const matchMedia = (q: string) => ({ matches: reduced && q.includes("prefers-reduced-motion: reduce") });
+  const dataset: { intro?: string; scene?: string } = {};
   const document = {
+    documentElement: { dataset },
     createElement: () => ({
       getContext: (kind: string) => {
         if (throws) throw new Error("no GPU");
@@ -15,8 +17,9 @@ function run({ reduced = false, webgl2 = true, exts = ["EXT_color_buffer_float"]
       },
     }),
   };
-  new Function("matchMedia", "document", "location", "URLSearchParams", GATE)(matchMedia, document, { search, hash, replace }, URLSearchParams);
-  return replace;
+  const later: (() => void)[] = [];
+  new Function("matchMedia", "document", "location", "URLSearchParams", "setTimeout", GATE)(matchMedia, document, { search, hash, replace }, URLSearchParams, (f: () => void) => later.push(f));
+  return Object.assign(replace, { dataset, later: () => later.forEach((f) => f()) });
 }
 
 describe("the gate", () => {
@@ -47,5 +50,23 @@ describe("the gate", () => {
 
   it("sends a browser whose canvas throws to the basic page", () => {
     expect(run({ throws: true })).toHaveBeenCalledWith("basic.html");
+  });
+
+  it("puts the startup screen up for a visit that begins at the grid, and only then", () => {
+    expect(run().dataset.intro).toBe("");
+    for (const env of [{ hash: "#paddock" }, { search: "?s=4" }, { search: "?chapter=paddock" }, { search: "?still" }, { search: "?force3d" }, { search: "?clean" }, { reduced: true }, { webgl2: false }, { throws: true }])
+      expect(run(env).dataset.intro, JSON.stringify(env)).toBeUndefined();
+    expect(run({ search: "?force3d&intro" }).dataset.intro).toBe("");
+    expect(run({ search: "?force3d&intro", hash: "#paddock" }).dataset.intro).toBeUndefined();
+  });
+
+  it("takes it down again if the lap's script never comes", () => {
+    const gone = run();
+    gone.later();
+    expect(gone.dataset.intro).toBeUndefined();
+    const here = run();
+    here.dataset.scene = "loading";
+    here.later();
+    expect(here.dataset.intro).toBe("");
   });
 });

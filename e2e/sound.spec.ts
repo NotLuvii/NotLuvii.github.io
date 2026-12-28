@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { checkerCopy, pit } from "../src/content";
 import { axe } from "./helpers";
-import { atRest, revealed, running, SMALL, toMiddle } from "./lap-helpers";
+import { atRest, revealed, running, SMALL, toChecker, toMiddle } from "./lap-helpers";
 
 /* Phase 6: sound. Off until the visitor chooses it (spec 5.1, 5.7). */
 
@@ -57,6 +57,8 @@ const watchGesture = (page: Page) =>
 const startSound = async (page: Page) => {
   await page.locator("[data-enter=on]").click();
   await expect.poll(async () => (await sound(page)).state, { timeout: 15_000 }).toBe("running");
+  // With every sound's file there to play.
+  await expect.poll(async () => (await sound(page)).ready, { timeout: 15_000 }).toBe(true);
 };
 
 test.describe("the sound choice", () => {
@@ -70,7 +72,7 @@ test.describe("the sound choice", () => {
     await expect(page.locator("[data-sound]")).toHaveAttribute("aria-pressed", "false");
     await page.waitForTimeout(1000);
     expect(await page.evaluate(() => (window as unknown as { __ctxMade: number }).__ctxMade)).toBe(0);
-    expect(urls.filter((u) => SOUND_CHUNK.test(u))).toEqual([]);
+    expect(urls.filter((u) => SOUND_CHUNK.test(u) || /\.mp3$/.test(u))).toEqual([]);
     await expect(page.locator('link[rel=modulepreload][href*="/sound-"]')).toHaveCount(0);
   });
 
@@ -90,7 +92,7 @@ test.describe("the sound choice", () => {
     await expect(page.locator("[data-entry]")).toBeVisible();
   });
 
-  test("Start muted hides the card and is remembered", async ({ page }) => {
+  test("Enter without sound hides the card and is remembered", async ({ page }) => {
     await countContexts(page);
     await page.goto(LAP);
     await running(page);
@@ -182,7 +184,7 @@ test.describe("the sound choice", () => {
 });
 
 test.describe("the sound itself", () => {
-  test("Start with sound plays, started in the visitor's click", async ({ page }) => {
+  test("Enter with sound plays, started in the visitor's click", async ({ page }) => {
     await watchGesture(page);
     await page.goto(LAP);
     await running(page);
@@ -212,14 +214,46 @@ test.describe("the sound itself", () => {
     await page.goto(LAP);
     await running(page);
     await startSound(page);
-    await page.reload();
+    // In a tab of its own: another visit.
+    const again = await page.context().newPage();
+    await again.goto(LAP);
+    await running(again);
+    await expect(again.locator("[data-entry]")).toBeHidden();
+    await expect(again.locator("[data-sound]")).toHaveAttribute("aria-pressed", "true");
+    expect((await sound(again)).state).toBe("none");
+    const v = again.viewportSize()!;
+    await again.mouse.click(v.width / 2, v.height / 2);
+    await expect.poll(async () => (await sound(again)).state, { timeout: 15_000 }).toBe("running");
+  });
+
+  test("from one page straight to the next sound goes on, and by the next press where the browser holds it", async ({ page }, info) => {
+    await page.goto(LAP);
     await running(page);
-    await expect(page.locator("[data-entry]")).toBeHidden();
+    await startSound(page);
+    // By a link, as a visitor goes: the browser lets a page play that something pressed on the last one led to.
+    const follow = (to: string) => page.evaluate((to) => { document.body.insertAdjacentHTML("beforeend", `<a id="go" href="${to}" style="position:fixed;inset:0;z-index:999">go</a>`); }, to).then(() => page.locator("#go").click());
+    await follow("/lap-delta.html?force3d&still&q=min");
+    await expect(page).toHaveURL(/lap-delta/);
     await expect(page.locator("[data-sound]")).toHaveAttribute("aria-pressed", "true");
-    expect((await sound(page)).state).toBe("none");
-    const v = page.viewportSize()!;
-    await page.mouse.click(v.width / 2, v.height / 2);
+    await follow(LAP);
+    await expect(page).not.toHaveURL(/lap-delta/);
+    await running(page);
+    await expect(page.locator("[data-sound]")).toHaveAttribute("aria-pressed", "true");
+    // The phone's browser holds sound back until something is pressed on the page itself.
+    if (info.project.name === "phone") await page.mouse.click(200, 300);
     await expect.poll(async () => (await sound(page)).state, { timeout: 15_000 }).toBe("running");
+  });
+
+  test("turned off on one page, sound stays off on the next", async ({ page }) => {
+    await page.goto(LAP);
+    await running(page);
+    await startSound(page);
+    await page.locator("[data-sound]").click();
+    await page.goto("/lap-delta.html?force3d&still&q=min");
+    await expect(page.locator("[data-sound]")).toHaveAttribute("aria-pressed", "false");
+    await page.goto(LAP);
+    await running(page);
+    expect((await sound(page)).state).toBe("none");
   });
 
   test("rapid toggling ends in the last state, with one context and one set of music", async ({ page }) => {
@@ -278,16 +312,10 @@ test.describe("the sound itself", () => {
 });
 
 
-/** The music's mood per chapter, copied from src/lap/sound/mix.ts so that a change there fails here too. */
-const MOODS: Record<string, { cutoff: number; chord: number[] }> = {
-  grid: { cutoff: 900, chord: [45, 52, 60, 64] },
-  "f1-simulator": { cutoff: 1500, chord: [41, 48, 57, 64] },
-  "lap-delta": { cutoff: 800, chord: [38, 45, 53, 60] },
-  "vehicle-counter": { cutoff: 550, chord: [36, 43, 52, 59] },
-  "pit-lane": { cutoff: 1200, chord: [43, 50, 59, 66] },
-  paddock: { cutoff: 2000, chord: [40, 47, 55, 62] },
-  contact: { cutoff: 5000, chord: [45, 52, 61, 64] },
-};
+/** The filter the song rests at in each chapter: src/lap/sound/mix.ts's, never past muffled, copied so that a change
+    there fails here too. */
+const SONG_TOP = 1400;
+const RESTS: Record<string, number> = { grid: 900, "f1-simulator": SONG_TOP, "vehicle-counter": 550, contact: SONG_TOP };
 
 /** Scrolls to a chapter's middle and waits until the lap has come to rest there. (`atRest` alone can pass
     before the lap has seen the new scroll position, while its old target still equals where it is.) */
@@ -307,11 +335,19 @@ test.describe("the music follows the lap", () => {
     await startSound(page);
     for (const id of ["grid", "f1-simulator", "vehicle-counter", "contact"]) {
       await arrive(page, id);
-      const want = MOODS[id];
-      await expect
-        .poll(async () => Math.abs((await sound(page)).cutoff / want.cutoff - 1), { timeout: 15_000, message: `${id} cutoff` })
-        .toBeLessThan(0.05);
-      expect((await sound(page)).chord, `${id} chord`).toEqual(want.chord);
+      await expect.poll(async () => Math.abs((await sound(page)).cutoff / RESTS[id] - 1), { timeout: 15_000, message: `${id} cutoff` }).toBeLessThan(0.05);
+    }
+  });
+
+  test("the paddock has a song of its own, and nowhere else does", async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.goto(LAP);
+    await running(page);
+    await startSound(page);
+    for (const [id, track] of [["pit-lane", "lap"], ["paddock", "paddock"], ["contact", "lap"]]) {
+      await arrive(page, id);
+      await expect.poll(async () => (await sound(page)).track, { timeout: 15_000, message: id }).toBe(track);
+      await expect.poll(async () => (await sound(page)).level, { timeout: 15_000, message: id }).toBeGreaterThan(1e-4);
     }
   });
 
@@ -330,7 +366,8 @@ test.describe("the music follows the lap", () => {
       await page.waitForTimeout(40);
       most = Math.max(most, (await sound(page)).cutoff);
     }
-    expect(most).toBeGreaterThan(1.5 * 800);
+    expect(most).toBeGreaterThan(1.2 * 800);
+    expect(most).toBeLessThanOrEqual(1.01 * SONG_TOP);
     // Back in Sector 2 and at rest, the filter closes to the chapter's own again.
     await arrive(page, "lap-delta");
     await expect.poll(async () => Math.abs((await sound(page)).cutoff / 800 - 1), { timeout: 15_000 }).toBeLessThan(0.05);
@@ -367,7 +404,8 @@ test.describe("the lap's moments", () => {
     await driveToFinish(page, 1 / 8);
     // With time held still a lamp may light with the next, so at least one sounds (each by itself: tests/lap-sound-cues.test.ts).
     const { light, ...rest } = await cues(page);
-    expect(rest).toEqual({ lights: 1, sector: 6, verdict: 1, garage: pit.length, finish: 1, launch: 1 });
+    // The car comes down twice: into the first sector, and from its leap into the pit lane.
+    expect(rest).toEqual({ sector: 6, verdict: 1, garage: pit.length, finish: 1, launch: 1, drop: 2 });
     expect(light).toBeGreaterThanOrEqual(1);
     expect(light).toBeLessThanOrEqual(5);
     expect((await sound(page)).peakMax).toBeLessThan(1);
@@ -414,7 +452,7 @@ test.describe("the lap's moments", () => {
 
   test("sheets and buttons click, quietly", async ({ page }) => {
     await page.goto(`${LAP}&chapter=pit-lane`);
-    await running(page);
+    await toChecker(page);
     await page.locator("[data-sound]").click();
     await expect.poll(async () => (await sound(page)).state, { timeout: 15_000 }).toBe("running");
     await page.getByRole("button", { name: checkerCopy.title }).click();
@@ -551,31 +589,23 @@ test.describe("sound that keeps its word", () => {
     await expect.poll(async () => (await sound(page)).state, { timeout: 15_000 }).toBe("running");
   });
 
-  test("turning sound off stops its clock", async ({ page }) => {
+  test("the music is a file, playing while sound is on and stopped when it is off", async ({ page }) => {
     await page.addInitScript(() => {
-      const w = window as unknown as { __workers: number; Worker: typeof Worker };
-      w.__workers = 0;
-      const Real = w.Worker;
-      w.Worker = class extends Real {
-        // Only the sound's own workers count (the lap's texture loaders keep theirs).
-        private readonly mine = /\/assets\/sound-/.test(new Error().stack ?? "");
-        constructor(url: string | URL, o?: WorkerOptions) {
-          super(url, o);
-          if (this.mine) w.__workers++;
-        }
-        override terminate() {
-          if (this.mine) w.__workers--;
-          super.terminate();
-        }
+      const w = window as unknown as { __tapes: Set<HTMLMediaElement> };
+      w.__tapes = new Set();
+      const play = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = function () {
+        w.__tapes.add(this);
+        return play.call(this);
       };
     });
     await page.goto(LAP);
     await running(page);
     await startSound(page);
-    const workers = () => page.evaluate(() => (window as unknown as { __workers: number }).__workers);
-    expect(await workers()).toBeGreaterThan(0);
+    const playing = () => page.evaluate(() => [...(window as unknown as { __tapes: Set<HTMLMediaElement> }).__tapes].filter((t) => !t.paused && /\.mp3$/.test(t.src)).length);
+    await expect.poll(playing, { timeout: 15_000 }).toBe(1);
     await page.locator("[data-sound]").click();
-    await expect.poll(workers, { timeout: 15_000 }).toBe(0);
+    await expect.poll(playing, { timeout: 15_000 }).toBe(0);
   });
 
   test("a fault in the sound never stops the lap", async ({ page }) => {

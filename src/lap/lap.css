@@ -8,7 +8,7 @@
 :root {
   --font: "Archivo Variable", "Segoe UI", system-ui, sans-serif;
   --font-display: var(--font);
-  --bg: #0a0203;
+  --bg: #000;
   --text: #f4f1ea;
   --text-2: rgba(244, 241, 234, 0.86);
   --text-3: rgba(244, 241, 234, 0.72);
@@ -34,11 +34,12 @@
 html[data-at="f1-simulator"] { --hue: #dfb24c; }
 html[data-at="lap-delta"] { --hue: #88a6e6; }
 html[data-at="vehicle-counter"] { --hue: #74d6a2; }
-html[data-at="pit-lane"] { --hue: #b99ce4; }
+/* Its projects have one each (PIT_HUES in src/lap/set/sets.ts). */
+html[data-at="pit-lane"] { --hue: #ee8ca6; }
+html[data-at="pit-lane"][data-project="resume-analyzer"] { --hue: #cddae6; }
+html[data-at="pit-lane"][data-project="stock-predict"] { --hue: #b99ce4; }
 html[data-at="contact"] { --hue: #e39461; }
-/* The finish goes to black, and black it is. */
-html[data-at="contact"] { --bg: #000; }
-/* The garage is white: dark words over it, in the header and the strip too. */
+/* The paddock is the one white set: dark words over it, in the header and the strip too. */
 html[data-at="paddock"] {
   --hue: #ab2c1c;
   --focus: #0c0c0d;
@@ -53,7 +54,12 @@ html[data-live] .stop-paddock .panel {
   --on-text: #f4f1ea;
   color: var(--text);
 }
-
+/* From one of the site's pages to the next, where the browser can: the car stays, and the words change over it. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+}
 html {
   scroll-padding: calc(var(--hud-h) + 1rem) 0 calc(var(--map-h) + 1rem);
 }
@@ -90,7 +96,7 @@ html[data-dialog] {
   inset: 0;
   height: 100lvh;
   z-index: 0;
-  background: radial-gradient(120% 90% at 70% 60%, #3a0806, var(--bg) 70%);
+  background: var(--bg);
   pointer-events: none;
 }
 html[data-at="paddock"] .veil {
@@ -125,7 +131,7 @@ html[data-scene="ready"] .veil {
   position: absolute;
   inset: 0 0 -2.5rem;
   z-index: -1;
-  background: linear-gradient(rgba(var(--shade), 0.62), rgba(var(--shade), 0.5) 45%, rgba(var(--shade), 0));
+  background: linear-gradient(rgba(var(--shade), 0.8), rgba(var(--shade), 0.66) 50%, rgba(var(--shade), 0));
 }
 .hud a,
 .hud button,
@@ -205,7 +211,7 @@ html[data-scene="ready"] .veil {
   position: absolute;
   inset: -2rem 0 0;
   z-index: -1;
-  background: linear-gradient(0deg, rgba(var(--shade), 0.62), rgba(var(--shade), 0.5) 55%, rgba(var(--shade), 0));
+  background: linear-gradient(0deg, rgba(var(--shade), 0.76), rgba(var(--shade), 0.66) 55%, rgba(var(--shade), 0));
 }
 .map ol {
   flex: 1;
@@ -231,6 +237,29 @@ html[data-scene="ready"] .veil {
     linear-gradient(var(--hue), var(--hue)) 0 0 / calc(var(--driven, 0) * 100%) 100% no-repeat,
     color-mix(in srgb, currentColor 28%, transparent);
   transition: height 0.2s var(--ease);
+}
+.map li {
+  position: relative;
+}
+/* Which bars are the projects, and which the experience. */
+.map-group {
+  display: none;
+}
+@media (min-width: 60rem) and (min-height: 34rem) {
+  .map ol {
+    margin-bottom: 0.75rem;
+  }
+  .map-group {
+    display: block;
+    position: absolute;
+    left: 0;
+    top: calc(100% + 0.125rem);
+    width: calc(var(--stops) * 100% + (var(--stops) - 1) * 0.375rem);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1;
+    color: var(--text-2);
+  }
 }
 .map-label {
   font-size: 0.875rem;
@@ -313,6 +342,180 @@ html[data-scene="ready"] .loader {
   white-space: nowrap;
   background: rgba(10, 2, 3, 0.72);
 }
+/* ── The startup screen (src/lap/intro.ts): a race wheel's rev lights, which come on as the lap loads, over the
+   name. It goes the way a car does, with the light lines after it ── */
+.intro {
+  display: none;
+}
+html[data-intro] .intro {
+  position: fixed;
+  inset: 0;
+  z-index: 19;
+  height: 100lvh;
+  display: block;
+  overflow: hidden;
+}
+html[data-intro=""] .wordmark,
+html[data-intro=""] .map {
+  visibility: hidden;
+}
+/* Where there is liquid behind the pointer, it runs here too: the picture is the startup screen's own black for as long
+   as it is up (src/lap/main.ts), so its sheet can be clear. The page behind it is there all the same. */
+html[data-intro=""][data-liquid] .intro-sheet {
+  background: none;
+}
+html[data-intro=""][data-liquid] :is(#track, .veil, .act) {
+  opacity: 0;
+}
+.intro-run {
+  --lean: 24vh;
+  position: absolute;
+  inset: 0 calc(-1 * var(--lean)) 0 0;
+}
+.intro-sheet {
+  position: absolute;
+  inset: 0;
+  padding: 0 calc(var(--gutter) + var(--lean)) 0 var(--gutter);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  gap: clamp(1rem, 3.2vh, 2.058rem);
+  background: #0a0506;
+  color: #f4f1ea;
+  clip-path: polygon(0 0, 100% 0, calc(100% - var(--lean)) 100%, 0 100%);
+}
+.revs {
+  --lamp: calc(100% / 15);
+  --high: clamp(0.875rem, 3.2vw, 4.236rem);
+  height: var(--high);
+  /* Wider than the name by what stands beside the first and the last lamp, so that they end where it does. */
+  margin-inline: calc(((100vw - 2 * var(--gutter)) / 15 - var(--high)) * -0.5357);
+  background:
+    linear-gradient(90deg, transparent calc(var(--lit, 0) * var(--lamp)), rgba(10, 5, 6, 0.84) 0),
+    linear-gradient(90deg, #74d6a2 33.33%, #e5604d 0 66.66%, #88a6e6 0);
+  mask: radial-gradient(circle closest-side, #000 calc(100% - 1px), transparent) 0 0 / var(--lamp) 100%;
+}
+html[data-scene="ready"] .revs[data-full] {
+  animation: revs 1.1s 0.6s ease-in-out infinite alternate;
+}
+@keyframes revs {
+  to { opacity: 0.55; }
+}
+.intro-name {
+  font-size: calc((100vw - 2 * var(--gutter)) / 9.05);
+  /* The L stands in from its own edge. */
+  margin-left: -0.07em;
+  font-weight: 800;
+  font-stretch: 118%;
+  line-height: 0.9;
+  letter-spacing: -0.035em;
+  white-space: nowrap;
+}
+.intro-role {
+  position: absolute;
+  left: var(--gutter);
+  bottom: calc(100lvh - 100svh + 2rem + env(safe-area-inset-bottom));
+  font-size: 1.0625rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+/* The choice stands right under the name, as large as it matters. */
+html[data-intro=""] .entry {
+  --name: calc((100vw - 2 * var(--gutter)) / 9.05 * 0.9);
+  --lamps: clamp(0.875rem, 3.2vw, 4.236rem);
+  right: auto;
+  bottom: auto;
+  left: var(--gutter);
+  top: calc(50lvh + (var(--name) + var(--lamps) + clamp(1rem, 3.2vh, 2.058rem)) / 2 + clamp(1.25rem, 4.5vh, 2.618rem));
+  gap: 0.75rem;
+}
+html[data-intro=""] .entry .pill {
+  min-height: 3.5rem;
+  padding: 0 1.75rem;
+  font-size: 1.1875rem;
+  outline-offset: 3px;
+}
+html[data-intro=""] .entry [data-enter="off"] {
+  background: none;
+  border: 1.5px solid rgba(244, 241, 234, 0.45);
+}
+@media (hover: hover) {
+  html[data-intro=""] .entry [data-enter="off"]:hover {
+    border-color: #f4f1ea;
+  }
+}
+/* Someone scrolls: here is what it waits for. */
+html[data-intro=""] .entry[data-nudge] {
+  animation: entry-nudge 0.5s var(--ease);
+}
+@keyframes entry-nudge {
+  30% { transform: translateY(0.6rem); }
+}
+/* The lamps say it. */
+html[data-intro=""] .loader {
+  opacity: 0;
+}
+html[data-intro=""] .entry .pill {
+  background: none;
+}
+html[data-intro=""] .entry .pill:first-child {
+  background: #f4f1ea;
+  color: #0c0c0d;
+}
+html[data-intro="going"] .entry {
+  opacity: 0;
+}
+/* The lines behind its edge. */
+.intro-run::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 calc(100% - var(--lean) * 0.5);
+  z-index: -1;
+  width: 90vw;
+  --line: 100% 3px no-repeat;
+  background:
+    linear-gradient(90deg, #f4f1ea, transparent) 0 18% / var(--line),
+    linear-gradient(90deg, #e5604d, transparent 80%) 0 34% / var(--line),
+    linear-gradient(90deg, #88a6e6, transparent 65%) 0 52% / var(--line),
+    linear-gradient(90deg, #f4f1ea, transparent 90%) 0 69% / var(--line),
+    linear-gradient(90deg, #74d6a2, transparent 70%) 0 84% / var(--line);
+}
+html[data-intro="going"] .intro {
+  pointer-events: none;
+}
+html[data-intro="going"] .intro-run {
+  animation: intro-go 0.95s cubic-bezier(0.7, 0, 0.3, 1) forwards;
+}
+@keyframes intro-go {
+  to { transform: translateX(calc(-100% - 95vw)); }
+}
+@media (orientation: portrait) {
+  .intro-name {
+    font-size: calc((100vw - 2 * var(--gutter)) / 4.7);
+    white-space: normal;
+  }
+  html[data-intro=""] .entry {
+    --name: calc((100vw - 2 * var(--gutter)) / 4.7 * 1.8);
+    right: var(--gutter);
+    flex-direction: column;
+  }
+  html[data-intro=""] .entry .pill {
+    justify-content: center;
+  }
+}
+/* Where the foot of the screen has no room under the buttons, the role stands over the lamps instead. */
+@media (orientation: portrait), (max-height: 640px) {
+  .intro-role {
+    --name: calc((100vw - 2 * var(--gutter)) / 9.05 * 0.9);
+    bottom: calc(50lvh + (var(--name) + clamp(0.875rem, 3.2vw, 4.236rem) + clamp(1rem, 3.2vh, 2.058rem)) / 2 + clamp(0.75rem, 3.2vh, 2.058rem));
+  }
+}
+@media (orientation: portrait) {
+  .intro-role {
+    --name: calc((100vw - 2 * var(--gutter)) / 4.7 * 1.8);
+  }
+}
+
 /* When even the lowest quality can't keep up: a word about it under the header, with the way out and the
    way to stay. */
 .slow {
@@ -350,7 +553,7 @@ html[data-scene="ready"] .loader {
   text-underline-offset: 0.25em;
 }
 
-/* ── The stops: each a section as tall as its span, its panels an equal share of it each ── */
+/* ── The stops: each a section as tall as its span, its panels an equal share of it each, but in the pit lane (render.ts) ── */
 .stop {
   position: relative;
   min-height: calc(var(--span) * 100svh);
@@ -374,13 +577,21 @@ html[data-scene="ready"] .loader {
 .stop-grid .stick:first-child {
   scroll-margin-top: 0;
 }
+/* The names there are over in less than a screen. */
+.stop-pit-lane .stick:not(:first-child) {
+  scroll-margin-top: -40svh;
+}
 .panel {
   position: sticky;
   top: 0;
   min-height: 100svh;
-  padding: calc(var(--hud-h) + 1rem) var(--gutter) calc(var(--map-h) + 1rem);
+  /* Its margins, and where its words stand in it: its page has the same, on a canvas or not. */
+  --over: calc(var(--hud-h) + 1rem);
+  --under: calc(var(--map-h) + 1rem);
+  --stand: center;
+  padding: var(--over) var(--gutter) var(--under);
   display: grid;
-  align-content: center;
+  align-content: var(--stand);
   color: var(--text);
 }
 /* While the lap runs (src/lap/panels.ts): over the scene, one at a time. */
@@ -390,7 +601,8 @@ html[data-live] .panel {
   min-height: 0;
   height: 100svh;
   overflow: clip;
-  opacity: var(--at, 0);
+  /* On its way by the lens it is all there for most of the way. */
+  opacity: min(1, var(--at, 0) * 1.7);
   pointer-events: none;
   /* Over the next stop's section, which has come up the screen by a stop's last panel and would take its clicks. */
   z-index: 1;
@@ -400,7 +612,7 @@ html[data-live] .panel[data-on] :is(a, button, .words > *) {
 }
 /* One longer than the screen starts at its top, and rolls. */
 .panel[data-tall] {
-  align-content: start;
+  --stand: start;
 }
 .words {
   display: grid;
@@ -428,6 +640,109 @@ html[data-live] .panel[data-on] :is(a, button, .words > *) {
 .panel[data-side="whole"]::before {
   content: none;
 }
+/* A part of the car has the middle of the picture, and the words a narrower column beside it, on black. */
+.panel[data-side="beside"] {
+  --words: clamp(18rem, 33vw - var(--gutter), 27rem);
+}
+.panel[data-side="beside"]::before {
+  background: linear-gradient(90deg, rgba(var(--shade), 0.94), rgba(var(--shade), 0.86) calc(var(--gutter) + var(--words) * 0.94), rgba(var(--shade), 0) calc((var(--gutter) + var(--words)) * 1.34));
+}
+.panel[data-side="beside"] .title {
+  font-size: clamp(2rem, 1.2rem + 1.9vw, var(--t5));
+}
+
+/* A project's name along the foot, under the whole of the car: across the screen, not at a side of it. */
+html[data-live] .panel[data-side="foot"] {
+  --stand: end;
+}
+.panel[data-side="foot"] .words {
+  max-width: none;
+  gap: 0.382rem;
+}
+.panel[data-side="foot"]::before {
+  background: linear-gradient(0deg, rgba(var(--shade), 0.8), rgba(var(--shade), 0.7) calc(var(--map-h) + 8.5rem + var(--more, 0rem)), rgba(var(--shade), 0) calc(var(--map-h) + 18rem + var(--more, 0rem)));
+}
+/* One of two lines stands a line higher. */
+.panel[data-side="foot"]:has([data-long]) {
+  --more: 5.5rem;
+}
+/* The page the words are on: as laid out until the lap runs, and then a sheet over the whole screen that turns in depth
+   (src/lap/pages.ts, whose LENS_PX the perspective is). */
+.page {
+  display: contents;
+}
+html[data-live] .panel {
+  perspective: 1200px;
+}
+html[data-live] .page {
+  position: absolute;
+  inset: 0;
+  padding: var(--over) var(--gutter) var(--under);
+  display: grid;
+  align-content: var(--stand);
+}
+/* Where the browser can hand a page over to the picture, it stands on a canvas of its own, which turns as it would
+   (src/lap/panes.ts); once the picture shows it, that isn't seen, but it is still what is pressed and read. */
+.pane,
+.pane-shade {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.pane-shade {
+  pointer-events: none;
+}
+.pane > .page {
+  position: static;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+}
+.pane-shade,
+.panel[data-drawn] .pane {
+  opacity: 0;
+}
+.panel[data-drawn]::before {
+  visibility: hidden;
+}
+/* While the way between two pages is measured (src/lap/glide.ts). */
+html[data-flat] :is(.page, .pane) {
+  transform: none !important;
+}
+
+/* ── The lap's two halves, by name (src/lap/acts.ts): across the screen while the car falls into one, then beside the
+   wordmark for as long as it lasts ── */
+.act {
+  position: fixed;
+  z-index: 1;
+  opacity: 0;
+  margin: 0;
+  font-weight: 800;
+  font-stretch: 118%;
+  line-height: 0.9;
+  white-space: nowrap;
+  letter-spacing: -0.04em;
+  pointer-events: none;
+}
+.act[data-state="big"] {
+  opacity: 1;
+  left: calc(var(--gutter) - 0.05em);
+  bottom: calc(var(--map-h) + 1.5rem);
+  font-size: min(13.4vw, 38vh);
+}
+.act[data-state="small"] {
+  left: calc(var(--after, 12rem) + 1.25rem);
+  top: calc(var(--hud-h) / 2 - 0.45em);
+  font-size: 1.125rem;
+  letter-spacing: -0.01em;
+  color: color-mix(in srgb, var(--hue) 78%, var(--text));
+}
+@media (min-width: 60rem) {
+  .act[data-state="small"] {
+    opacity: 1;
+  }
+}
 
 /* ── Type ── */
 .display,
@@ -447,7 +762,6 @@ html[data-live] .panel[data-on] :is(a, button, .words > *) {
   line-height: 0.98;
   letter-spacing: -0.03em;
 }
-.stop-pit-lane .title,
 .stop-paddock .title {
   font-size: clamp(var(--t3), 1.4rem + 1.9vw, var(--t5));
 }
@@ -456,6 +770,31 @@ html[data-live] .panel[data-on] :is(a, button, .words > *) {
   font-weight: 600;
   line-height: 1.3;
   color: var(--text);
+}
+/* A project's name: the largest thing said about it. */
+.title.project {
+  font-size: clamp(min(var(--t5), 10.4vw), min(1.4rem + 4.6vw, 11vh), 6rem);
+  line-height: 0.92;
+  letter-spacing: -0.04em;
+}
+/* The same name beside what is said about it, in the same cut: it travels from one to the other (glide.ts). */
+.which[data-name] {
+  font-weight: 800;
+  font-stretch: 118%;
+  letter-spacing: -0.02em;
+}
+.kind {
+  font-size: clamp(var(--t1), 1rem + 0.8vw, var(--t2));
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--text);
+}
+/* What it is, and the way into it. */
+.named {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.618rem 1.25rem;
 }
 .subtitle {
   font-size: clamp(var(--t2), 1.2rem + 1vw, var(--t3));
@@ -470,6 +809,19 @@ html[data-live] .panel[data-on] :is(a, button, .words > *) {
   line-height: 1.45;
   letter-spacing: 0;
   color: var(--text-2);
+}
+/* What a job came to, in a number: the largest thing on its screen. */
+.figure {
+  font-weight: 600;
+  line-height: 1.25;
+}
+.figure strong {
+  display: block;
+  font-size: clamp(4rem, min(1.6rem + 7.4vw, 21vh), 9rem);
+  font-weight: 800;
+  font-stretch: 118%;
+  line-height: 0.86;
+  letter-spacing: -0.05em;
 }
 .meta {
   font-weight: 500;
@@ -490,14 +842,16 @@ html[data-live] .panel[data-on] :is(a, button, .words > *) {
   column-gap: 1.5rem;
 }
 .pill {
-  border-radius: 0.25rem;
+  /* Square, as the labels are. An outline round corners stalls a phone's graphics for a tenth of a second when the first is drawn. */
+  border-radius: 0;
   color: var(--text);
   font-size: 1rem;
 }
 /* Dark enough by itself: a lit board may stand behind it. */
 html[data-live] :is(.stop-f1-simulator, .stop-lap-delta, .stop-vehicle-counter, .stop-pit-lane) .pill:not(.primary) {
   background: rgba(8, 6, 7, 0.62);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  padding: 0 calc(1.375rem - 1px);
 }
 .pill.primary {
   background: var(--text);
@@ -548,6 +902,24 @@ html[data-live] :is(.stop-f1-simulator, .stop-lap-delta, .stop-vehicle-counter, 
 }
 .contact-line {
   font-size: clamp(1.875rem, 1.3rem + 1.7vw, var(--t4));
+}
+.word {
+  display: inline-block;
+}
+/* The picture has gone to black: the words have the screen to themselves (src/lap/finale.ts). */
+html[data-live] .panel[data-middle]:not([data-tall]) {
+  --stand: center;
+}
+.panel[data-middle] .words {
+  margin-inline: auto;
+  justify-items: center;
+  text-align: center;
+}
+.panel[data-middle] :is(.links, .actions) {
+  justify-content: center;
+}
+.panel[data-middle]::before {
+  opacity: 0;
 }
 .contact-email a {
   font-size: clamp(var(--t1), 1rem + 1.1vw, var(--t2));
@@ -619,7 +991,7 @@ html[data-live] :is(.stop-f1-simulator, .stop-lap-delta, .stop-vehicle-counter, 
     left: var(--gutter);
   }
   html[data-live] .panel[data-side="whole"] {
-    align-content: stretch;
+    --stand: stretch;
   }
   html[data-live] .panel[data-side="whole"] .words {
     max-width: none;
@@ -739,47 +1111,6 @@ html[data-live] :is(.stop-f1-simulator, .stop-lap-delta, .stop-vehicle-counter, 
   font-size: 0.9375rem;
   color: var(--text-3);
 }
-.moments {
-  display: grid;
-  gap: 1.5rem;
-}
-.moments li {
-  display: grid;
-  gap: 0.375rem;
-  align-content: start;
-}
-.moments img {
-  width: 100%;
-  height: auto;
-  max-height: 22rem;
-  object-fit: contain;
-  object-position: 0 0;
-  margin-bottom: 0.375rem;
-}
-.moments p {
-  color: var(--text-2);
-}
-@media (min-width: 60rem) {
-  .moments {
-    grid-template-columns: repeat(3, 1fr);
-  }
-  .moments img {
-    height: 13rem;
-    object-fit: cover;
-  }
-}
-.sheet figure {
-  margin: 0;
-}
-.sheet figure img {
-  width: 100%;
-  height: auto;
-}
-.sheet figcaption {
-  margin-top: 0.5rem;
-  font-size: 0.9375rem;
-  color: var(--text-3);
-}
 .stints {
   display: grid;
   gap: 1.75rem;
@@ -819,7 +1150,8 @@ html[data-live] :is(.stop-f1-simulator, .stop-lap-delta, .stop-vehicle-counter, 
 /* ── Short wide windows: a little closer, so every panel still fits whole ── */
 @media (min-width: 60rem) and (max-height: 37.99rem) {
   .panel {
-    padding-block: calc(var(--hud-h) + 0.382rem) calc(var(--map-h) + 0.382rem);
+    --over: calc(var(--hud-h) + 0.382rem);
+    --under: calc(var(--map-h) + 0.382rem);
   }
   .words {
     gap: 0.618rem;
@@ -831,6 +1163,10 @@ html[data-live] :is(.stop-f1-simulator, .stop-lap-delta, .stop-vehicle-counter, 
 
 /* ── Phones, narrow windows and short ones: the words along the foot, the set over them ── */
 @media (max-width: 59.99rem), (max-height: 33.99rem) {
+  /* No page stands turned here: one comes from the depth, and goes by, along its own margin. */
+  .panel {
+    perspective-origin: var(--gutter) 50%;
+  }
   :root {
     --hud-h: 3.5rem;
     --map-h: 3.5rem;
@@ -841,13 +1177,14 @@ html[data-live] :is(.stop-f1-simulator, .stop-lap-delta, .stop-vehicle-counter, 
 }
 @media (max-width: 59.99rem) and (orientation: portrait) {
   html[data-live] .panel:not([data-tall]) {
-    align-content: end;
+    --stand: end;
   }
   .panel[data-side="right"] .words {
     margin-left: 0;
   }
   .panel::before,
   .panel[data-side="right"]::before,
+  .panel[data-side="beside"]::before,
   .panel[data-side="whole"]::before {
     content: "";
     scale: none;
@@ -856,6 +1193,9 @@ html[data-live] :is(.stop-f1-simulator, .stop-lap-delta, .stop-vehicle-counter, 
   .words {
     gap: 0.75rem;
     max-width: 30rem;
+  }
+  .panel[data-side="beside"]::before {
+    background: linear-gradient(0deg, rgba(var(--shade), 0.92), rgba(var(--shade), 0.84) 48%, rgba(var(--shade), 0) 72%);
   }
 }
 /* On the shortest phones the words reach up over the scene, so its shade does too. */
@@ -900,6 +1240,7 @@ html[data-live] :is(.stop-f1-simulator, .stop-lap-delta, .stop-vehicle-counter, 
     left: var(--gutter);
     top: calc(var(--hud-h) + 0.5rem);
     bottom: auto;
+    flex-wrap: wrap;
   }
   .entry .pill {
     padding: 0 0.875rem;
@@ -922,34 +1263,62 @@ html[data-live] :is(.stop-f1-simulator, .stop-lap-delta, .stop-vehicle-counter, 
   }
 }
 
-/* ── The cursor (src/lap/cursor.ts): a ring that trails a fine pointer as an accent. The system's own
-   pointer stays ── */
-.cursor {
+/* ── The cursor (src/lap/cursor.ts): a dot where a fine pointer is, and a ring that comes after it. The
+   system's own pointer gives way once the lap is in, but for text fields and sheets ── */
+.cursor,
+.cursor-dot {
   position: fixed;
   left: 0;
   top: 0;
   z-index: 40;
-  width: 28px;
-  height: 28px;
-  margin: -14px 0 0 -14px;
-  border: 1.5px solid var(--hue);
-  border-radius: 50%;
   pointer-events: none;
+}
+.cursor,
+.cursor-dot {
+  border-radius: 50%;
   opacity: 0;
-  transition: opacity 0.2s var(--ease), scale 0.25s var(--ease);
   will-change: transform;
 }
-.cursor[data-shown] {
+.cursor {
+  width: 32px;
+  height: 32px;
+  margin: -16px 0 0 -16px;
+  border: 1.5px solid var(--hue);
+  will-change: translate, scale;
+  transition: opacity 0.2s var(--ease), scale 0.25s var(--ease), background-color 0.25s var(--ease);
+}
+.cursor-dot {
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  background: #fff;
+  /* It is seen on white too. */
+  box-shadow: 0 0 0 1.5px rgba(10, 5, 6, 0.65);
+  transition: opacity 0.2s var(--ease);
+}
+:is(.cursor, .cursor-dot)[data-shown] {
   opacity: 1;
+}
+.panel[data-on][data-project] [data-name] {
+  cursor: pointer;
 }
 .cursor[data-state="link"] {
   scale: 1.6;
+  background-color: color-mix(in srgb, var(--hue) 22%, transparent);
 }
-.cursor[data-state="text"] {
+.cursor[data-down] {
+  scale: 0.75;
+}
+:is(.cursor, .cursor-dot)[data-state="text"] {
   opacity: 0;
 }
-html[data-dialog] .cursor {
+html[data-dialog] :is(.cursor, .cursor-dot) {
   display: none;
+}
+@media (pointer: fine) {
+  html[data-cursor]:not([data-dialog]) :is(body, body *):not(input, textarea, select) {
+    cursor: none !important;
+  }
 }
 
 /* ── Debug flags (src/lap/flags.ts) ── */
@@ -1003,6 +1372,12 @@ html[data-dialog] .cursor {
   }
   html[data-live] .words {
     transform: none !important;
+  }
+  html[data-live] .page {
+    display: contents;
+  }
+  .act {
+    display: none;
   }
   html[data-live] .panel .why {
     position: static;

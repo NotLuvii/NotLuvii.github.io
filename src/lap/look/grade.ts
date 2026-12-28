@@ -27,7 +27,7 @@ export const GRADES: Record<StopId, Grade> = {
   "f1-simulator": { ...NEUTRAL, contrast: 1.08, saturation: 0.88, lamp: [1, 0.7, 0.05] },
   "lap-delta": { ...NEUTRAL, contrast: 1.06, saturation: 0.88, lamp: [0.1, 0.35, 1] },
   "vehicle-counter": { ...NEUTRAL, contrast: 1.06, saturation: 0.88, lamp: [0.05, 1, 0.35] },
-  "pit-lane": { ...NEUTRAL, contrast: 1.06, saturation: 0.88, lamp: [0.6, 0.15, 1] },
+  "pit-lane": { ...NEUTRAL, contrast: 1.06, saturation: 0.88, lamp: [1, 0.12, 0.42] },
   paddock: { ...NEUTRAL, contrast: 1.04, saturation: 0.94, bloom: 0.12, lamp: [1, 1, 1] },
   contact: { ...NEUTRAL, contrast: 1.06, saturation: 0.88, bloom: 1.2, lamp: [1, 0.4, 0.1] },
 };

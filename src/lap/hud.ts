@@ -1,5 +1,6 @@
-import { lap } from "../content";
+import { lap, pit } from "../content";
 import { chapterAt } from "./chapters";
+import { projectAt } from "./projects";
 
 /* The strip along the foot of the screen: a bar for each stop that fills as it is driven, the current one's
    name over it, and the speed. Text is written only when it changes, and the speed at most ten times a
@@ -20,7 +21,7 @@ export function fills(t: number): number[] {
   return lap.stops.map((_, i) => (i < index ? 1 : i > index ? 0 : Math.round(local * 100) / 100));
 }
 
-type Hud = { links: HTMLElement[]; speed: HTMLElement | null; index: number; filled: number[]; kmh: number; wrote: number };
+type Hud = { links: HTMLElement[]; speed: HTMLElement | null; index: number; filled: number[]; kmh: number; wrote: number; project?: string };
 let hud: Hud | undefined;
 
 /** Brings the strip up to date with the lap: `index` is the chapter on screen, `t` the lap's progress,
@@ -31,6 +32,14 @@ export function updateHud(state: { index: number; t: number; velocity: number; c
     hud.index = state.index;
     document.documentElement.dataset.at = lap.stops[state.index].id;
     hud.links.forEach((a, i) => (i === state.index ? a.setAttribute("aria-current", "step") : a.removeAttribute("aria-current")));
+  }
+  // The pit lane's projects have a colour each.
+  const { index, local } = chapterAt(state.t);
+  const project = lap.stops[index].id === "pit-lane" ? pit[projectAt(local)].id : undefined;
+  if (project !== hud.project) {
+    hud.project = project;
+    if (project) document.documentElement.dataset.project = project;
+    else delete document.documentElement.dataset.project;
   }
   const filled = fills(state.t);
   hud.links.forEach((a, i) => filled[i] !== hud!.filled[i] && a.style.setProperty("--driven", String(filled[i])));

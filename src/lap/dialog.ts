@@ -56,7 +56,10 @@ export function openDialog(dialog: HTMLDialogElement, opener: HTMLElement | null
   dialog.addEventListener(
     "close",
     () => {
-      delete html.dataset.dialog;
+      // One opened from another gives way to it.
+      const under = document.querySelector("dialog[open]");
+      if (under) html.dataset.dialog = under.id;
+      else delete html.dataset.dialog;
       // Back to the button that opened it, without moving the page: the focus handler in panels.ts leaves
       // this one alone, so the reader stays where they were.
       html.dataset.returning = "";

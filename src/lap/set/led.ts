@@ -1,8 +1,8 @@
-import { BoxGeometry, CanvasTexture, Color, Group, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshStandardMaterial, PlaneGeometry, ShaderMaterial, SRGBColorSpace, type Texture } from "three";
+import { CanvasTexture, Color, Group, LinearFilter, LinearMipmapLinearFilter, Mesh, PlaneGeometry, ShaderMaterial, SRGBColorSpace, Texture } from "three";
 import { AIR, VEIL } from "./air";
 
 /* An LED wall, as stands beside a track: lamps in rows, seen when close, that turn into a picture when not.
-   It burns brighter than white, so it lights the haze and shows in the floor. */
+   It burns brighter than white, so it glows, and shows in the floor. */
 
 const VERT = /* glsl */ `
   varying vec2 vUv;
@@ -20,7 +20,7 @@ const FRAG = /* glsl */ `
   uniform sampler2D map;
   uniform vec3 uHue;
   uniform vec2 uLamps;
-  uniform float uPower, uWipe, uOn;
+  uniform float uPower, uWipe, uOn, uSolid;
   varying vec2 vUv;
   varying float vFacing;
   varying float vFar;
@@ -38,7 +38,7 @@ const FRAG = /* glsl */ `
     float on = smoothstep(0.0, 0.02, edge);
     c = c * on + uHue * smoothstep(0.1, 0.0, abs(edge)) * step(uWipe, 0.999) * 1.5;
     c += uHue * 0.012;
-    gl_FragColor = vec4(mix(c * uPower * uOn * mix(0.35, 1.0, smoothstep(0.0, 0.5, vFacing)), uAirColor, veil(vFar)), 1.0);
+    gl_FragColor = vec4(c * uPower * uOn * mix(0.35, 1.0, smoothstep(0.0, 0.5, vFacing)), uSolid * (1.0 - veil(vFar)));
     #include <colorspace_fragment>
   }`;
 
@@ -59,32 +59,32 @@ export function ledMaterial(hue: Color, lamps: [number, number], power = 1.5): S
     name: "set:led",
     vertexShader: VERT,
     fragmentShader: FRAG,
-    uniforms: { ...AIR, map: { value: blank() }, uHue: { value: hue }, uLamps: { value: lamps }, uPower: { value: power }, uWipe: { value: 1 }, uOn: { value: 1 } },
+    transparent: true,
+    uniforms: { ...AIR, map: { value: blank() }, uHue: { value: hue }, uLamps: { value: lamps }, uPower: { value: power }, uWipe: { value: 1 }, uOn: { value: 1 }, uSolid: { value: 1 } },
   });
 }
 
-const HOUSING = new MeshStandardMaterial({ name: "set:housing", color: 0x0b0b0d, roughness: 0.5, metalness: 0.4 });
-
-/** A panel `w` × `h` metres, its face at the group's middle looking along +z, in a thin black frame. `name`
+/** How many lamps across it and down. */
+const LAMPS: [number, number] = [960, 600];
+/** A panel `w` × `h` metres, its face at the group's middle looking along +z. `name`
     names the face, so a recording finds it. */
-export function ledPanel(w: number, h: number, hue: Color, name: string, o: { power?: number; pitch?: number } = {}): { group: Group; face: Mesh<PlaneGeometry, ShaderMaterial> } {
+export function ledPanel(w: number, h: number, hue: Color, name: string, o: { power?: number } = {}): { group: Group; face: Mesh<PlaneGeometry, ShaderMaterial> } {
   const group = new Group();
-  const pitch = o.pitch ?? 0.012;
   const geometry = new PlaneGeometry(w, h);
   // v = 0 at the picture's top, as glTF and the recordings have it.
   const uv = geometry.getAttribute("uv");
   for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
-  const face = new Mesh(geometry, ledMaterial(hue, [Math.round(w / pitch), Math.round(h / pitch)], o.power));
+  const face = new Mesh(geometry, ledMaterial(hue, LAMPS, o.power));
   face.name = name;
-  const box = new Mesh(new BoxGeometry(w + 0.08, h + 0.08, 0.1), HOUSING);
-  box.position.z = -0.055;
-  group.add(face, box);
+  group.add(face);
   return { group, face };
 }
 
 /** A canvas as a panel's picture. */
-export function panelTexture(canvas: HTMLCanvasElement, name: string): CanvasTexture {
-  const t = new CanvasTexture(canvas);
+export const panelTexture = (canvas: HTMLCanvasElement, name: string): CanvasTexture => dressed(new CanvasTexture(canvas), name);
+/** And an unpacked picture. */
+export const pictureTexture = (picture: ImageBitmap, name: string): Texture => dressed(new Texture(picture as unknown as HTMLImageElement), name);
+function dressed<T extends Texture>(t: T, name: string): T {
   t.name = name;
   t.colorSpace = SRGBColorSpace;
   t.flipY = false;

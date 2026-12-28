@@ -14,7 +14,7 @@ const HOLD = 0.45;
 /** How hard it pulls away, m/s². */
 const PULL = 13;
 /** Seconds from lights out: when the picture starts to go, and is gone. */
-const FADES: [number, number] = [0.75, 1.75];
+const FADES: [number, number] = [0.9, 2.3];
 /** Undone, it runs back this much faster. */
 const REWIND = 2.5;
 
@@ -53,6 +53,8 @@ function after(clock: number, busy: boolean): Launch {
     busy,
   };
 }
+/** How long ago it was launched, `gone` metres on, in seconds. */
+export const launchedFor = (gone: number) => Math.sqrt((2 * gone) / PULL);
 const waiting = (lit: number, busy: boolean): Launch => ({ lit, gone: 0, spun: 0, speed: 0, squat: 0, black: 0, busy });
 
 /** Which place in the chapter the finish answers to, in screens: the scroll itself once the camera has arrived,

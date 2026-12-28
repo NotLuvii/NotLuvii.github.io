@@ -71,6 +71,14 @@ describe("the content", () => {
     }
   });
 
+  it("opens by naming as many projects as there are, each with its limits stated", () => {
+    const all = [...chapters, ...pit];
+    const many = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight"][all.length];
+    expect(site.lede).toContain(`${many} projects`);
+    expect(site.description.toLowerCase()).toContain(`${many} projects`);
+    for (const p of all) expect(p.limitation.length, p.id).toBeGreaterThan(40);
+  });
+
   it("has three projects in the pit lane, each with what it shows and a limitation", () => {
     expect(pit.map((p) => p.id)).toEqual(["scam-detection", "resume-analyzer", "stock-predict"]);
     for (const p of pit) {

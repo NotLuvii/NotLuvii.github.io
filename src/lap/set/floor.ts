@@ -2,24 +2,27 @@ import {
   Color, DataTexture, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, type Scene, type Texture,
   Vector3, type WebGLRenderer, WebGLRenderTarget,
 } from "three";
+import type { Vec3 } from "../keyframes";
 import type { Tier } from "../tier";
 
 /* The ground: wet asphalt that really mirrors what stands on it. The scene is drawn once more from under
    the floor into a small picture, and the floor shows it, sharp in the puddles and smeared by the grain
-   between them. It thins out into the haze a few metres on, so it has no far edge. */
+   between them. It thins out into the dark a few metres on, so it has no far edge. */
 
 /** The ground's side, in metres. */
 const SIDE = 90;
 /** The mirror's size against the frame, by tier. */
-const MIRROR: Record<Tier, number> = { min: 0.25, low: 0.25, med: 0.5, high: 0.5 };
+const MIRROR: Record<Tier, number> = { min: 0.25, low: 0.25, lean: 0.5, med: 0.5, high: 0.5 };
 
 export type FloorLook = { color: [number, number, number]; wet: number; shine: number; fade: [number, number] };
 export type Floor = {
   mesh: Mesh;
   /** The asphalt's grain, when its maps are in. */
   dress(maps: { normal: Texture; rough: Texture }): void;
-  /** `run`: metres of road that have gone by under the car. */
-  set(l: FloorLook, run?: number): void;
+  /** `run`: metres of road that have gone by under the car. `over`: how it goes as the car falls (how much of
+      it there is, how wide it has opened, and how far down it is), the light at the opening's edge, and the
+      ring a landing sends out over it. */
+  set(l: FloorLook, run?: number, over?: { ground: number; hole: number; y: number; rim: Vec3; ring: [radius: number, power: number] }): void;
   /** Draws the mirror for this camera. `hide`: what must not be in it. */
   reflect(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, hide: { visible: boolean }[]): void;
   resize(width: number, height: number): void;
@@ -50,6 +53,10 @@ export function buildFloor(tier: Tier): Floor {
     tShadow: { value: texel(255, 255, 255) },
     /** The car on the floor: x, z, turn, and how dark its shadow is. */
     uCar: { value: [0, 0, 0, 0] },
+    uGround: { value: 1 },
+    uHole: { value: 0 },
+    uRim: { value: new Color() },
+    uRing: { value: [0, 0] },
   };
   const material = new MeshStandardMaterial({ color: new Color(0.02, 0.02, 0.022), roughness: 1, metalness: 0, transparent: true, normalMap: texel(128, 128, 255), roughnessMap: texel(255, 191, 255) });
   material.normalScale.set(0.9, 0.9);
@@ -65,7 +72,9 @@ export function buildFloor(tier: Tier): Floor {
         /* glsl */ `#include <common>
         uniform sampler2D tMirror, tShadow;
         uniform float uWet, uShine, uRun;
-        uniform vec2 uFade;
+        uniform vec2 uFade, uRing;
+        uniform float uGround, uHole;
+        uniform vec3 uRim;
         uniform vec4 uCar;
         varying vec4 vMirror;
         varying vec3 vAt;
@@ -76,8 +85,9 @@ export function buildFloor(tier: Tier): Floor {
       )
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nfloat pool = puddle(vAt.xz + vec2(0.0, uRun));\nroughnessFactor = mix(roughnessFactor, 0.08, pool);\ndiffuseColor.rgb *= mix(1.0, 0.35, pool);")
       .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, pool * 0.94));")
-      // The mirror shows what stands here; the studio's own reflection would double it.
-      .replace("#include <aomap_fragment>", "#include <aomap_fragment>\nreflectedLight.indirectSpecular *= 0.12;\nreflectedLight.directSpecular *= 0.0;")
+      // The mirror shows what stands here; the studio's own reflection would double it, and lay its
+      // colour over the black.
+      .replace("#include <aomap_fragment>", "#include <aomap_fragment>\nreflectedLight.indirectSpecular *= 0.0;\nreflectedLight.directSpecular *= 0.0;")
       .replace(
         "#include <opaque_fragment>",
         /* glsl */ `
@@ -96,7 +106,15 @@ export function buildFloor(tier: Tier): Floor {
           vec2 suv = vec2(rel.x / 3.2, -rel.y / 6.4) + 0.5;
           float sky = all(greaterThan(suv, vec2(0.01))) && all(lessThan(suv, vec2(0.99))) ? texture2D(tShadow, suv).r : 1.0;
           outgoingLight *= mix(1.0, sky, uCar.w);
-        diffuseColor.a = 1.0 - smoothstep(uFade.x, uFade.y, length(vAt.xz - cameraPosition.xz));
+          // The opening under the car, torn at its edge, with the next section's light coming up through it.
+          float out_ = length(vAt.xz);
+          float torn = uHole - out_ + (n2(vAt.xz * 1.3) - 0.5) * 1.6;
+          float open = uHole <= 0.0 ? 0.0 : smoothstep(0.0, 0.5, torn);
+          outgoingLight += uRim * (uHole <= 0.0 ? 0.0 : exp(-pow((torn + 0.25) * 1.6, 2.0)) * 1.6 + exp(-abs(torn) * 0.55) * 0.12);
+          // A landing's ring, brightest where the road is wet.
+          float ring = (out_ - uRing.x) / (0.16 + 0.12 * uRing.x);
+          outgoingLight += uRim * uRing.y * exp(-ring * ring) * mix(0.55, 1.4, pool);
+        diffuseColor.a = (1.0 - smoothstep(uFade.x, uFade.y, length(vAt.xz - cameraPosition.xz))) * uGround * (1.0 - open);
         #include <opaque_fragment>`,
       );
   };
@@ -123,24 +141,35 @@ export function buildFloor(tier: Tier): Floor {
       material.normalMap = normal;
       material.roughnessMap = rough;
     },
-    set(l, run = 0) {
+    set(l, run = 0, over) {
+      mesh.visible = !over || over.ground > 0;
+      mesh.position.y = over?.y ?? 0;
+      const there = over?.ground ?? 1;
+      uniforms.uGround.value = there;
+      // While it is only coming, or going, it hides nothing behind it.
+      material.depthWrite = there === 1;
+      uniforms.uHole.value = over?.hole ?? 0;
+      if (over) uniforms.uRim.value.setRGB(...over.rim);
+      uniforms.uRing.value = over?.ring ?? [0, 0];
       uniforms.uRun.value = run;
       // The grain goes by with the road: v runs from the far edge (0 at +z) to the near one.
       for (const map of new Set([material.normalMap, material.roughnessMap])) if (map) map.offset.y = (-(run / SIDE) * map.repeat.y) % 1;
       material.color.setRGB(...l.color);
       uniforms.uWet.value = l.wet;
-      uniforms.uShine.value = l.shine;
+      // It mirrors nothing until it is close.
+      uniforms.uShine.value = l.shine * Math.max(0, 1 + (over?.y ?? 0) / 3);
       uniforms.uFade.value = l.fade;
     },
     reflect(renderer, scene, camera, hide) {
       camera.updateMatrixWorld();
       at.setFromMatrixPosition(camera.matrixWorld);
-      if (at.y <= 0.01) return;
+      const level = mesh.position.y;
+      if (!mesh.visible || at.y - level <= 0.01) return;
       to.set(0, 0, -1).applyQuaternion(camera.quaternion).add(at);
       up.set(0, 1, 0).applyQuaternion(camera.quaternion);
-      eye.position.set(at.x, -at.y, at.z);
+      eye.position.set(at.x, 2 * level - at.y, at.z);
       eye.up.set(up.x, -up.y, up.z).negate();
-      eye.lookAt(to.x, -to.y, to.z);
+      eye.lookAt(to.x, 2 * level - to.y, to.z);
       eye.near = camera.near;
       eye.far = camera.far;
       eye.updateMatrixWorld();

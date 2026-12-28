@@ -3,7 +3,7 @@ import type { Pose } from "./keyframes";
 import type { FxName } from "./look/fx";
 import { NEUTRAL } from "./look/grade";
 import { createPost, type LookFrame, type Post } from "./look/post";
-import { TIERS, type Tier } from "./tier";
+import { pixelRatio, type Tier } from "./tier";
 import { frameFov, frameShift } from "./framing";
 
 export type Stage = {
@@ -21,6 +21,8 @@ export type Stage = {
   prepareTier(tier: Tier, fx: readonly FxName[]): Promise<() => void>;
   /** Draw the scene from a pose, swayed by the pointer parallax (each axis −1…1), through the look. */
   render(pose: Pose, sway?: { x: number; y: number }, look?: LookFrame): void;
+  /** Draws what stands over the picture, and none of the picture (look/post.ts, `hidden`). */
+  pour(look: Pick<LookFrame, "liquid" | "cover" | "leaves" | "seed">): void;
   /** Runs just before the scene draws, the camera in place (the floor's mirror). */
   before?: (renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera) => void;
   /** Runs whenever the picture's size in pixels has changed: the window, the screen, or the tier. */
@@ -52,12 +54,12 @@ const PREPARE_MS = 3000;
     another screen), and a lost GPU context (a phone backgrounding the tab, a driver reset) pauses
     rendering until three.js restores it; the page's text never depends on it. */
 export function createStage(canvas: HTMLCanvasElement, tier: Tier, fx: readonly FxName[] = []): Stage {
-  let { maxDpr, renderScale } = TIERS[tier];
+  let drawnAt = tier;
   // No antialiasing on the screen itself: the scene draws into the look's target, which is multisampled
   // where the tier antialiases.
   const renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
-  const pixelRatio = () => Math.min(devicePixelRatio || 1, maxDpr) * renderScale;
-  renderer.setPixelRatio(pixelRatio());
+  const ratio = () => pixelRatio(drawnAt, devicePixelRatio || 1, canvas.clientWidth || 1, canvas.clientHeight || 1);
+  renderer.setPixelRatio(ratio());
   renderer.setClearColor(BG, 1);
 
   const scene = new Scene();
@@ -85,7 +87,7 @@ export function createStage(canvas: HTMLCanvasElement, tier: Tier, fx: readonly 
   function resize() {
     const w = canvas.clientWidth || 1;
     const h = canvas.clientHeight || 1;
-    renderer.setPixelRatio(pixelRatio());
+    renderer.setPixelRatio(ratio());
     renderer.setSize(w, h, false);
     renderer.getDrawingBufferSize(buffer);
     post.resize(buffer.x, buffer.y);
@@ -179,7 +181,7 @@ export function createStage(canvas: HTMLCanvasElement, tier: Tier, fx: readonly 
         console.warn("The lap couldn't compile its lighter look ahead of its first frame:", e);
       }
     return () => {
-      ({ maxDpr, renderScale } = TIERS[next]);
+      drawnAt = next;
       const old = post;
       post = chain;
       resize();
@@ -199,6 +201,11 @@ export function createStage(canvas: HTMLCanvasElement, tier: Tier, fx: readonly 
       onSize = f;
     },
     render,
+    pour(look) {
+      if (isLost()) return;
+      renderer.info.reset();
+      post.render(scene, camera, { grade: NEUTRAL, warp: 0, focus: 0, time: 0, ...look, hidden: true });
+    },
     resize,
     dispose,
     compile,

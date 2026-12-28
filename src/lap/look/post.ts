@@ -16,22 +16,43 @@ import { BLOOM, createBloom } from "./bloom";
 import { caScale, createComposite, LENS } from "./composite";
 import { ALL_FX, type FxName } from "./fx";
 import type { Grade } from "./grade";
+import type { Vec3 } from "../keyframes";
+import { hazeOn, type Plume } from "./haze";
+import { createLeavesPass, type LeavesPass, type Sheet } from "./leaves";
 import { fullScreenTriangle } from "./shaders";
+import { createLiquidPass, type Liquid } from "./liquid";
+import type { SmokeFrame } from "./smoke";
 
-/** What a frame of the look needs beyond the camera: the chapter's grade, the warp's strength (0–1), the
+/** What a frame of the look needs beyond the camera: the chapter's grade, the warp's strength (0–1), how
+    fast the camera swings across the picture (−1 to 1, swings.ts), the
     focus distance in metres, a seed that changes with each drawn frame (grain, dither), and the ambient
     clock in seconds (the lens's drift; it stands still with ?still). */
 export type LookFrame = {
   grade: Grade;
   warp: number;
+  rush?: number;
   focus: number;
+  /** How far off all is still sharp, from there (m). */
+  deep?: number;
   seed: number;
   time: number;
+  /** The liquid behind the pointer (liquid.ts). */
+  liquid?: Liquid;
+  /** What stands over the picture, but under the liquid: a colour (in light), and how much of it. */
+  cover?: readonly [...Vec3, number];
+  /** The pages of words that the picture shows itself (leaves.ts). */
+  leaves?: readonly Sheet[];
+  /** Nothing of the picture is to be seen: only the liquid is drawn. */
+  hidden?: boolean;
+  /** The hot air in the picture (haze.ts). */
+  haze?: readonly Plume[];
+  /** The smoke round the car (smoke.ts): none where there is none to see. */
+  smoke?: SmokeFrame;
 };
 export type PassContext = { renderer: WebGLRenderer; camera: PerspectiveCamera; color: Texture; depth: DepthTexture; frame: LookFrame };
-/** A pass that arrives later. "dof" returns the blurred colour, which replaces `color` for the rest of
-    the chain; "streaks" returns its streak texture, which the composite adds. */
-export type LazyPass = { name: "dof" | "streaks"; materials: ShaderMaterial[]; render(ctx: PassContext): Texture; resize(width: number, height: number): void; dispose(): void };
+/** A pass that arrives later. "ao" and "dof" return the colour, darkened in its corners or blurred, which
+    replaces `color` for the rest of the chain; "streaks" and "smoke" return light which the composite adds. */
+export type LazyPass = { name: "ao" | "dof" | "streaks" | "smoke"; materials: ShaderMaterial[]; render(ctx: PassContext): Texture; resize(width: number, height: number): void; dispose(): void };
 
 export type Post = {
   render(scene: Scene, camera: PerspectiveCamera, f: LookFrame): void;
@@ -47,6 +68,8 @@ export type Post = {
   /** The lens dirt, which arrives with the streaks' chunk: it brightens the bloom and streaks where it lies. */
   setDirt(texture: Texture): void;
   dispose(): void;
+  /** How high the water behind the pointer stands at a place (0–1 across and up). For the tests. */
+  water(at: readonly [number, number]): number;
   /** What actually runs, in order. */
   readonly passes: FxName[];
   /** Where the scene draws: the look's half-float target, or the screen (null). Shaders are compiled for it. */
@@ -54,12 +77,13 @@ export type Post = {
 };
 
 /** The passes built so far. */
-const BUILT: readonly FxName[] = ["tone", "bloom", "grain", "vignette", "ca", "warp"];
-/** The ones that arrive after the first frame, in a chunk of their own: the composite has a place for the
-    streaks and the dirt from the start, unlit until they arrive. */
+const BUILT: readonly FxName[] = ["tone", "bloom", "grain", "vignette", "ca", "warp", "liquid", "haze"];
+const NO_COVER = [0, 0, 0, 0] as const;
 /** How long a pass that comes later waits for its shaders, in ms. */
 const PASS_MS = 3000;
-const LATER: readonly FxName[] = ["dof", "streaks", "dirt"];
+/** The ones that arrive after the first frame, in a chunk of their own: the composite has a place for the
+    streaks and the dirt from the start, unlit until they arrive. */
+const LATER: readonly FxName[] = ["ao", "dof", "smoke", "streaks", "dirt"];
 
 /** A float colour buffer to draw into: WebGL2 needs one of these extensions to render to half floats. */
 const halfFloatTargets = (renderer: WebGLRenderer) =>
@@ -95,7 +119,10 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
   const coming = new Set<string>();
   let disposed = false;
   const bloom = passes.includes("bloom") ? createBloom(BLOOM.levels[tier]) : undefined;
+  const liquid = passes.includes("liquid") ? createLiquidPass() : undefined;
   const size = new Vector2(1, 1);
+  // Only where the browser can hand its pages over (panes.ts).
+  let leaves: LeavesPass | undefined;
 
   const draw = (material: ShaderMaterial, target: WebGLRenderTarget | null, add = false) => {
     quad.material = material;
@@ -108,21 +135,57 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
 
   return {
     target: sceneTarget,
+    water: (at) => liquid?.height(renderer, at) ?? 0,
     get passes() {
       return ALL_FX.filter((n) => passes.includes(n) || lazy.some((p) => p.name === n) || (n === "dirt" && dirt !== undefined));
     },
     render(scene, camera, f) {
+      const u = composite.uniforms;
+      if (liquid) {
+        const alive = f.liquid?.alive ?? false;
+        if (alive) liquid.render(f.liquid!, draw);
+        else liquid.rest();
+        u.tLiquid.value = liquid.texture;
+        u.uCell.value.copy(liquid.cell);
+        u.uLiquid.value = alive ? f.liquid!.seen : 0;
+      }
+      const pages = f.leaves?.length ? f.leaves : undefined;
+      if (pages) {
+        if (!leaves) (leaves = createLeavesPass()).resize(size.x, size.y);
+        leaves.render(renderer, pages);
+        u.tLeaves.value = leaves.texture;
+      }
+      u.uLeaves.value = pages ? 1 : 0;
+      u.uCover.value.set(...(f.cover ?? NO_COVER));
+      u.uSeed.value = f.seed % 1024;
+      // The last picture is still in its target, under the cover.
+      if (f.hidden) return draw(composite, null);
       renderer.setRenderTarget(sceneTarget);
       renderer.render(scene, camera);
       let color: Texture = sceneTarget.texture;
-      const dof = lazy.find((p) => p.name === "dof");
-      if (dof) color = dof.render({ renderer, camera, color, depth: sceneTarget.depthTexture as DepthTexture, frame: f });
+      for (const name of ["ao", "dof"]) {
+        const pass = lazy.find((p) => p.name === name);
+        if (pass) color = pass.render({ renderer, camera, color, depth: sceneTarget.depthTexture as DepthTexture, frame: f });
+      }
       if (bloom) bloom.render(color, size, draw);
-      const u = composite.uniforms;
       const streaks = lazy.find((p) => p.name === "streaks");
       // From the sharp image, before the depth of field: an out-of-focus lamp still streaks as a crisp line.
       if (streaks) u.tStreaks.value = streaks.render({ renderer, camera, color: sceneTarget.texture, depth: sceneTarget.depthTexture as DepthTexture, frame: f });
+      const smoke = f.smoke && lazy.find((p) => p.name === "smoke");
+      if (smoke) u.tSmoke.value = smoke.render({ renderer, camera, color, depth: sceneTarget.depthTexture as DepthTexture, frame: f });
+      u.uSmoke.value = smoke ? 1 : 0;
       u.tScene.value = color;
+      u.tDepth.value = sceneTarget.depthTexture;
+      u.uRange.value.set(camera.near, camera.far);
+      if (passes.includes("haze")) {
+        const seen = hazeOn(f.haze ?? [], camera);
+        for (let i = 0; i < u.uHaze.value.length; i++) {
+          u.uHaze.value[i] = seen[i]?.power ?? 0;
+          if (!seen[i]) continue;
+          u.uHazeFrom.value[i].copy(seen[i].from);
+          u.uHazeTo.value[i].copy(seen[i].to);
+        }
+      }
       if (bloom) u.tBloom.value = bloom.texture;
       u.uExposure.value = f.grade.exposure;
       u.uContrast.value = f.grade.contrast;
@@ -131,9 +194,9 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
       u.uGain.value.set(...f.grade.gain);
       u.uTint.value.set(...f.grade.tint);
       u.uWarp.value = f.warp;
+      u.uRush.value = f.rush ?? 0;
       u.uFlash.value.set(...f.grade.lamp);
       u.uBloomStrength.value = BLOOM.strength * f.grade.bloom;
-      u.uSeed.value = f.seed % 1024;
       u.uTime.value = f.time;
       draw(composite, null);
     },
@@ -141,6 +204,8 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
       sceneTarget.setSize(width, height);
       size.set(width, height);
       bloom?.resize(width, height);
+      liquid?.resize(width, height);
+      leaves?.resize(width, height);
       composite.uniforms.uResolution.value.set(width, height);
       composite.uniforms.uCA.value = caScale(width, height);
       for (const p of lazy) p.resize(width, height);
@@ -152,7 +217,7 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
         renderer.setRenderTarget(sceneTarget);
         pending.push(renderer.compileAsync(scene, camera));
         // Bloom's passes draw into its half-float levels: any target that isn't the screen compiles alike.
-        for (const m of bloom?.materials ?? []) {
+        for (const m of [...(bloom?.materials ?? []), ...(liquid?.materials ?? [])]) {
           quad.material = m;
           pending.push(renderer.compileAsync(quadScene, quadCamera));
         }
@@ -201,6 +266,8 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
       sceneTarget.dispose();
       composite.dispose();
       bloom?.dispose();
+      liquid?.dispose();
+      leaves?.dispose();
       dirt?.dispose();
       quad.geometry.dispose();
       for (const p of lazy) p.dispose();
@@ -212,6 +279,7 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
 function plain(renderer: WebGLRenderer): Post {
   return {
     passes: [],
+    water: () => 0,
     target: null,
     render(scene, camera) {
       renderer.setRenderTarget(null);

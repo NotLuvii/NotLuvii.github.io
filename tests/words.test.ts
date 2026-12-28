@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import * as content from "../src/content";
+import { PROJECTS } from "../src/lap/project/beats";
+import { renderProjectBody, renderProjectHead } from "../src/lap/project/render";
 import { renderLapBody, renderLapHead } from "../src/lap/render";
 import { renderBody, renderHead, setTotals } from "../src/render";
 
@@ -45,9 +47,10 @@ const notFromContent = (html: string) =>
     .map((run) => run.replace(/\0/g, ""));
 
 describe("every word comes from content.ts", () => {
-  it.each([
+  it.each<[string, () => string]>([
     ["the lap", () => renderLapHead() + renderLapBody()],
     ["the basic page", () => renderHead() + renderBody()],
+    ...PROJECTS.map((p) => [`${p.id}’s page`, () => renderProjectHead(p.id) + renderProjectBody(p.id)] as [string, () => string]),
   ])("%s", (_, page) => {
     expect(notFromContent(page())).toEqual([]);
   });

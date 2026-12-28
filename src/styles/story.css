@@ -311,6 +311,15 @@
   font-weight: 600;
 }
 
+/* The way to a project's own page. */
+.in-full {
+  max-width: 44rem;
+  margin: 1.5rem auto 0;
+}
+.tool .in-full {
+  margin-inline: 0;
+}
+
 /* With motion: the chapter's stage holds still while the recording scrubs through the three moments.
    The device and its caption share the screen without overlapping: caption below on small screens,
    in its own column on wide ones. */

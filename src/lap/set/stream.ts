@@ -4,7 +4,8 @@ import { AIR, VEIL } from "./air";
 
 /* The lights that stream past the car as it drives from one section to the next: lamps along both sides of
    the road, each drawn out into a line by the speed. They stand on the road, which runs under the car, so they
-   go by exactly as fast as the sets and the gantry do, either way. */
+   go by exactly as fast as the sets and the gantry do, either way. When it falls they hang all round it, and
+   go up past it as fast as it falls. */
 
 /** The stretch of road they stand on, which repeats. */
 const STRETCH = 46;
@@ -15,7 +16,7 @@ function random(seed: number) {
   return () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
 }
 
-export type Stream = { mesh: Mesh; set(o: { from: Vec3; to: Vec3; turn: number; speed: number; run: number }): void };
+export type Stream = { mesh: Mesh; set(o: { from: Vec3; to: Vec3; turn: number; speed: number; run: number; fall?: number; floor?: [y: number, there: number] }): void };
 
 export function buildStream(count: number): Stream {
   const next = random(23);
@@ -45,11 +46,13 @@ export function buildStream(count: number): Stream {
     blendDst: OneFactor,
     blendSrcAlpha: ZeroFactor,
     blendDstAlpha: OneFactor,
-    uniforms: { ...AIR, uFrom: { value: new Color() }, uTo: { value: new Color() }, uTurn: { value: 0 }, uSpeed: { value: 0 }, uRun: { value: 0 } },
+    uniforms: { ...AIR, uFrom: { value: new Color() }, uTo: { value: new Color() }, uTurn: { value: 0 }, uSpeed: { value: 0 }, uRun: { value: 0 }, uFalls: { value: 0 }, uFloor: { value: [0, 0] } },
     vertexShader: /* glsl */ `
       attribute vec3 at;
       attribute vec2 kind;
-      uniform float uSpeed, uRun;
+      uniform float uSpeed, uRun, uFalls;
+      uniform vec2 uFloor;
+      varying float vOver;
       varying vec2 vAcross;
       varying float vFar;
       varying float vKind;
@@ -59,13 +62,23 @@ export function buildStream(count: number): Stream {
         float thick = mix(0.012, 0.05, kind.y * kind.y);
         float z = mod(at.z - uRun, ${STRETCH.toFixed(1)}) - ${(STRETCH / 2).toFixed(1)};
         vec3 p = vec3(at.xy, z + position.x * len);
-        // It turns about the road's line to face the camera, and is never thinner than a pixel or so.
+        vec3 axis = vec3(0.0, 0.0, 1.0);
+        if (uFalls > 0.5) {
+          // Round the car instead of along the road, and going up. uRun is how far it has fallen.
+          float turn = at.z * ${((2 * Math.PI) / STRETCH).toFixed(5)};
+          float y = mod(fract(kind.x * 37.7) * ${STRETCH.toFixed(1)} + uRun, ${STRETCH.toFixed(1)}) - ${(STRETCH / 2).toFixed(1)};
+          p = vec3(cos(turn) * (abs(at.x) + 0.6), y + position.x * len, sin(turn) * (abs(at.x) + 0.6));
+          axis = vec3(0.0, 1.0, 0.0);
+        }
+        // It turns about its own line to face the camera, and is never thinner than a pixel or so.
         vec3 eye = cameraPosition - p;
-        vec3 side = normalize(cross(vec3(0.0, 0.0, 1.0), eye) + vec3(1e-5, 0.0, 0.0));
+        vec3 side = normalize(cross(axis, eye) + vec3(1e-5, 0.0, 0.0));
         float d = length(eye);
         p += side * position.y * max(thick, d * 0.0016);
         vAcross = position.xy * 2.0;
         vFar = d;
+        // They end softly on the floor that is coming up.
+        vOver = mix(1.0, smoothstep(uFloor.x, uFloor.x + 2.5, p.y), uFloor.y);
         vKind = kind.y;
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`,
@@ -75,13 +88,15 @@ export function buildStream(count: number): Stream {
       varying vec2 vAcross;
       varying float vFar;
       varying float vKind;
+      varying float vOver;
       ${VEIL}
       void main() {
-        float body = (1.0 - vAcross.y * vAcross.y) * smoothstep(1.0, 0.2, abs(vAcross.x));
+        // Never under nothing: past its edge a line would take light away.
+        float body = max(0.0, 1.0 - vAcross.y * vAcross.y) * smoothstep(1.0, 0.2, abs(vAcross.x));
         // Each turns to the new section's colour at its own moment, as the gantry goes by.
         vec3 hue = mix(uFrom, uTo, smoothstep(vKind * 0.5, vKind * 0.5 + 0.5, uTurn));
         vec3 c = hue + vec3(dot(hue, vec3(0.333))) * pow(max(body, 0.0), 3.0);
-        gl_FragColor = vec4(c * (1.1 + 1.5 * vKind), body * smoothstep(0.02, 0.45, uSpeed) * (1.0 - veil(vFar)));
+        gl_FragColor = vec4(c * (1.1 + 1.5 * vKind), body * smoothstep(0.02, 0.45, uSpeed) * vOver * smoothstep(0.4, 1.6, vFar) * (1.0 - veil(vFar)));
         #include <colorspace_fragment>
       }`,
   });
@@ -99,7 +114,9 @@ export function buildStream(count: number): Stream {
       u.uTo.value.setRGB(...o.to);
       u.uTurn.value = o.turn;
       u.uSpeed.value = o.speed;
-      u.uRun.value = o.run;
+      u.uRun.value = o.fall ?? o.run;
+      u.uFloor.value = o.floor ?? [0, 0];
+      u.uFalls.value = o.fall === undefined ? 0 : 1;
     },
   };
 }

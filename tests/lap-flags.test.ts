@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { hashId, parseFlags, startId } from "../src/lap/flags";
-import { TIERS, chooseTier, isLight } from "../src/lap/tier";
+import { TIERS, chooseTier, isLight, keepTier, keptTier, pixelRatio } from "../src/lap/tier";
 
 const none = parseFlags("");
 
@@ -60,7 +60,42 @@ describe("quality tiers", () => {
   it("never starts a device on the tier that is only stepped down to", () => {
     for (const env of [{ coarse: true, minDim: 320 }, { coarse: false, minDim: 320 }, { coarse: true, minDim: 1400 }]) expect(chooseTier(none, env)).not.toBe("min");
     expect(chooseTier({ ...none, q: "min" }, { coarse: false, minDim: 900 })).toBe("min");
-    expect([isLight("min"), isLight("low"), isLight("med"), isLight("high")]).toEqual([true, true, false, false]);
+    expect([isLight("min"), isLight("low"), isLight("lean"), isLight("med"), isLight("high")]).toEqual([true, true, false, false, false]);
+  });
+
+  it("never draws more pixels than a laptop's built-in graphics can, however large and sharp the screen", () => {
+    const drawn = (tier: keyof typeof TIERS, dpr: number, w: number, h: number) => w * h * pixelRatio(tier, dpr, w, h) ** 2;
+    // 2560 × 1600 at 150 %, a 4K screen, and an ultrawide one.
+    for (const [dpr, w, h] of [[1.5, 1707, 1067], [2, 1920, 1080], [1, 3840, 2160], [1, 3440, 1440]]) {
+      expect(drawn("med", dpr, w, h)).toBeLessThanOrEqual(1920 * 1200 + 1);
+      expect(drawn("lean", dpr, w, h)).toBeLessThanOrEqual(1440 * 900 + 1);
+      expect(drawn("low", dpr, w, h)).toBeLessThanOrEqual(1440 * 900 + 1);
+    }
+    // Where there are fewer, they are all drawn: a common desktop window, and a phone.
+    expect(pixelRatio("med", 1, 1440, 900)).toBe(1);
+    expect(pixelRatio("med", 1, 1920, 1080)).toBe(1);
+    expect(pixelRatio("low", 2.625, 412, 915)).toBe(1.5);
+    expect(pixelRatio("min", 2.625, 412, 915)).toBe(0.75);
+    expect(pixelRatio("high", 1.5, 1707, 1067)).toBe(1.5);
+  });
+
+  it("a page opened after the quality was lowered starts there, not at the top again", () => {
+    const store = new Map<string, string>();
+    const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
+    const [desktop, phone] = [{ coarse: false, minDim: 900 }, { coarse: true, minDim: 412 }];
+    expect(keptTier(storage)).toBeUndefined();
+    keepTier(storage, "lean");
+    expect(chooseTier(none, desktop, keptTier(storage))).toBe("lean");
+    // It never raises one, and a flag still decides.
+    expect(chooseTier(none, phone, "lean")).toBe("low");
+    expect(chooseTier(none, phone, "min")).toBe("min");
+    expect(chooseTier({ ...none, q: "med" }, desktop, "min")).toBe("med");
+    expect(chooseTier({ ...none, force3d: true }, desktop, "min")).toBe("med");
+    // Blocked storage, or a stray value, changes nothing.
+    keepTier(null, "low");
+    expect(keptTier(null)).toBeUndefined();
+    store.set("lap-tier", "ultra");
+    expect(keptTier(storage)).toBeUndefined();
   });
 });
 
@@ -87,6 +122,13 @@ describe("old addresses", () => {
     expect(startId("#pit-lane")).toBe("pit-lane");
     expect(startId("")).toBe("");
     expect(startId("#50%")).toBe("50%");
+  });
+});
+
+describe("?pages=css", () => {
+  it("keeps the words' pages out of the picture, for comparing the two", () => {
+    expect(parseFlags("?pages=css").pages).toBe("css");
+    for (const other of ["", "?pages", "?pages=x"]) expect(parseFlags(other).pages, other).toBeUndefined();
   });
 });
 

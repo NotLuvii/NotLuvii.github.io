@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
-import { lap } from "../src/content";
+import { lap, pit } from "../src/content";
 import { BEATS, globalT } from "../src/lap/chapters";
+import { standsAt } from "../tests/lap-stands";
 
 /* The lap's browser-test helpers, shared by lap.spec.ts and look.spec.ts. */
 
@@ -24,9 +25,17 @@ export const settled = (page: Page) =>
       { timeout: 30_000 },
     )
     .toBe(true);
+/** The reflections the lap makes: one for each stop, and one more for each of the pit lane's projects after its first. */
+export const STUDIOS = lap.stops.length + pit.length - 1;
 /** A small window, for tests of what the lap does rather than how it looks: the software renderer draws it
     several times sooner, and the camera moves by the frame (at most a tenth of a second each). */
 export const SMALL = { width: 640, height: 400 };
+/** The project's own window, made smaller in the same shape: the same things are in every frame, drawn sooner. */
+export const smaller = async (page: Page) => {
+  const { width, height } = page.viewportSize()!;
+  const k = 640 / Math.max(width, height);
+  await page.setViewportSize({ width: Math.round(width * k), height: Math.round(height * k) });
+};
 /** Waits until the camera has come to rest where the scroll put it: some 35 frames, so on a small CI machine,
     at a frame every two seconds, over a minute. */
 export const atRest = (page: Page) =>
@@ -69,7 +78,8 @@ export const canvasStats = (page: Page) =>
       })
   );
 export const canvasSpread = async (page: Page) => (await canvasStats(page)).spread;
-/** Waits until no panel is partway through coming or going (src/lap/panels.ts), nor any label of the strip:
+/** Waits until no panel is partway through coming or going (src/lap/panels.ts), nor any label of the strip, nor words on
+    their way from one to the next (src/lap/glide.ts, src/lap/acts.ts):
     their contrast is measured at full strength. */
 export const revealed = (page: Page) =>
   expect
@@ -80,15 +90,21 @@ export const revealed = (page: Page) =>
             [...document.querySelectorAll<HTMLElement>("html[data-live] .panel")].filter((p) => {
               const at = Number(p.style.getPropertyValue("--at"));
               return at > 0 && at < 1;
-            }).length + document.getAnimations().filter((a) => (a.effect as KeyframeEffect | null)?.target?.closest(".map")).length,
+            }).length + document.getAnimations().filter((a) => a.playState !== "finished" && (a.effect as KeyframeEffect | null)?.target?.closest(".map, .panel, .act, dialog")).length,
         ),
       { timeout: 10_000 },
     )
     .toBe(0);
 /** Every panel of the lap: its stop, its place among the stop's, and the lap progress where it stands in full. */
-export const PANELS = lap.stops.flatMap((s, i) => Array.from({ length: BEATS[s.id] }, (_, b) => ({ stop: s.id, beat: b, t: globalT(i, (b + 0.5) / BEATS[s.id]) })));
+export const PANELS = lap.stops.flatMap((s, i) => Array.from({ length: BEATS[s.id] }, (_, b) => ({ stop: s.id, beat: b, t: globalT(i, standsAt(s.id, b)) })));
 /** Goes straight to a lap progress, camera and all, and waits until it is drawn. */
 export const goTo = async (page: Page, t: number) => {
   await page.evaluate((t) => (window.__lap!.to(t), window.__lap!.redraw()), t);
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 60)))));
+};
+/** To the pit lane's panel with the checker's button: the scam detector's second, one scroll past its name. */
+export const toChecker = async (page: Page) => {
+  await running(page);
+  await goTo(page, PANELS.find((p) => p.stop === "pit-lane" && p.beat === 1)!.t);
+  await revealed(page);
 };

@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { lap, roles } from "../src/content";
-import { BEATS, chapterStart, SPANS, TOTAL_SPAN, type StopId } from "../src/lap/chapters";
+import { lap, pit, roles } from "../src/content";
+import { beatAt, BEATS, chapterStart, SPANS, TOTAL_SPAN, type StopId } from "../src/lap/chapters";
 import { passageAt, TOP } from "../src/lap/look/passage";
 import { projectAt } from "../src/lap/projects";
-import { carAt, lightsLit, LOOKS, screenUp } from "../src/lap/set/sets";
+import { carAt, during, laneLook, lightsLit, LOOKS, PIT_HUES, PIT_LOOKS } from "../src/lap/set/sets";
 
 const ids = lap.stops.map((s) => s.id) as StopId[];
 
@@ -35,7 +35,7 @@ describe("the car", () => {
     expect(carAt("paddock", 0.5 / BEATS.paddock, 0).open).toBe(0);
     expect(carAt("paddock", (BEATS.paddock - 0.5) / BEATS.paddock, 0).open).toBe(1);
     expect(carAt("paddock", 1, 0).open).toBe(0);
-    expect(BEATS.paddock).toBe(roles.length + 3);
+    expect(BEATS.paddock).toBe(roles.length + 2);
   });
 
   it("comes together before it pulls away: whole by the time it is rolling at 25 km/h", () => {
@@ -67,27 +67,53 @@ describe("the sets", () => {
     expect(lightsLit(0.7, 60)).toBe(0);
   });
 
-  it("each has a look, dark words only on the light one", () => {
+  it("each stands on black, its colour only in its lights, but for the paddock, which is white", () => {
     expect(Object.keys(LOOKS).sort()).toEqual([...ids].sort());
-    expect(ids.filter((i) => LOOKS[i].ink === "dark")).toEqual(["paddock"]);
+    for (const id of ids) {
+      const { floor, studio, white, flow } = LOOKS[id];
+      expect(white, id).toBe(id === "paddock" ? 1 : 0);
+      // The light along the car is added to the picture: on white there would be nothing to see.
+      expect(flow.some((v) => v > 0), id).toBe(id !== "paddock");
+      if (id === "paddock") continue;
+      // What is behind and under the car has no colour of its own, and next to no light.
+      for (const c of [floor.color, studio.wall]) {
+        expect(Math.max(...c), id).toBeLessThan(0.035);
+        expect(Math.max(...c) - Math.min(...c), id).toBeLessThan(0.002);
+      }
+    }
+  });
+
+  it("what is drawn on a part comes with the camera's swing to it, and goes before the car does", () => {
+    expect([during(1.3, 1.4, 2), during(1.5, 1.4, 2), during(2, 1.4, 0.6)]).toEqual([0, 1, 0]);
   });
 });
 
 describe("the pit lane's projects", () => {
-  it("each has an equal share of the chapter", () => {
-    expect(projectAt(0, 7)).toBe(0);
-    expect(projectAt(0.5, 7)).toBe(3);
-    expect(projectAt(1, 7)).toBe(6);
-    expect(projectAt(-1, 7)).toBe(0);
+  /** How far apart two colours are, whatever their strength: degrees between them. */
+  const apart = (a: readonly number[], b: readonly number[]) => (Math.acos(a.reduce((s, v, i) => s + v * b[i], 0) / (Math.hypot(...a) * Math.hypot(...b))) * 180) / Math.PI;
+
+  it("each has a colour of its own, unlike the other projects'", () => {
+    expect(PIT_HUES).toHaveLength(pit.length);
+    const all = [...ids.slice(1, 4).map((id) => LOOKS[id].hue), ...PIT_HUES];
+    all.forEach((a, i) => all.slice(i + 1).forEach((b, k) => expect(apart(a, b), `projects ${i + 1} and ${i + k + 2}`).toBeGreaterThan(25)));
   });
 
-  it("each one's screen stands alone while its panel is read, and none jumps", () => {
-    const n = BEATS["pit-lane"];
-    const all = (here: number) => Array.from({ length: n }, (_, k) => screenUp(k, here, n));
-    for (let k = 0; k < n; k++) for (const x of [0.17, 0.5, 0.85]) expect(all(k + x), `${k} at ${x}`).toEqual(all(0).map((_, i) => (i === k ? 1 : 0)));
-    // The chapter opens on the first and closes on the last.
-    expect(screenUp(0, 0, n)).toBe(1);
-    expect(screenUp(n - 1, n, n)).toBe(1);
-    for (let h = 0; h < n; h += 0.01) all(h).forEach((up, k) => expect(Math.abs(screenUp(k, h + 0.01, n) - up), `${k} at ${h}`).toBeLessThan(0.12));
+  it("each is lit its own way, on black, and gives its light over to the next", () => {
+    PIT_LOOKS.forEach((l, k) => {
+      expect(l.hue).toEqual(PIT_HUES[k]);
+      expect(l.white).toBe(0);
+      expect(laneLook(k)).toBe(l);
+    });
+    expect(new Set(PIT_LOOKS.map((l) => [l.rig.key.at, l.rig.rim.at].join())).size).toBe(pit.length);
+    expect(laneLook(0.5).hue[0]).toBeCloseTo((PIT_HUES[0][0] + PIT_HUES[1][0]) / 2, 9);
+    expect([laneLook(-1), laneLook(9)]).toEqual([PIT_LOOKS[0], PIT_LOOKS[2]]);
+  });
+
+  it("each has the panels of its name and of what it does", () => {
+    pit.forEach((_, k) => {
+      expect(projectAt(beatAt("pit-lane", 2 * k) + 1e-6)).toBe(k);
+      expect(projectAt(beatAt("pit-lane", 2 * k + 2) - 1e-6)).toBe(k);
+    });
+    expect([projectAt(-1), projectAt(0), projectAt(1)]).toEqual([0, 0, pit.length - 1]);
   });
 });

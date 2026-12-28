@@ -1,7 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { lap } from "../src/content";
 import { axe } from "./helpers";
-import { atRest, goTo, PANELS, revealed, running, settled, SMALL } from "./lap-helpers";
+import { atRest, goTo, PANELS, revealed, running, settled, SMALL, STUDIOS } from "./lap-helpers";
 
 /* How the lap loads after its first frame: its models and surfaces, in parts, the visitor's chapter
    first and then ahead in lap order. force3d: the test browsers draw WebGL in software. */
@@ -28,7 +27,7 @@ test.describe("loading by chapter", () => {
   test("the whole lap still arrives", async ({ page }) => {
     test.slow();
     let decoders = 0;
-    page.on("worker", () => decoders++);
+    page.on("worker", (w) => (decoders += Number(!w.url().includes("/unpack.worker"))));
     await page.goto(LAP);
     await running(page);
     await expect
@@ -37,9 +36,9 @@ test.describe("loading by chapter", () => {
     const parts = await page.evaluate(() => window.__lap!.parts());
     expect(Object.keys(parts).length).toBeGreaterThan(0);
     expect(Object.entries(parts).filter(([, s]) => s !== "loaded")).toEqual([]);
-    // With everything in, the texture decoder and its worker are let go.
+    // With everything in, the texture decoder and its worker are let go. The recordings' own stays, for the whole lap.
     expect(decoders).toBeGreaterThan(0);
-    await expect.poll(() => page.workers().length).toBe(0);
+    await expect.poll(() => page.workers().filter((w) => !w.url().includes("/unpack.worker")).length).toBe(0);
   });
 });
 
@@ -206,6 +205,34 @@ test.describe("the screens and their models", () => {
   });
 });
 
+test.describe("the projects' places", () => {
+  const place = (page: Page) => page.evaluate(() => window.__lap!.set()?.place ?? null);
+  const go = (page: Page, id: string) => page.evaluate((id) => document.getElementById(id)!.scrollIntoView({ behavior: "instant" }), id);
+
+  test("each sector stands in its own, and the paddock in none", async ({ page }) => {
+    await page.goto(LAP);
+    await running(page);
+    for (const stop of ["lap-delta", "vehicle-counter", "f1-simulator"]) {
+      await go(page, stop);
+      await page.evaluate(() => scrollBy({ top: innerHeight, behavior: "instant" }));
+      await expect.poll(() => place(page), { timeout: 30_000 }).toBe(stop);
+    }
+    await go(page, "paddock");
+    await page.evaluate(() => scrollBy({ top: innerHeight, behavior: "instant" }));
+    await expect.poll(() => place(page), { timeout: 20_000 }).toBeNull();
+  });
+
+  test("the lap runs without them when they don't come", async ({ page }) => {
+    await page.route("**/assets/places-*.js", (r) => r.abort());
+    await page.goto(LAP);
+    await running(page);
+    await settled(page);
+    await go(page, "lap-delta");
+    await expect.poll(() => page.evaluate(() => window.__lap!.screens()?.["lap-delta"].drawn ?? 0), { timeout: 30_000 }).toBeGreaterThan(0);
+    expect(await place(page)).toBeNull();
+  });
+});
+
 /** Scrolls half a screen a second, up and down the lap (or its first `screens`), until `done` holds in the
     page (or time runs out). */
 const driveUntil = (page: Page, done: string, seconds: number, screens = Infinity) =>
@@ -363,7 +390,7 @@ test.describe("the watchdog", () => {
     await expect.poll(() => passes(page), { timeout: 30_000 }).toContain("dirt");
     // The other chapters' reflections come one by one while the lap rests, each with its shapes: all in first,
     // so none arrives between the two counts.
-    await expect.poll(() => page.evaluate(() => window.__lap!.set().studios), { timeout: 60_000 }).toBe(lap.stops.length);
+    await expect.poll(() => page.evaluate(() => window.__lap!.set().studios), { timeout: 60_000 }).toBe(STUDIOS);
     // The same view before and after: the low tier's chain has fewer targets than the one it replaces, so
     // anything the old one left behind would show as more.
     const atGrid = async () => {
@@ -391,4 +418,113 @@ test.describe("the watchdog", () => {
     expect(await page.evaluate(() => window.__lap!.tier)).toBe("low");
     expect(await lowWidth(page)).toBeLessThanOrEqual(1);
   });
+});
+
+test.describe("the startup screen", () => {
+  const FIRST = "/?force3d&q=min&intro";
+  const intro = (page: Page) => page.evaluate(() => document.documentElement.dataset.intro);
+  const gone = (page: Page) => expect.poll(() => intro(page), { timeout: 15_000 }).toBeUndefined();
+
+  test("its words and its buttons never touch, on any screen", async ({ page }) => {
+    await page.goto(FIRST);
+    await expect(page.locator("[data-enter=off]")).toBeVisible();
+    const touching: string[] = [];
+    for (const [width, height] of [[844, 390], [667, 375], [568, 320], [390, 664], [390, 844], [375, 553], [320, 568], [768, 1024], [1024, 600], [1440, 900], [1920, 600], [2560, 1440]]) {
+      await page.setViewportSize({ width, height });
+      const found = await page.evaluate(() => {
+        const box = (s: string) => ({ s, ...document.querySelector(s)!.getBoundingClientRect().toJSON() }) as DOMRect & { s: string };
+        const all = [".hud", ".intro-role", ".revs", ".intro-name", "[data-enter=on]", "[data-enter=off]"].map(box);
+        const out = all.filter((a) => a.top < 0 || a.bottom > innerHeight).map((a) => `${a.s} is cut off`);
+        for (const [i, a] of all.entries())
+          // (The name's line is tighter than its letters are tall: its box touches nothing they do.)
+          for (const b of all.slice(i + 1)) if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) out.push(`${a.s} on ${b.s}`);
+        return out;
+      });
+      touching.push(...found.map((f) => `${width}x${height}: ${f}`));
+    }
+    expect(touching).toEqual([]);
+  });
+
+  test("covers the lap until the visitor starts, with the ways out on it", async ({ page }) => {
+    await page.goto(FIRST);
+    await running(page);
+    await expect(page.locator(".intro-name")).toBeVisible();
+    await expect(page.locator(".hud .basic-link")).toBeInViewport();
+    await expect(page.locator("[data-entry]")).toBeVisible({ timeout: 20_000 });
+    await expect.poll(() => page.locator("[data-revs]").evaluate((e) => e.style.getPropertyValue("--lit")), { timeout: 20_000 }).toBe("15");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await expect.poll(() => axe(page)).toEqual([]);
+    expect(await intro(page)).toBe("");
+    await page.locator("[data-enter=off]").click();
+    await gone(page);
+    await expect(page.locator(".intro")).toBeHidden();
+    await expect(page.locator("#grid h1")).toBeInViewport();
+  });
+
+  test("waits for the choice: the wheel and the scroll keys point at it, the keyboard's focus goes past it, and an address into the lap never has it", async ({ page }) => {
+    test.slow(); // the lap loads three times
+    await page.goto(FIRST);
+    await running(page);
+    const card = page.locator("[data-entry]");
+    await expect(card).toBeVisible({ timeout: 20_000 });
+    await card.evaluate((c) => c.addEventListener("animationstart", () => (c.dataset.nudged = "")));
+    await page.mouse.move(200, 200);
+    await page.mouse.wheel(0, 400);
+    await page.keyboard.press("PageDown");
+    await expect(card).toHaveAttribute("data-nudged", "");
+    await page.waitForTimeout(500);
+    expect([await intro(page), await page.evaluate(() => scrollY)]).toEqual(["", 0]);
+    // The scroll bar, or a tool that scrolls for the visitor.
+    await page.evaluate(() => scrollTo(0, 300));
+    await gone(page);
+    await page.goto("about:blank");
+    await page.goto(FIRST);
+    await running(page);
+    await page.locator("#grid a").first().focus();
+    await gone(page);
+    await page.goto("about:blank");
+    await page.goto(`${FIRST}#paddock`);
+    await running(page);
+    expect(await intro(page)).toBeUndefined();
+  });
+
+  test("asks again on every visit, and what was chosen before stands for one who goes past it", async ({ page }) => {
+    test.slow(); // the lap loads three times
+    const toggle = page.locator("[data-sound]");
+    await page.goto(FIRST);
+    await running(page);
+    await page.locator("[data-enter=on]").click({ timeout: 20_000 });
+    await gone(page);
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await page.reload();
+    await running(page);
+    await expect(page.locator("[data-entry]")).toBeVisible({ timeout: 20_000 });
+    await page.waitForTimeout(1500);
+    expect(await intro(page)).toBe("");
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await page.locator("#grid a").first().focus();
+    await gone(page);
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("[data-entry]")).toBeHidden();
+    await page.reload();
+    await running(page);
+    await page.locator("[data-enter=off]").click({ timeout: 20_000 });
+    await gone(page);
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(await page.evaluate(() => localStorage.getItem("lap-sound"))).toBe("off");
+  });
+});
+
+test("no button has both an outline and round corners: the first one drawn stalls a phone's graphics", async ({ page }) => {
+  // About a tenth of a second at the first project, measured; with either alone there is none.
+  await page.goto(LAP);
+  await running(page);
+  const both = await page.evaluate(() =>
+    [...document.querySelectorAll(".pill")].filter((el) => {
+      const s = getComputedStyle(el);
+      return parseFloat(s.borderTopLeftRadius) > 0 && (parseFloat(s.borderTopWidth) > 0 || s.boxShadow.includes("inset"));
+    }).map((el) => el.textContent!.trim()),
+  );
+  expect(await page.locator(".pill").count()).toBeGreaterThan(6);
+  expect(both).toEqual([]);
 });

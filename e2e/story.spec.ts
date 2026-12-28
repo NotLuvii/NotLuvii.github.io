@@ -279,6 +279,17 @@ test.describe("the story", () => {
     await ctx.close();
   });
 
+  test("each project leads to its own page, and back from there to its place here", async ({ page }) => {
+    await page.goto(BASIC);
+    await expect(page.locator('.in-full a[href$=".html"]')).toHaveCount(6);
+    await page.locator("#stock-predict .in-full a").click();
+    await expect(page).toHaveURL(/\/stock-predict\.html$/);
+    await expect(page.locator("h1")).toBeVisible();
+    await page.locator(".hud [data-back]").click();
+    await expect(page).toHaveURL(/\/basic\.html/);
+    await expect(page.locator("#stock-predict .in-full a")).toBeInViewport();
+  });
+
   test("passes axe", async ({ page }) => {
     await page.goto(BASIC, { waitUntil: "networkidle" });
     expect(await axe(page)).toEqual([]);

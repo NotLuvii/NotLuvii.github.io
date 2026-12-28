@@ -32,6 +32,9 @@ function opening() {
 </section>`;
 }
 
+/** The way to a project's own page. */
+const inFull = (id: string) => `<a class="pill" href="${id}.html">${esc(lap.details)}</a>`;
+
 /** Each sequence's still sizes, from its manifest (set by the build before rendering). */
 export type StillSizes = Record<string, [number, number][]>;
 let stillSizes: StillSizes = {};
@@ -133,6 +136,7 @@ function chapter(c: Chapter, index: number) {
   ${c.sequence === "traffic" ? totals() : ""}
   <p class="recorded">${esc(c.recorded)}${c.credit ? ` ${esc(c.credit)}` : ""}</p>
   <p class="limit"><span class="limit-label">${esc(labels.knownLimitation)}</span> ${esc(c.limitation)}</p>
+  <p class="in-full">${inFull(c.id)}</p>
 </article>`;
 }
 
@@ -162,6 +166,7 @@ function pitProject(p: PitProject, i: number) {
       <figure>${pitStill(i)}<figcaption>${esc(p.shows)}</figcaption></figure>
       <div class="tool-words">${entry(p)}
         <p class="limit"><span class="limit-label">${esc(labels.knownLimitation)}</span> ${esc(p.limitation)}</p>
+        <p class="in-full">${inFull(p.id)}</p>
       </div>${p.tryIt ? checker() : ""}
     </li><!--/tool-->`;
 }
@@ -297,23 +302,26 @@ export function renderBody() {
 </footer>`;
 }
 
-export function renderHead() {
+export const renderHead = () => headOf({ title: `${site.name}: ${site.title.replace(/\.$/, "")}`, share: `${site.name}: ${site.title}`, description: site.description, path: "", image: "og.jpg", alt: site.shareAlt });
+
+/** A page's own lines in its head. `share`: its title in a link's preview, if that is another. */
+export function headOf(p: { title: string; share?: string; description: string; path: string; image: string; alt: string }) {
   return `
-<title>${esc(site.name)}: ${esc(site.title.replace(/\.$/, ""))}</title>
-<meta name="description" content="${esc(site.description)}">
+<title>${esc(p.title)}</title>
+<meta name="description" content="${esc(p.description)}">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#000000">
 <link rel="icon" href="favicon.ico" sizes="32x32">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="canonical" href="${esc(site.url)}/">
-<meta property="og:title" content="${esc(site.name)}: ${esc(site.title)}">
-<meta property="og:description" content="${esc(site.description)}">
+<link rel="canonical" href="${esc(site.url)}/${p.path}">
+<meta property="og:title" content="${esc(p.share ?? p.title)}">
+<meta property="og:description" content="${esc(p.description)}">
 <meta property="og:type" content="website">
-<meta property="og:url" content="${esc(site.url)}/">
-<meta property="og:image" content="${esc(site.url)}/og.jpg">
+<meta property="og:url" content="${esc(site.url)}/${p.path}">
+<meta property="og:image" content="${esc(site.url)}/${p.image}">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="${esc(site.shareAlt)}">
+<meta property="og:image:alt" content="${esc(p.alt)}">
 <meta name="twitter:card" content="summary_large_image">`;
 }

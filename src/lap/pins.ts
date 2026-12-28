@@ -25,7 +25,7 @@ export function leader(box: { left: number; right: number; top: number; bottom: 
   return `M${x.toFixed(1)} ${y.toFixed(1)}L${elbow.toFixed(1)} ${y.toFixed(1)}L${to.x.toFixed(1)} ${to.y.toFixed(1)}`;
 }
 
-type Pin = { part: string; label: HTMLElement; line: SVGPathElement; dot: SVGCircleElement; x: number; y: number };
+type Pin = { part: string; label: HTMLElement; line: SVGPathElement; dot: SVGCircleElement; x: number; y: number; /** Where its label stood when its line was drawn: the page it is on turns (pages.ts). */ box?: DOMRect };
 type Board = { svg: SVGSVGElement; panel: HTMLElement; pins: Pin[]; live: boolean };
 let boards: Board[] | undefined;
 /** The part whose label is pointed at, and how far each has been lifted (0–1). */
@@ -74,8 +74,9 @@ export function updatePins(camera: Camera, world: World, canvas: HTMLElement): v
       const at = world.part(p.part);
       const s = at && toScreen(at, camera, w, h);
       p.line.style.display = p.dot.style.display = s?.front ? "" : "none";
-      if (!s?.front || (Math.abs(s.x - p.x) <= 0.3 && Math.abs(s.y - p.y) <= 0.3)) return;
-      [p.x, p.y] = [s.x, s.y];
+      const still = p.box && Math.abs(boxes[i].left - p.box.left) + Math.abs(boxes[i].top - p.box.top) + Math.abs(boxes[i].right - p.box.right) <= 0.3;
+      if (!s?.front || (still && Math.abs(s.x - p.x) <= 0.3 && Math.abs(s.y - p.y) <= 0.3)) return;
+      [p.x, p.y, p.box] = [s.x, s.y, boxes[i]];
       p.line.setAttribute("d", leader(boxes[i], s));
       p.dot.setAttribute("cx", s.x.toFixed(1));
       p.dot.setAttribute("cy", s.y.toFixed(1));

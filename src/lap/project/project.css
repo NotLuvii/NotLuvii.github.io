@@ -1,0 +1,495 @@
+/* A project's own page (render.ts, main.ts). It has the lap's own type, colours, header and panels; what is here is
+   only what the lap hasn't got: the page read from top to bottom without motion, the recording that comes forward, the
+   drawings of what it found, and the way on. */
+@import "../lap.css";
+
+html[data-project="resume-analyzer"][data-at="pit-lane"] { --hue: #cddae6; }
+
+/* ── The picture it opens on, until the car itself is in ── */
+.veil.shot {
+  /* Which one it is, is in the page's head: its address is the page's, not this file's. */
+  background-color: #000;
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+}
+html[data-live] .is-name {
+  --at: 1;
+}
+/* The page goes dark behind the recording, and as the car leaves for the next project's place. */
+.between {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  height: 100lvh;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ── As long as its words need, each beat its own ── */
+.stop {
+  min-height: 0;
+  scroll-margin-top: 0;
+}
+.stick,
+.stick:first-child {
+  flex: none;
+  scroll-margin-top: 0;
+}
+html[data-live] .stick {
+  height: calc(var(--len) * 100svh);
+  /* Its link lands where its words stand in full. */
+  scroll-margin-top: calc(-0.42 * 100svh);
+}
+html[data-live] .stick:first-child {
+  scroll-margin-top: 0;
+}
+
+/* ── The header: the way back comes before the ways out ── */
+.back {
+  flex: none;
+  min-height: 2.75rem;
+  padding: 0 1.125rem 0 0.875rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  background: var(--text);
+  color: #0c0c0d;
+  font-size: 1rem;
+  font-weight: 700;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.back svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  transition: translate 0.25s var(--ease);
+}
+@media (hover: hover) {
+  .hud .back:hover {
+    background: var(--hue);
+    text-decoration: none;
+  }
+  .back:hover svg {
+    translate: -0.25rem 0;
+  }
+}
+.map ol {
+  grid-template-columns: repeat(var(--n), 1fr);
+}
+html:not([data-live]) :is(.map, .sound-toggle) {
+  display: none;
+}
+
+/* ── The words ── */
+.lede.lead {
+  color: var(--text);
+  font-size: clamp(var(--t1), 1rem + 0.9vw, var(--t2));
+  font-weight: 600;
+  line-height: 1.35;
+}
+.is-name .which {
+  color: color-mix(in srgb, var(--hue) 78%, var(--text));
+}
+.is-step .title {
+  font-size: clamp(var(--t4), 1.2rem + 2.7vw, var(--t6));
+}
+.panel.is-step {
+  --words: clamp(21rem, 36vw, 36rem);
+}
+.panel.is-found {
+  --words: clamp(21rem, 46vw, 44rem);
+}
+.panel.is-built {
+  --words: clamp(21rem, 50vw, 46rem);
+}
+.is-limits .lede + .lede {
+  padding-top: 0.875rem;
+  border-top: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+}
+.built {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  font-size: clamp(var(--t2), 1rem + 2vw, var(--t4));
+  font-weight: 800;
+  font-stretch: 112%;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+.is-next a {
+  text-decoration: none;
+}
+.is-next a:hover {
+  color: color-mix(in srgb, var(--hue) 82%, var(--text));
+}
+
+/* Longer words than the lap's, over a car that goes by: a darker shade. */
+.panel:is(.is-step, .is-found, .is-checked, .is-limits, .is-built)::before {
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.8) calc(var(--gutter) + var(--words) * 0.8), rgba(0, 0, 0, 0) calc((var(--gutter) + var(--words)) * 1.4));
+}
+
+/* ── The recording ── */
+.reel {
+  visibility: hidden;
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  height: 100lvh;
+  overflow: hidden;
+  pointer-events: none;
+}
+.reel canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  background: #0c0c0d;
+}
+html[data-live] .still {
+  display: none;
+}
+/* Its caption, along its foot. */
+html[data-live] .panel.is-run {
+  --stand: end;
+}
+html[data-live] .panel.is-run .words {
+  height: auto;
+  width: min(100%, var(--reel, 60rem));
+  max-width: none;
+  margin-inline: auto;
+  grid-template: none;
+  justify-items: start;
+}
+.panel.is-run::before {
+  content: none;
+}
+@media (min-width: 60rem) {
+  html[data-live] .panel.is-run .words {
+    min-height: 5.5rem;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 2rem;
+    align-items: start;
+  }
+  html[data-live] .is-run .title {
+    font-size: clamp(var(--t2), 1rem + 1.4vw, var(--t4));
+  }
+  html[data-live] .is-run .lede {
+    max-width: 34rem;
+  }
+}
+
+/* ── What it found, drawn: bars with their figures beside them ── */
+.fig {
+  width: 100%;
+  display: grid;
+  gap: 0.875rem;
+}
+.fig li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 0.375rem 1rem;
+}
+.fig strong {
+  font-size: var(--t1);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.fig-name {
+  font-weight: 600;
+}
+.fig-detail {
+  font-weight: 400;
+  color: var(--text-2);
+}
+.fig i {
+  display: block;
+  height: 0.75rem;
+  background: var(--hue);
+}
+.bars i,
+.sum i {
+  grid-column: 1 / -1;
+  width: calc(var(--v) * 100%);
+  border-radius: 0 4px 4px 0;
+  transform-origin: 0 50%;
+}
+.sum i {
+  margin-left: calc(var(--from) * 100%);
+}
+.key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  font-size: 0.9375rem;
+  color: var(--text-2);
+}
+.key span::before {
+  content: "";
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-right: 0.5rem;
+  background: var(--key, var(--hue));
+}
+.key-1 {
+  --key: #55555a;
+}
+/* Who gains, either side of a line down the middle. The two drivers' colours are told apart by colour-blind readers too. */
+.is-found:has(.sides) :is(.key-0, .fig li) { --key: #f1475f; }
+.is-found:has(.sides) :is(.key-1, .fig li[data-to="1"]) { --key: #00b499; }
+.is-found:has(.sides) :is(.key-2, .fig li[data-to="none"]) { --key: #77777d; }
+.sides {
+  gap: 0.5rem;
+}
+.sides li {
+  grid-template-columns: 9rem 1fr 4rem;
+  align-items: center;
+}
+.sides strong {
+  text-align: right;
+  font-size: 1rem;
+}
+.sides li::before {
+  content: "";
+  grid-area: 1 / 2;
+  justify-self: center;
+  width: 1px;
+  height: 1.375rem;
+  background: rgba(244, 241, 234, 0.4);
+}
+.sides i {
+  grid-area: 1 / 2;
+  width: calc(var(--v) * 50%);
+  background: var(--key);
+}
+.sides li[data-to="0"] i {
+  justify-self: end;
+  margin-right: 50%;
+  border-radius: 4px 0 0 4px;
+  transform-origin: 100% 50%;
+}
+.sides li[data-to="1"] i {
+  margin-left: 50%;
+  border-radius: 0 4px 4px 0;
+  transform-origin: 0 50%;
+}
+.sides li[data-to="none"] i {
+  justify-self: center;
+  border-radius: 4px;
+}
+.count {
+  grid-template-columns: repeat(auto-fill, minmax(0.875rem, 1fr));
+  gap: 0.25rem;
+}
+.count i {
+  height: auto;
+  aspect-ratio: 1;
+  background: #55555a;
+}
+.count .on {
+  background: var(--hue);
+}
+.sum-limit {
+  width: 100%;
+  font-size: 0.9375rem;
+  color: var(--text-2);
+}
+.sum-limit span {
+  display: block;
+  width: calc(var(--limit) * 100%);
+  padding: 0.375rem 0.5rem 0 0;
+  border-top: 2px solid var(--text);
+  border-right: 2px solid var(--text);
+  text-align: right;
+}
+.skills-found {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.skills-found li {
+  display: block;
+  flex: 1 1 8.5rem;
+  padding: 0.75rem;
+  background: var(--hue);
+  color: #0c0c0d;
+  font-weight: 700;
+}
+.skills-found .missing {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px #77777d;
+  color: var(--text);
+}
+.is-found:has(.skills-found) .key-1::before {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px #77777d;
+}
+/* They are drawn as they are come to; their figures are there all along. */
+html[data-live] .fig i {
+  transition: scale 0.9s var(--ease);
+}
+html[data-live] .panel:not([data-on]) :is(.bars, .sum, .sides) i {
+  scale: 0 1;
+}
+@media (max-width: 59.99rem) {
+  .panel:is(.is-found, .is-step, .is-built) {
+    --words: 30rem;
+  }
+  .fig {
+    gap: 0.5rem;
+  }
+  .sides li {
+    grid-template-columns: 7.5rem 1fr 3.75rem;
+  }
+  .skills-found li {
+    flex-basis: 6.5rem;
+    padding: 0.5rem;
+  }
+}
+
+/* ── The checker, where a message can be tried ── */
+.by {
+  position: relative;
+  z-index: 2;
+  padding: 24svh var(--gutter);
+}
+/* It comes up once the words before it have gone. */
+html[data-live] .by {
+  padding-top: 104svh;
+  scroll-margin-top: calc(-104svh + var(--hud-h) + 2rem);
+}
+.by .words {
+  max-width: 38rem;
+}
+.by .try-note {
+  margin-top: 0;
+  text-align: left;
+}
+.by .try-card {
+  border-radius: 0;
+}
+.by .try-card {
+  width: 100%;
+  margin-top: 0;
+  background: #141416;
+}
+
+/* ── Read from top to bottom: no motion, no WebGL, or no script ── */
+html:not([data-live]) {
+  & #gl {
+    display: none;
+  }
+  & .veil.shot {
+    position: absolute;
+    height: 100svh;
+  }
+  & .panel {
+    position: static;
+    min-height: 0;
+    padding-block: clamp(2.5rem, 8vh, 5rem);
+  }
+  & .panel::before {
+    content: none;
+  }
+  & .panel.is-name {
+    min-height: 100svh;
+    align-content: end;
+    background: linear-gradient(0deg, #000, rgba(0, 0, 0, 0.6) 9rem, transparent 20rem);
+  }
+  & .words {
+    max-width: 44rem;
+    margin-inline: auto;
+  }
+  & .is-name .words {
+    max-width: none;
+  }
+  & .is-run .words {
+    max-width: 60rem;
+  }
+  & .still {
+    width: 100%;
+    height: auto;
+  }
+  & .lede {
+    max-width: 40rem;
+  }
+  & .leaders {
+    display: none;
+  }
+}
+
+/* ── Phones: the way back takes the name's place in the header ── */
+@media (max-width: 47.99rem) {
+  .wordmark {
+    display: none;
+  }
+  .back {
+    margin-right: auto;
+  }
+  /* Its whole name stays its name for screen readers. */
+  .back-to {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .hud {
+    gap: 0.875rem;
+  }
+  @media (max-width: 24.49rem) {
+    .hud {
+      gap: 0.5rem;
+    }
+    .back {
+      padding: 0 0.625rem 0 0.5rem;
+      gap: 0.375rem;
+    }
+    .hud-link {
+      font-size: 0.8125rem;
+    }
+  }
+  .map li:nth-child(n + 5) .map-label {
+    position: absolute;
+    right: 0;
+  }
+}
+@media (max-width: 59.99rem) and (orientation: portrait) {
+  html[data-live] .panel.is-run::before {
+    content: "";
+    background: linear-gradient(0deg, #000, rgba(0, 0, 0, 0.94) 34%, transparent 46%);
+  }
+  html[data-live] .panel.is-found::before {
+    background: linear-gradient(0deg, rgba(0, 0, 0, 0.92), rgba(0, 0, 0, 0.86) 70%, rgba(0, 0, 0, 0) 92%);
+  }
+  html[data-live] .panel.is-limits::before {
+    background: linear-gradient(0deg, rgba(0, 0, 0, 0.92), rgba(0, 0, 0, 0.84) 64%, rgba(0, 0, 0, 0) 90%);
+  }
+  html[data-live] .panel:is(.is-step, .is-checked, .is-built)::before {
+    background: linear-gradient(0deg, rgba(0, 0, 0, 0.92), rgba(0, 0, 0, 0.84) 52%, rgba(0, 0, 0, 0) 78%);
+  }
+}
+@media print {
+  .reel,
+  .between {
+    display: none !important;
+  }
+}
+
+/* The checker passes over the picture, as long as it is: the picture steps back behind it. */
+html[data-live] .by {
+  position: relative;
+}
+html[data-live] .by::before {
+  content: "";
+  position: absolute;
+  inset: 60svh 0 -20svh;
+  z-index: -1;
+  background: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.78) 40svh, rgba(0, 0, 0, 0.78) calc(100% - 40svh), rgba(0, 0, 0, 0));
+}

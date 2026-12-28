@@ -1,4 +1,4 @@
-import { AMBIENT_FPS, SLACK_MS } from "./ambient";
+import { LIGHT_FPS, SLACK_MS } from "./ambient";
 import { isLight, type Tier } from "./tier";
 
 /* Notices a device that can't keep up while the lap moves, and asks for less: one quality tier down at a
@@ -11,20 +11,28 @@ const WINDOW = 60;
 const PATIENCE = { ms: 4500, frames: 10 };
 /** Longer than this between two frames is a pause (another tab, a sleeping laptop), not a frame. */
 const PAUSE_MS = 2000;
-/** High and med draw every refresh: under 45 a second is a struggle. */
+/** High and med hold 60 a second: just under that, fewer pixels are hardly missed. */
+const FULL_SLOW_MS = 1000 / 54;
+/** After that it is effects that go, and only from a device that struggles: under 45 a second. */
 const SLOW_MS = 1000 / 45;
 /** The light tiers draw 30 a second at most: more than this between frames, and they aren't managing them. */
 const LOW_SLOW_MS = 36;
 /** Slower than this isn't a screen's refresh but a busy page, misread as one. */
 const MAX_REFRESH_MS = 1000 / 48;
 
-const BELOW: Partial<Record<Tier, Tier>> = { high: "med", med: "low", low: "min" };
+const BELOW: Partial<Record<Tier, Tier>> = { high: "med", med: "lean", lean: "low", low: "min" };
 
 /** The least the low tier's cap lets through between frames on this screen: a whole number of refreshes,
     so 40 ms on a 75 Hz screen, where two refreshes fall just short of the cap. */
 const lowBest = (refreshMs: number) => {
   const refresh = Math.min(refreshMs, MAX_REFRESH_MS);
-  return Math.ceil((1000 / AMBIENT_FPS - SLACK_MS) / refresh) * refresh;
+  return Math.ceil((1000 / LIGHT_FPS - SLACK_MS) / refresh) * refresh;
+};
+
+/** Longer than this between frames, and a tier isn't holding what it should. */
+const limit = (tier: Tier, refreshMs: number) => {
+  if (isLight(tier)) return Math.max(LOW_SLOW_MS, lowBest(refreshMs) * 1.08);
+  return tier === "lean" ? SLOW_MS : Math.max(FULL_SLOW_MS, Math.min(refreshMs, MAX_REFRESH_MS) * 1.08);
 };
 
 export type Watchdog = {
@@ -49,7 +57,7 @@ export function createWatchdog(start: Tier): Watchdog {
       const median = recent.sort((a, b) => a - b)[recent.length >> 1];
       recent = [];
       const below = BELOW[tier];
-      if (median <= (isLight(tier) ? Math.max(LOW_SLOW_MS, lowBest(refreshMs) * 1.08) : SLOW_MS)) return "keep";
+      if (median <= limit(tier, refreshMs)) return "keep";
       if (below) {
         tier = below;
         return { drop: below };

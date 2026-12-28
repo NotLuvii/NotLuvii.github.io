@@ -1,7 +1,10 @@
-import { ShaderMaterial, type Texture, Vector2, Vector3 } from "three";
+import { ShaderMaterial, type Texture, Vector2, Vector3, Vector4 } from "three";
 import { BLOOM } from "./bloom";
 import type { FxName } from "./fx";
-import { COMMON } from "./shaders";
+import { HAZE, HAZE_GLSL, PLUMES } from "./haze";
+import { COMMON, FAR_AT } from "./shaders";
+import { SMOKE_GLSL } from "./smoke";
+import { LIQUID_GLSL } from "./liquid";
 
 /** Film grain, in display space: its amplitude in the shadows and in the highlights. Fine enough that two
     frames at the same pose differ by more than 3 levels in under 40% of pixels. It changes only on frames
@@ -24,7 +27,7 @@ export function vignetteAt(u: number, v: number): number {
     proportion on others), nothing at the middle; the warp opens it up to `warpGain` times wider, with
     an 8-tap radial blur, an exposure flash of up to `flash` EV, and a wash of up to `tint` of the
     chapter's lamp colour. */
-export const CA = { px: 1.2, warpGain: 9, flash: 0.6, zoom: 0.07, tint: 0.12 };
+export const CA = { px: 1.2, warpGain: 9, flash: 0.6, zoom: 0.07, tint: 0.12, rush: 0.1 };
 
 /** The lens's slow drift, in UV: the image breathes by about 1.7 px at 1440 wide, never still, never
     noticed (the reference's "slow wobble of the UVs"). Part of the lens, so it goes with the CA. */
@@ -77,7 +80,21 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
       tDirt: { value: null as Texture | null },
       uDirt: { value: 0 },
       uWarp: { value: 0 },
+      uRush: { value: 0 },
+      tLiquid: { value: null as Texture | null },
+      uCell: { value: new Vector2(1, 1) },
+      uLiquid: { value: 0 },
+      tLeaves: { value: null as Texture | null },
+      uLeaves: { value: 0 },
+      uCover: { value: new Vector4(0, 0, 0, 0) },
       uFlash: { value: new Vector3(1, 1, 1) },
+      uHazeFrom: { value: Array.from({ length: PLUMES }, () => new Vector4()) },
+      uHazeTo: { value: Array.from({ length: PLUMES }, () => new Vector4()) },
+      uHaze: { value: Array.from({ length: PLUMES }, () => 0) },
+      tSmoke: { value: null as Texture | null },
+      uSmoke: { value: 0 },
+      tDepth: { value: null as Texture | null },
+      uRange: { value: new Vector2(0.1, 1000) },
       uVignette: { value: new Vector2(VIGNETTE.strength, VIGNETTE.inner) },
     },
     vertexShader: COMPOSITE_VERT,
@@ -100,10 +117,28 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
       uniform sampler2D tDirt;
       uniform float uDirt;
       uniform float uWarp;
+      uniform float uRush;
+      uniform float uLiquid;
+      uniform vec4 uCover;
+      uniform sampler2D tLeaves;
+      uniform float uLeaves;
       uniform vec3 uFlash;
       uniform vec2 uVignette;
       varying vec2 vUv;
       ${COMMON}
+      #ifdef FX_LIQUID
+        ${LIQUID_GLSL}
+      #endif
+      #if defined(FX_HAZE) || defined(FX_SMOKE)
+        ${FAR_AT}
+      #endif
+      #ifdef FX_SMOKE
+        ${SMOKE_GLSL}
+      #endif
+      #ifdef FX_HAZE
+        uniform float uTime;
+        ${HAZE_GLSL}
+      #endif
       void main() {
         // The chromatic split: red out, blue in, along the line from the middle. The warp widens it and
         // blurs the frame towards the middle.
@@ -116,25 +151,46 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
           split += uWarp * ${CA.warpGain.toFixed(1)};
         #endif
         vec2 off = d * uCA * split;
+        vec2 from = vUv;
+        #ifdef FX_LIQUID
+          // The water stands on the glass, and cannot be seen itself: it takes no light, gives none and has no edge.
+          // It only bends what is behind it, as a lens does.
+          vec2 lean = vec2(0.0);
+          if (uLiquid > 0.0) {
+            lean = slopeAt(gl_FragCoord.xy / uResolution) * vec2(uResolution.y / uResolution.x, 1.0) * uLiquid;
+            from -= lean * 0.045;
+          }
+        #endif
+        #ifdef FX_HAZE
+          vec3 hot = hazeAt(from, uResolution.x / uResolution.y, uTime);
+          from += hot.xy;
+        #endif
         vec3 c = vec3(0.0);
         #ifdef FX_WARP
-          float taps = uWarp > 0.001 ? 8.0 : 1.0;
+          float taps = uWarp + abs(uRush) > 0.001 ? 8.0 : 1.0;
         #else
           float taps = 1.0;
         #endif
+        // Each pixel between its neighbours' steps, or a swing would leave eight ghosts.
+        float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy + uSeed * 5.588, vec2(0.06711056, 0.00583715))));
         for (int i = 0; i < 8; i++) {
           if (float(i) >= taps) break;
-          vec2 uv = vUv - d * (float(i) / 7.0) * uWarp * ${CA.zoom.toFixed(3)};
+          vec2 uv = from - d * (float(i) / 7.0) * uWarp * ${CA.zoom.toFixed(3)};
+          // A swing smears the picture along its way.
+          uv.x += ((float(i) + jitter) / 8.0 - 0.5) * uRush * ${CA.rush.toFixed(3)};
           c += vec3(texture2D(tScene, uv + off).r, texture2D(tScene, uv).g, texture2D(tScene, uv - off).b);
         }
-        c /= taps;
+        c = min(c / taps, vec3(1000.0));
+        #ifdef FX_SMOKE
+          if (uSmoke > 0.0) c += smokeAt(from, farAt(from));
+        #endif
         // What the lens adds: bloom and streaks, brighter where the dirt on the glass catches them.
         vec3 lens = vec3(0.0);
         #ifdef FX_BLOOM
-          lens += vec3(texture2D(tBloom, vUv + off).r, texture2D(tBloom, vUv).g, texture2D(tBloom, vUv - off).b) * uBloomStrength;
+          lens += vec3(texture2D(tBloom, from + off).r, texture2D(tBloom, from).g, texture2D(tBloom, from - off).b) * uBloomStrength;
         #endif
         #ifdef FX_STREAKS
-          lens += vec3(texture2D(tStreaks, vUv + off).r, texture2D(tStreaks, vUv).g, texture2D(tStreaks, vUv - off).b)
+          lens += vec3(texture2D(tStreaks, from + off).r, texture2D(tStreaks, from).g, texture2D(tStreaks, from - off).b)
             * uStreaks * vec3(${LENS.tint.map((v) => v.toFixed(2)).join(", ")});
         #endif
         #ifdef FX_DIRT
@@ -143,6 +199,9 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
           lens *= 1.0 + uDirt * ${LENS.dirt.toFixed(2)} * texture2D(tDirt, (vUv - 0.5) * aspect + 0.5).r;
         #endif
         c += lens;
+        #ifdef FX_HAZE
+          c += hot.z * vec3(1.0, 0.42, 0.16) * ${HAZE.glow.toFixed(3)};
+        #endif
         c *= exp2(uExposure);
         #ifdef FX_WARP
           c *= exp2(uWarp * ${CA.flash.toFixed(2)});
@@ -164,7 +223,25 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
         #else
           c = clamp(c, 0.0, 1.0);
         #endif
-        c = linearToSrgb(c);
+        // Under the startup screen, and once the finish has gone to black, there is only the cover to see.
+        c = mix(c, uCover.rgb, uCover.a);
+        // The pages of words, where the picture has them: through the same glass, a little less bent, and their
+        // colours apart in the warp. Laid over it as the browser would, in its own colours.
+        if (uLeaves > 0.0) {
+          vec2 at = gl_FragCoord.xy / uResolution;
+          #ifdef FX_LIQUID
+            at -= lean * 0.018;
+          #endif
+          vec2 apart = d * (0.012 * uWarp);
+          vec4 page = texture2D(tLeaves, at);
+          if (dot(apart, apart) > 1e-9) {
+            vec4 red = texture2D(tLeaves, at + apart), blue = texture2D(tLeaves, at - apart);
+            page = vec4(red.r, page.g, blue.b, (red.a + page.a + blue.a) / 3.0);
+          }
+          vec3 under = linearToSrgb(clamp(c, 0.0, 1.0));
+          c = srgbToLinear(clamp(under * (1.0 - page.a) + page.rgb, 0.0, 1.0));
+        }
+        c = linearToSrgb(clamp(c, 0.0, 1.0));
         #ifdef FX_GRAIN
           // Triangular noise, a new pattern each drawn frame; stronger in the shadows, as on film.
           vec2 g = gl_FragCoord.xy + vec2(uSeed * 7.31, uSeed * 3.17);

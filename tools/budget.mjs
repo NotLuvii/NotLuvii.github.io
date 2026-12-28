@@ -6,12 +6,14 @@
  * sheet first opens). Run
  * after `npm run build`:
  *
- *   node tools/budget.mjs [dist/index.html]
+ *   node tools/budget.mjs [page.html ...]
+ *
+ * With no page named it takes the lap and every project's own page (`dist/<project>.html`), each on its own.
  *
  * Prints each script with its gzip size and the total; exits 1 over budget or if either slipped in.
  */
-import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
 
@@ -71,9 +73,15 @@ function main(htmlPath) {
       console.error(`${r.src}: ${p}`);
       ok = false;
     }
-  process.exitCode = ok ? 0 : 1;
+  if (!ok) process.exitCode = 1;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  main(resolve(process.argv[2] ?? fileURLToPath(new URL("../dist/index.html", import.meta.url))));
+  const named = process.argv.slice(2).map((p) => resolve(p));
+  const dist = (page) => fileURLToPath(new URL(`../dist/${page}.html`, import.meta.url));
+  const own = ["f1-simulator", "lap-delta", "vehicle-counter", "scam-detection", "resume-analyzer", "stock-predict"].map(dist).filter(existsSync);
+  for (const page of named.length ? named : [dist("index"), ...own]) {
+    console.log(basename(page));
+    main(page);
+  }
 }

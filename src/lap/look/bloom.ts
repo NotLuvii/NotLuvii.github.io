@@ -4,7 +4,7 @@ import { FULLSCREEN_VERT } from "./shaders";
 
 /** Bloom (spec 6.4): only what's brighter than white glows (lamps, trails, glints on the car), with
     a soft knee so it doesn't switch on at an edge. Four levels on the low tier (spec 6.5), six elsewhere. */
-export const BLOOM = { levels: { min: 4, low: 4, med: 6, high: 6 } satisfies Record<Tier, number>, threshold: 1, knee: 0.5, strength: 0.55, radius: 1 };
+export const BLOOM = { levels: { min: 4, low: 4, lean: 6, med: 6, high: 6 } satisfies Record<Tier, number>, threshold: 1, knee: 0.5, strength: 0.55, radius: 1 };
 
 /** Each level's size: half the one above, rounded up, from half the screen; never below a pixel. */
 export function bloomSizes(width: number, height: number, levels: number): [number, number][] {
@@ -26,7 +26,8 @@ const DOWN = /* glsl */ `
   uniform float uThreshold;
   uniform float uKnee;
   varying vec2 vUv;
-  vec3 s(vec2 o) { return texture2D(tInput, vUv + o * uTexel).rgb; }
+  // One pixel that catches a light head on is no light of its own: without a limit it flares for a frame.
+  vec3 s(vec2 o) { return min(texture2D(tInput, vUv + o * uTexel).rgb, vec3(24.0)); }
   void main() {
     vec3 a = s(vec2(-2.0, 2.0)), b = s(vec2(0.0, 2.0)), c = s(vec2(2.0, 2.0));
     vec3 d = s(vec2(-2.0, 0.0)), e = s(vec2(0.0, 0.0)), f = s(vec2(2.0, 0.0));

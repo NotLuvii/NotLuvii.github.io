@@ -1,206 +1,183 @@
-import { BoxGeometry, type CanvasTexture, Color, CylinderGeometry, EdgesGeometry, Group, InstancedMesh, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, Quaternion, TorusGeometry, Vector3 } from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { BoxGeometry, Color, EdgesGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Material, type Object3D, Quaternion, Vector3 } from "three";
 import { lap } from "../../content";
-import { BEATS, type StopId } from "../chapters";
-import { projectAt } from "../projects";
+import { PANEL, panelFrom, type StopId } from "../chapters";
+import { pit } from "../../content";
+import { dissolve } from "./air";
 import type { Vec3 } from "../keyframes";
-import { PIT } from "../path";
-import { ledPanel, panelTexture } from "./led";
-import { buildTrails, type Trails } from "./trails";
-import { HUES, lightsLit, lowered, screenUp } from "./sets";
-import { ROW, ROWS } from "./tower";
+import { projectAt } from "../projects";
+import { rng } from "../random";
+import { pitRead, READING, type ToolStop } from "../screens";
+import { buildDots, type Dot, inked, startLamps } from "./dots";
+import { braking, type Drawing, signs, template, view, ways } from "./evidence";
+import { ledPanel } from "./led";
+import { beside, during, HUES, lightsLit, lowered, PIT_HUES } from "./sets";
+import { SHAPE, type Wall, wallAt, type WallOf } from "./wall";
 
-/* What stands on each set besides the car. Everything is close, and lit; nothing is there to fill space. */
+/* What stands on each set besides the car: the recordings, as flat pictures, and else only light: particles (dots.ts)
+   and what is drawn on the car (evidence.ts). Nothing is modelled here. */
 
 /** Where a set is in its chapter: `into` screens past its start, `left` before its end (either is below 0 while
-    the car is still on its way there, or gone). `lit`: the finish's lamps, 0–5 (launch.ts). */
-export type Moment = { local: number; into: number; left: number; time: number; started: number; lit: number };
-export type SetProps = { group: Group; trails?: Trails; update(m: Moment): void };
+    the car is still on its way there, or gone). `lit`: the finish's lamps, 0–5 (launch.ts). `aspect`: the
+    window's shape, its width over its height. */
+export type Moment = { local: number; into: number; left: number; time: number; started: number; lit: number; aspect: number };
+/** `heat`: how hot the front brakes are there, 0–1. `hush`: how far the light along the car gives way to what is drawn
+    on it, 0–1. `quiet`: how far the particles round the car, and in the air, give way to what is read among them, 0–1.
+    `head`: how much of the project's drawing is drawn, 0–1. */
+export type SetProps = { group: Group; head?(m: Moment): number; heat?(m: Moment): number; hush?(m: Moment): number; quiet?(m: Moment): number; update(m: Moment): void };
 
-const METAL = new MeshStandardMaterial({ name: "set:metal", color: 0x17171a, roughness: 0.42, metalness: 0.7 });
-/** Painted matt: what stands by a strong lamp, and would only catch it as a smear. */
-const MATT = new MeshStandardMaterial({ name: "set:matt", color: 0x0b0b0d, roughness: 0.95, metalness: 0 });
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const color = (stop: StopId) => new Color(...HUES[stop]);
 
-function box(size: Vec3, at: Vec3, m = METAL): Mesh {
-  const b = new Mesh(new BoxGeometry(...size), m);
-  b.position.set(...at);
-  return b;
-}
-function pole(from: Vec3, to: Vec3, r: number, m = METAL): Mesh {
-  const a = new Vector3(...from);
-  const d = new Vector3(...to).sub(a);
-  const c = new Mesh(new CylinderGeometry(r, r, d.length(), 12), m);
-  c.position.copy(a).addScaledVector(d, 0.5);
-  c.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), d.normalize());
-  return c;
-}
 function put(o: Object3D, at: Vec3, turn: number, tilt = 0): Object3D {
   o.position.set(...at);
   o.rotation.set(tilt, turn, 0, "YXZ");
   return o;
 }
 
-/** Makes one mesh of all a group's own meshes that share a material and stand still, so that a set is a few
-    draws, not one a strut. Named ones are left: something else looks for them. */
-function fuse(group: Group): Group {
-  const by = new Map<Material, Mesh[]>();
-  for (const o of group.children) {
-    if (!(o instanceof Mesh) || o instanceof InstancedMesh || o.name) continue;
-    by.set(o.material as Material, [...(by.get(o.material as Material) ?? []), o]);
-  }
-  for (const [material, meshes] of by) {
-    if (meshes.length < 2) continue;
-    const parts = meshes.map((m) => (m.updateMatrix(), m.geometry.clone().applyMatrix4(m.matrix)));
-    const one = new Mesh(mergeGeometries(parts), material);
-    group.remove(...meshes);
-    group.add(one);
-  }
-  return group;
+/** Seconds since it was last asked; undefined where no time has gone: then things are at once as they are to be. */
+function clock(): (time: number) => number | undefined {
+  let last = NaN;
+  return (time) => {
+    const dt = time - last;
+    last = time;
+    return dt > 0 ? dt : undefined;
+  };
 }
 
-/** A start light's face: rows of small red lamps behind a lens, brightest at its middle. */
-function lampFace(): CanvasTexture {
-  const c = document.createElement("canvas");
-  c.width = c.height = 128;
-  const x = c.getContext("2d")!;
-  x.fillStyle = "#3a3a3a";
-  x.fillRect(0, 0, 128, 128);
-  for (let r = 0; r < 11; r++)
-    for (let q = 0; q < 11; q++) {
-      const [px, py] = [q * 12 + 4 + (r % 2) * 6, r * 12 + 4];
-      const far = Math.hypot(px - 64, py - 64) / 64;
-      const v = Math.round(255 * Math.max(0.35, 1 - 0.55 * far * far));
-      x.fillStyle = `rgb(${v},${v},${v})`;
-      x.beginPath();
-      x.arc(px, py, 4.6, 0, Math.PI * 2);
-      x.fill();
-    }
-  return panelTexture(c, "start-light");
-}
-
-/** The five start lights on their gantry: each a black box of four lamps in two rows. `light` sets how many are on.
-    `across`: the middle one's place, and `step`, from one to the next. */
-function startLights(group: Group, across = 0, step = 0.78): (n: number) => void {
-  const Z = -1.75;
-  const lens = new CylinderGeometry(0.115, 0.115, 0.05, 32).rotateX(Math.PI / 2);
-  const hood = new CylinderGeometry(0.135, 0.135, 0.16, 32, 1, true, -Math.PI / 2 - 0.35, Math.PI + 0.7).rotateX(Math.PI / 2);
-  const hoods = MATT.clone();
-  const face = lampFace();
-  hoods.side = 2;
-  const lamps: MeshBasicMaterial[] = [];
-  for (let i = 0; i < 5; i++) {
-    const x = across + (i - 2) * step;
-    group.add(box([0.62, 1.12, 0.16], [x, 1.98, Z], MATT));
-    const m = new MeshBasicMaterial({ name: "set:lamp", map: face });
-    lamps.push(m);
-    for (const [dx, dy] of [[-0.14, 0.3], [0.14, 0.3], [-0.14, -0.1], [0.14, -0.1]]) {
-      const l = new Mesh(lens, m);
-      l.position.set(x + dx, 1.98 + dy, Z + 0.09);
-      const h = new Mesh(hood, hoods);
-      h.position.set(x + dx, 1.98 + dy, Z + 0.15);
-      group.add(l, h);
-    }
-  }
-  // The gantry they hang from.
-  for (const y of [2.72, 2.98]) for (const z of [Z - 0.12, Z + 0.12]) group.add(pole([-3.4, y, z], [3.4, y, z], 0.025));
-  for (let i = 0; i <= 16; i++) {
-    const x = -3.4 + i * 0.425;
-    for (const z of [Z - 0.12, Z + 0.12]) group.add(pole([x, 2.72, z], [x + (i % 2 ? -0.425 : 0.425) * (i === 16 ? 0 : 1), 2.98, z], 0.012));
-  }
-  for (const x of [-3.4, 3.4]) group.add(box([0.16, 3, 0.3], [x, 1.5, Z]));
-  const lit = new Color(8, 0.42, 0.07);
-  const off = new Color(0.05, 0.004, 0.003);
-  return (n) => lamps.forEach((m, i) => m.color.copy(i < n ? lit : off));
+/** The five start lights ahead of the car, in particles: embers adrift till each is lit. `n`: how many are on. */
+function startLights(into: Group, step: number, light: boolean): (n: number, time: number) => void {
+  const lamps = buildDots("lights", startLamps(step, 5.2, 0.6, light), { dim: 0.035, loose: 0.05 });
+  into.add(lamps.points);
+  const since = clock();
+  return (n, time) => {
+    lamps.light((i) => Number(i < n), since(time));
+    lamps.set({ time });
+  };
 }
 
 /** The grid: the car under the start lights. */
-function grid(): SetProps {
+function grid(few: boolean): SetProps {
   const group = new Group();
-  const light = startLights(group);
-  const trails = buildTrails([[-1.5, 0.16, -9], [-1.3, 0.12, -2], [-1.32, 0.1, 1.2], [-0.95, 0.12, 3.4], [-0.2, 0.3, 6.5]]);
-  group.add(trails.group);
-  return { group, trails, update: ({ local, started }) => light(lightsLit(local, started)) };
+  const light = startLights(group, 0.78, few);
+  return { group, update: ({ local, started, time }) => light(lightsLit(local, started), time) };
 }
 
-/** A screen hung over the road by two rods. The car drives in under it, and it comes down once the car has
-    stopped: `down` sets how far, 0–1. */
-function hung(panel: { group: Group }, w: number, h: number, at: Vec3, turn: number, tilt = 0): (down: number) => void {
-  put(panel.group, at, turn, tilt);
-  for (const x of [-0.36 * w, 0.36 * w]) panel.group.add(pole([x, h / 2, -0.08], [x, h / 2 + 5, -0.08], 0.022));
-  return (down) => {
-    panel.group.position.y = at[1] + LIFT * (1 - down);
+/** How far up what hangs over the road waits: out of the frame. */
+const LIFT = 4.8;
+/** A place beyond what one of the camera's shots looks at: `far` metres past it, `aside` to the right of it and `high`
+    over the ground, facing the camera. */
+function spot(shot: { pos: Vec3; look: Vec3 }, { far, aside, high }: { far: number; aside: number; high: number }): { at: Vec3; turn: number } {
+  const cam = new Vector3(...shot.pos);
+  const out = new Vector3(...shot.look).sub(cam).setY(0).normalize();
+  const at = new Vector3(...shot.look).addScaledVector(out, far).add(new Vector3(-out.z, 0, out.x).multiplyScalar(aside)).setY(high);
+  return { at: [at.x, at.y, at.z], turn: Math.atan2(cam.x - at.x, cam.z - at.z) };
+}
+/** A recording's wall of lamps (wall.ts). It comes down once the car has stopped: `down` sets how far, 0–1. */
+function hung(stop: ToolStop, hue: Color, power: number) {
+  const panel = ledPanel(SHAPE, 1, hue, `screen:${stop}`, { power });
+  return {
+    group: panel.group,
+    /** Its colour, where it comes on. */
+    hue,
+    hang(of: WallOf, aspect: number, down: number): Wall {
+      const wall = wallAt(of, aspect);
+      panel.group.position.set(wall.at[0], wall.at[1] + wall.lift * (1 - down), wall.at[2]);
+      panel.group.quaternion.set(...wall.turned);
+      panel.group.scale.setScalar(wall.high);
+      // Out of the frame, it is out of the floor's too.
+      panel.group.visible = down > 0;
+      return wall;
+    },
   };
 }
-/** How far up it waits: clear of the car and the camera. */
-const LIFT = 2.6;
+/** How much of a sector's drawing is drawn, with its recording: from the camera's swing to the part. */
+const played = (local: number, stop: keyof typeof READING) => clamp01((local - READING[stop][0] + 0.02) / (READING[stop][1] - READING[stop][0]));
 
-/** The race on a wall of lamps beside the car whose seat is empty. */
+/** While a recording is read, what flies before it gives way by half. */
+const reads = ({ into, left }: Moment) => 0.5 * during(into, PANEL, left) * (1 - during(into, 2 * PANEL, left));
+
+/** The race, on a wall of lamps ahead of the driver. */
 function race(): SetProps {
   const group = new Group();
-  const wall = ledPanel(4.3, 2.69, color("f1-simulator"), "screen:f1-simulator", { power: 1.2, pitch: 0.011 });
-  const down = hung(wall, 4.3, 2.69, [1.75, 1.66, -2.9], -0.28);
+  const wall = hung("f1-simulator", color("f1-simulator"), 1.1);
   group.add(wall.group);
-  const trails = buildTrails([[-7, 0.2, -4.6], [-2.6, 0.14, -1.7], [-1.35, 0.1, 0.8], [-1.6, 0.12, 2.6], [-3.4, 0.4, 5.5]]);
-  group.add(trails.group);
-  return { group, trails, update: ({ into, left }) => down(lowered(into, left)) };
+  return { group, head: ({ local }) => played(local, "f1-simulator"), quiet: reads, update: ({ into, left, aspect }) => void wall.hang("f1-simulator", aspect, beside(into, left, PANEL)) };
 }
 
-/** The two laps on the main screen, and the timing tower beside it: who gains in each part of the lap. */
+/** The two laps on the front wheel, as their speeds into a corner, and on the screen beyond; then the timing tower: who
+    gains in each part of the lap, and where it is too close to call. */
 function delta(): SetProps {
   const group = new Group();
   const hue = color("lap-delta");
-  const main = ledPanel(3.4, 2.125, hue, "screen:lap-delta", { power: 1.15, pitch: 0.008 });
-  const down = hung(main, 3.4, 2.125, [-1.9, 1.66, -2.75], 0.4);
+  const main = hung("lap-delta", hue, 1);
   group.add(main.group);
-  // The tower: a row for each part of the lap, top down. It stands clear of the road.
+  // The tower: a row for each part of the lap, top down. Its rows come with what the recording found (tower.ts).
   const tower = new Group();
   tower.name = "tower";
-  const row = new PlaneGeometry(...ROW);
-  const uv = row.getAttribute("uv");
-  for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
-  const step = ROW[1] + 0.035;
-  tower.add(box([ROW[0] + 0.1, ROWS * step + 0.08, 0.12], [0, 0.32 + (ROWS * step) / 2, -0.07], MATT), box([0.5, 0.3, 0.3], [0, 0.15, -0.07], MATT));
-  for (let i = 0; i < ROWS; i++) {
-    const r = new Mesh(row, new MeshBasicMaterial({ color: 0x020408 }));
-    r.name = `tower-row-${i}`;
-    r.position.set(0, 0.32 + (ROWS - i - 0.5) * step, 0);
-    tower.add(r);
-  }
-  put(tower, [-3.75, 0, -1.25], 0.62);
+  // Whole in the picture, under the page's menu.
+  tower.scale.setScalar(0.82);
+  const by = spot({ pos: [-2.5, 1.35, 1.0], look: [-0.7, 1.0, 1.95] }, { far: 4.2, aside: 2.85, high: 0 });
+  put(tower, by.at, by.turn);
   group.add(tower);
-  const trails = buildTrails([[7, 0.25, -5], [2.7, 0.14, -1.6], [1.35, 0.1, 0.6], [1.5, 0.12, 2.4], [3.2, 0.5, 5.4]]);
-  group.add(trails.group);
-  // Where the wheel belongs: a ring of light at its bare hub.
-  const ring = new Mesh(new TorusGeometry(0.33, 0.007, 8, 72).rotateY(Math.PI / 2), new MeshBasicMaterial({ name: "set:ring", color: hue.clone().multiplyScalar(5), transparent: true }));
-  ring.name = "ring";
-  ring.position.set(0.86, 0.302, 1.553);
-  group.add(ring);
+  const laps = braking(HUES["lap-delta"]);
+  group.add(...laps.meshes);
+  const head = ({ local }: Moment) => played(local, "lap-delta");
+  /** The third panel: the lines from close to, and the tower. */
+  const close = (m: Moment) => during(m.into, 2 * PANEL, m.left);
   return {
     group,
-    trails,
-    update({ into, left }) {
-      down(lowered(into, left));
-      const on = clamp01((into - 0.8) / 0.3) * clamp01((left - 0.7) / 0.3);
-      ring.visible = on > 0;
-      (ring.material as MeshBasicMaterial).opacity = on;
+    head,
+    heat: (m) => laps.heat(head(m)) * during(m.into, PANEL, m.left),
+    // The rows are small letters of light: the smoke would run through them; and what passes before the recording, over it.
+    quiet: (m) => Math.max(0.94 * close(m), 1.5 * reads(m)),
+    update(m) {
+      main.hang("lap-delta", m.aspect, beside(m.into, m.left, PANEL) * (1 - close(m)));
+      tower.position.y = LIFT * (1 - close(m));
+      tower.visible = close(m) > 0;
+      laps.set({ head: head(m), power: during(m.into, PANEL, m.left), close: close(m) });
     },
   };
 }
 
+/** The security camera is made for a wall: its arm ends in a plate, this far behind its middle (in the model's metres).
+    It hangs on a pole there instead, a thread of particles, with its plate against it: across the car from where its
+    limits are read, and out of the way of the recording. */
+const PLATE = { back: 0.3035 };
+export const CCTV = (() => {
+  const [at, turn, scale, pole]: [Vec3, number, number, number] = [[1.6, 1.62, -2.4], -0.6, 1.55, 0.03];
+  const back = PLATE.back * scale + pole;
+  return {
+    at,
+    turn,
+    scale,
+    /** How far its head looks down, about the joint on its arm; the arm stays level. */
+    down: 0.3,
+    joint: [0, 0.108, -0.035] as Vec3,
+    pole,
+    foot: [at[0] - back * Math.sin(turn), at[1], at[2] - back * Math.cos(turn)] as Vec3,
+  };
+})();
+
 /** Under the camera: the tool on the big screen, with the junction it watched, and the car with its box, as the tool draws it. */
-function traffic(): SetProps {
+function traffic(few: boolean): SetProps {
   const group = new Group();
   const hue = color("vehicle-counter");
-  const wall = ledPanel(4.15, 2.594, hue, "screen:vehicle-counter", { power: 0.85, pitch: 0.011 });
-  const down = hung(wall, 4.15, 2.594, [1.35, 1.72, -3], -0.16);
+  const wall = hung("vehicle-counter", hue, 0.85);
   group.add(wall.group);
-  // The camera's bracket; its model hangs here when it comes.
+  // What the camera on the car takes in: out to the screen, wherever it hangs.
+  let cone: Drawing | undefined;
+  let seen: Vec3[] | undefined;
+  // The pole the camera hangs on; its model goes there when it comes.
   const post = new Group();
   post.name = "camera-mount";
-  put(post, [-1.86, 2.66, 2.86], 0);
-  group.add(post, pole([-1.86, 2.8, 2.86], [-1.86, 4.2, 2.86], 0.022));
+  const { at, turn, foot } = CCTV;
+  put(post, at, turn);
+  const next = rng(31);
+  const thread = Array.from({ length: few ? 260 : 620 }, (): Dot => {
+    const [a, r] = [next() * Math.PI * 2, CCTV.pole * Math.sqrt(next())];
+    return { at: [foot[0] + r * Math.cos(a), at[1] - 0.05 + next() * (4.65 - at[1]), foot[2] + r * Math.sin(a)], tint: HUES["vehicle-counter"].map((c) => 0.8 * c + 0.12) as unknown as Vec3, size: 0.009 };
+  });
+  group.add(post, buildDots("pole", thread).points);
   // The box round the car: twelve bars.
   const mark = new Group();
   mark.name = "mark";
@@ -220,130 +197,143 @@ function traffic(): SetProps {
   bars.frustumCulled = false;
   mark.add(bars);
   group.add(mark);
-  const trails = buildTrails([[1.9, 0.14, -9], [1.75, 0.12, -3], [1.7, 0.1, 1], [1.8, 0.12, 4], [2, 0.3, 8]]);
-  group.add(trails.group);
   return {
     group,
-    trails,
-    update({ into, left }) {
-      down(lowered(into, left));
+    head: ({ local }) => played(local, "vehicle-counter"),
+    quiet: reads,
+    update({ into, left, aspect }) {
+      const { corners } = wall.hang("vehicle-counter", aspect, beside(into, left, PANEL));
+      if (corners !== seen) {
+        // A window of another shape has another wall.
+        if (cone) {
+          group.remove(...cone.meshes);
+          for (const mesh of cone.meshes) (mesh.geometry.dispose(), (mesh.material as Material).dispose());
+        }
+        cone = view(corners, HUES["vehicle-counter"]);
+        group.add(...cone.meshes);
+        seen = corners;
+      }
+      cone!.set({ head: clamp01((into - PANEL + 0.05) / 0.4) * (1 - 0.95 * during(into, 2 * PANEL, left)), power: during(into, PANEL, left), close: 0 });
       mark.position.z = -0.12;
-      // It takes the tool a moment to find it: the box closes on the car, and lets it go before it drives on.
-      const found = clamp01((into - 0.72) / 0.34) * clamp01((left - 0.66) / 0.3);
+      // It takes the tool a moment to find it: the box closes on the car, and goes as the
+      // camera swings in close.
+      const found = clamp01((into - 0.5) / 0.34) * clamp01((PANEL + 0.05 - into) / 0.1);
       mark.visible = found > 0;
       mark.scale.setScalar(1.35 - 0.35 * (1 - (1 - found) ** 3));
     },
   };
 }
 
-/** The pit lane's one screen, which goes up as a project's panel ends and comes down again for the next, beyond
-    the part of the car that its shot looks past. */
-const SCREEN: [number, number] = [3.5, 2.1875];
-/** How far beyond that part it hangs, in metres, and how high: over the car, or clear of its tail. */
-const BEYOND: { far: number; y: number }[] = [
-  { far: 4.7, y: 1.72 },
-  { far: 4.8, y: 1.72 },
-  { far: 2.9, y: 1.6 },
-];
+/** The pit lane's one screen goes up as a project's panel ends and comes down again for the next. */
 function pits(): SetProps {
   const group = new Group();
-  const panel = ledPanel(...SCREEN, color("pit-lane"), "screen:pit-lane", { power: 0.5, pitch: 0.0085 });
-  const places = PIT.map((shot, k) => {
-    const cam = new Vector3(...shot.pos);
-    const out = new Vector3(...shot.look).sub(cam).setY(0).normalize();
-    const at = new Vector3(...shot.look).addScaledVector(out, BEYOND[k].far).setY(BEYOND[k].y);
-    return { at, turn: Math.atan2(-out.x, -out.z) + 0.16 * shot.shift };
-  });
-  const down = hung(panel, ...SCREEN, [0, 0, 0], 0);
+  const panel = hung("pit-lane", color("pit-lane"), 0.62);
   group.add(panel.group);
-  const trails = buildTrails([[-8, 0.2, 3], [-2.6, 0.12, 2.6], [-1.3, 0.1, 0.2], [-1.4, 0.1, -2.4], [0.6, 0.12, -3.7], [6, 0.3, -5.2]]);
-  group.add(trails.group);
-  const n = BEATS["pit-lane"];
+  const drawings: Drawing[] = [signs, template, ways].map((d, k) => d(PIT_HUES[k]));
+  for (const d of drawings) group.add(...d.meshes);
+  /** Where the air leaves the rear wing many ways, the light behind the car would be a second answer. */
+  const last = pit.length - 1;
+  /** Drawn a moment before the recording gets there. */
+  const head = ({ local }: Moment) => {
+    const [from, to] = pitRead(projectAt(local));
+    return clamp01((local - from) / (to - from) + 0.13);
+  };
   return {
     group,
-    trails,
-    update({ local, into, left }) {
-      const k = projectAt(local, n);
-      const { at, turn } = places[k];
-      down(1);
-      panel.group.position.set(at.x, at.y + 3.4 * (1 - Math.min(screenUp(k, local * n, n), lowered(into, left))), at.z);
-      panel.group.rotation.y = turn;
+    head,
+    quiet({ local, into }) {
+      const k = projectAt(local);
+      const [does, end] = [1, 2].map((b) => panelFrom("pit-lane", 2 * k + b));
+      return 0.45 * during(into, does, end - into + 0.7);
+    },
+    hush: (m) => 0.85 * during(m.into, panelFrom("pit-lane", 2 * last + 1), m.left),
+    update(m) {
+      const { local, into, left, aspect } = m;
+      const k = projectAt(local);
+      panel.hue.setRGB(...PIT_HUES[k]);
+      const [name, does, end] = [0, 1, 2].map((b) => panelFrom("pit-lane", 2 * k + b));
+      panel.hang(k as WallOf, aspect, beside(into - name, end - into + 0.5, does - name) * lowered(into, left));
+      drawings.forEach((d, i) => d.set({ head: head(m), power: i === k ? during(into, does, k === last ? left : end - into + 0.7) : 0, close: 0 }));
     },
   };
 }
 
 /** The finish: the car under the lights again, lit one by one as the visitor scrolls (launch.ts). */
-function finish(): SetProps {
+function finish(few: boolean): SetProps {
   const group = new Group();
-  // All five in a phone's narrow frame, seen from the car's side.
-  const light = startLights(group, 0.42, 0.7);
-  return { group, update: ({ lit }) => light(lit) };
+  const light = startLights(group, 0.74, few);
+  return { group, update: ({ lit, time }) => light(lit, time) };
 }
 
-function build(stop: StopId): SetProps {
-  if (stop === "grid") return grid();
+function build(stop: StopId, few: boolean): SetProps {
+  if (stop === "grid") return grid(few);
   if (stop === "f1-simulator") return race();
   if (stop === "lap-delta") return delta();
-  if (stop === "vehicle-counter") return traffic();
+  if (stop === "vehicle-counter") return traffic(few);
   if (stop === "pit-lane") return pits();
-  if (stop === "contact") return finish();
+  if (stop === "contact") return finish(few);
   return { group: new Group(), update() {} };
 }
 
-export function buildSet(stop: StopId): SetProps {
-  const set = build(stop);
-  fuse(set.group);
+/** `few`: as many particles as a phone draws. */
+export function buildSet(stop: StopId, few = false): SetProps {
+  const set = build(stop, few);
+  set.group.traverse((o) => {
+    if (o instanceof Mesh && (o.material instanceof MeshStandardMaterial || o.material instanceof MeshBasicMaterial)) dissolve(o.material);
+  });
   return set;
 }
 
-/** The gantry over each chapter line: the car passes under it at full speed, and the colour turns. Its board
-    says where the road goes. */
-export type Gate = { group: Group; set(o: { z: number | undefined; to: StopId; turn: number; from: Vec3; hue: Vec3 }): void; paint(): void };
-export function buildGate(): Gate {
+/** The gate over each chapter line, in particles: the car passes under it at full speed, and the colour turns. Its
+    letters say where the road goes. */
+export type Gate = { group: Group; set(o: { z: number | undefined; solid: number; to: StopId; turn: number; from: Vec3; hue: Vec3; time?: number }): void; paint(): void };
+/** The letters' picture: a dot to a pixel. */
+const LETTERS: [number, number] = [216, 28];
+export function buildGate(few = false): Gate {
   const group = new Group();
   group.name = "gate";
-  const [W, H] = [8.6, 4.1];
-  for (const x of [-W / 2, W / 2]) group.add(box([0.34, H + 0.5, 0.5], [x, (H + 0.5) / 2, 0], MATT));
-  for (const y of [H - 0.28, H + 0.42]) for (const z of [-0.22, 0.22]) group.add(pole([-W / 2, y, z], [W / 2, y, z], 0.04));
-  for (let i = 0; i < 20; i++) {
-    const x = -W / 2 + (i * W) / 20;
-    for (const z of [-0.22, 0.22]) group.add(pole([x, i % 2 ? H - 0.28 : H + 0.42, z], [x + W / 20, i % 2 ? H + 0.42 : H - 0.28, z], 0.018));
-  }
-  const canvas = document.createElement("canvas");
-  [canvas.width, canvas.height] = [1024, 128];
-  const picture = panelTexture(canvas, "gate");
-  const strip = new MeshBasicMaterial({ name: "set:gate" });
-  for (const side of [1, -1]) {
-    const board = ledPanel(5.2, 0.65, new Color(1, 1, 1), "gate-board", { power: 1.6, pitch: 0.02 });
-    board.face.material.uniforms.map.value = picture;
-    put(board.group, [0, H + 0.07, side * 0.3], side > 0 ? 0 : Math.PI);
-    group.add(board.group);
-  }
-  // A line of light round its inside, posts and beam.
-  for (const x of [-W / 2 + 0.2, W / 2 - 0.2]) group.add(box([0.05, H - 0.3, 0.12], [x, (H - 0.3) / 2, 0], strip as unknown as MeshStandardMaterial));
-  group.add(box([W - 0.4, 0.05, 0.12], [0, H - 0.34, 0], strip as unknown as MeshStandardMaterial));
-  fuse(group);
+  const [W, H] = [8.2, 3.9];
+  const next = rng(29);
+  const frame = Array.from({ length: few ? 1100 : 3200 }, (_, i): Dot => {
+    // Along its posts and its beam: most close to one line, and some about it.
+    const l = next() * (W + 2 * H);
+    const stray = i % 4 === 0;
+    const off = (stray ? 0.34 : 0.045) * Math.sqrt(next());
+    const a = next() * Math.PI * 2;
+    const [u, v] = [off * Math.cos(a), off * Math.sin(a)];
+    const at: Vec3 = l < H ? [-W / 2 + u, l, v] : l < H + W ? [l - H - W / 2, H + u, v] : [W / 2 + u, l - H - W, v];
+    const k = stray ? 0.35 : 1;
+    return { at: [at[0], Math.max(0.02, at[1]), at[2]], tint: [k, k, k], size: stray ? 0.014 : 0.022 };
+  });
+  const arch = buildDots("gate", frame, { near: [0.8, 2.4] });
+  const sign = buildDots("gate-letters", [], { near: [0.8, 2.4], reads: true });
+  // Under the beam, as a board hangs: over it, it would be behind the page's own menu.
+  sign.points.position.y = H - 0.62;
+  group.add(arch.points, sign.points);
   group.visible = false;
+  const canvas = document.createElement("canvas");
+  [canvas.width, canvas.height] = LETTERS;
   let shown: StopId | undefined;
   const paint = () => {
-    const c = canvas.getContext("2d")!;
-    c.fillStyle = "#050506";
-    c.fillRect(0, 0, canvas.width, canvas.height);
+    if (!shown) return;
+    const c = canvas.getContext("2d", { willReadFrequently: true })!;
+    c.clearRect(0, 0, ...LETTERS);
     c.fillStyle = "#f4f1ea";
     c.textAlign = "center";
     c.textBaseline = "middle";
-    c.font = `800 92px "Archivo Variable", sans-serif`;
-    c.fillText(lap.stops.find((s) => s.id === shown)?.label ?? "", canvas.width / 2, canvas.height / 2 + 6);
-    picture.needsUpdate = true;
+    c.font = `800 26px "Archivo Variable", sans-serif`;
+    c.fillText(lap.stops.find((s) => s.id === shown)?.label ?? "", LETTERS[0] / 2, LETTERS[1] / 2 + 1);
+    sign.put(inked(c.getImageData(0, 0, ...LETTERS), 0.026, 0, 1.7));
   };
   return {
     group,
     paint,
-    set({ z, to, turn, from, hue }) {
-      group.visible = z !== undefined;
-      if (z === undefined) return;
+    set({ z, solid, to, turn, from, hue, time }) {
+      group.visible = z !== undefined && solid > 0;
+      if (z === undefined || solid <= 0) return;
       group.position.z = z;
-      strip.color.setRGB(from[0] + (hue[0] - from[0]) * turn, from[1] + (hue[1] - from[1]) * turn, from[2] + (hue[2] - from[2]) * turn).multiplyScalar(4);
+      arch.set({ solid, time, color: [0, 1, 2].map((i) => 2.6 * (from[i] + (hue[i] - from[i]) * turn)) as unknown as Vec3 });
+      sign.set({ solid, time });
       if (to !== shown) {
         shown = to;
         paint();

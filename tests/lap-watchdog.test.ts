@@ -16,8 +16,20 @@ describe("the watchdog", () => {
     const dog = createWatchdog("high");
     expect(feed(dog, 60, 30)).toEqual([...keeps(59), { drop: "med" }]);
     expect(dog.tier).toBe("med");
+    expect(feed(dog, 60, 30)).toEqual([...keeps(59), { drop: "lean" }]);
     expect(feed(dog, 60, 30)).toEqual([...keeps(59), { drop: "low" }]);
     expect(dog.tier).toBe("low");
+  });
+
+  it("a device that just misses 60 fps draws fewer pixels, and keeps every effect from there", () => {
+    // Every third refresh of a 144 Hz screen, as the built-in chip of a laptop did: 48 a second.
+    const dog = createWatchdog("med");
+    expect(feed(dog, 60, 20.8, 1000 / 144).at(-1)).toEqual({ drop: "lean" });
+    expect(feed(dog, 300, 20.8, 1000 / 144)).toEqual(keeps(300));
+  });
+
+  it("a 50 Hz screen drawn at every refresh isn't slow", () => {
+    expect(feed(createWatchdog("med"), 200, 20, 20)).toEqual(keeps(200));
   });
 
   it("the low tier holding 30 fps is fine", () => {
@@ -57,7 +69,7 @@ describe("the watchdog", () => {
   it("a device that draws only two or three frames a second gets the lighter tier too, and soon", () => {
     const dog = createWatchdog("med");
     const said = feed(dog, 20, 400);
-    expect(said).toContainEqual({ drop: "low" });
+    expect(said).toContainEqual({ drop: "lean" });
     expect(said.findIndex((v) => v !== "keep") * 400).toBeLessThanOrEqual(5000);
   });
 

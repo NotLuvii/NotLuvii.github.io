@@ -61,7 +61,10 @@ describe("the site's own sounds", () => {
   it("are all there, each an MP3", () => {
     for (const n of SITE_SOUNDS) {
       const file = readFileSync(`src/lap/sound/files/${n}.mp3`);
-      expect([file[0], file[1] & 0xe0], n).toEqual([0xff, 0xe0]);
+      const hasID3 = file.subarray(0, 3).toString("ascii") === "ID3";
+      const hasMP3Frame = file[0] === 0xff && (file[1] & 0xe0) === 0xe0;
+
+      expect(hasID3 || hasMP3Frame, n).toBe(true);
     }
   });
 

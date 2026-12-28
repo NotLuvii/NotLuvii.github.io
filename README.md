@@ -252,8 +252,8 @@ tool's `js/detectors.js` to check the vendored rules against it.
 
 ## Deploying
 
-`.github/workflows/site.yml` runs both test suites on every push and pull request, the browser tests spread
-over ten machines. A push to `main` that passes them all is published to GitHub Pages; one that fails leaves
+`.github/workflows/site.yml` runs both test suites on every pull request and every push to `main`, the browser
+tests spread over twenty machines. A push to `main` that passes them all is published to GitHub Pages; one that fails leaves
 the live site as it was.
 
 ## Making the assets

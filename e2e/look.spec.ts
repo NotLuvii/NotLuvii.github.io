@@ -100,7 +100,7 @@ test.describe("the look", () => {
       page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
       await page.goto(`/?force3d&q=${q}`);
       await running(page);
-      await expect.poll(() => page.evaluate(() => Object.values(window.__lap!.parts()).every((s) => s === "loaded")), { timeout: 30_000 }).toBe(true);
+      await expect.poll(() => page.evaluate(() => Object.values(window.__lap!.parts()).every((s) => s === "loaded")), { timeout: 90_000 }).toBe(true);
       expect(errors).toEqual([]);
     });
 
@@ -161,7 +161,7 @@ test.describe("the look", () => {
       await frame(page, k);
       // The whole picture: the smoke, and a project's far lights, come after the rest.
       await expect
-        .poll(() => page.evaluate((far) => window.__lap!.look().passes.includes("smoke") && (!far || !!window.__lap!.set().place), !["grid", "paddock", "contact"].includes(id)), { timeout: 30_000 })
+        .poll(() => page.evaluate((far) => window.__lap!.look().passes.includes("smoke") && (!far || !!window.__lap!.set().place), !["grid", "paddock", "contact"].includes(id)), { timeout: 90_000 })
         .toBe(true);
       const f = await frame(page, k);
       seen[id] = { hue: Math.round(f.hue), mean: Math.round(f.mean * 1000) / 1000, black: Math.round(f.black * 100) / 100 };
@@ -370,7 +370,7 @@ test.describe("the look", () => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(String(e)));
     await open(page, "&q=med");
-    await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toContain("dof");
+    await expect.poll(async () => (await look(page)).passes, { timeout: 90_000 }).toContain("dof");
     // (The streaks, the dirt and the occlusion may have arrived after it, too.)
     expect((await look(page)).passes.filter((n) => !["streaks", "dirt", "ao", "smoke"].includes(n))).toEqual(["tone", "bloom", "grain", "vignette", "dof", "ca", "warp", "liquid", "haze"]);
     expect((await canvasStats(page)).spread).toBeGreaterThan(20);
@@ -418,7 +418,7 @@ test.describe("the look", () => {
     await open(page, "&q=med&fx=tone,bloom");
     const sharp = await detail();
     await open(page, "&q=med&fx=tone,bloom,dof");
-    await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toContain("dof");
+    await expect.poll(async () => (await look(page)).passes, { timeout: 90_000 }).toContain("dof");
     const soft = await detail();
     expect(soft, JSON.stringify({ sharp, soft })).toBeLessThan(sharp * 0.8);
   });
@@ -432,11 +432,11 @@ test.describe("the look", () => {
       // The projects' far lights come a moment after the rest, all at once: in for one picture and not for the other,
       // they would be all the difference there is.
       const placed = () => page.evaluate((t) => (window.__lap!.to(t), window.__lap!.redraw(), window.__lap!.set().place), NAMED);
-      await expect.poll(placed, { timeout: 30_000 }).toBe("lap-delta");
+      await expect.poll(placed, { timeout: 90_000 }).toBe("lap-delta");
       if (!screen) return;
       await page.evaluate((t) => window.__lap!.to(t), t);
       const held = () => page.evaluate((s) => (window.__lap!.redraw(), window.__lap!.screens()?.[s]), screen);
-      await expect.poll(async () => { const s = await held(); return !!s && s.frames > 0 && s.loaded === s.frames && s.drawn > 0; }, { timeout: 30_000 }).toBe(true);
+      await expect.poll(async () => { const s = await held(); return !!s && s.frames > 0 && s.loaded === s.frames && s.drawn > 0; }, { timeout: 90_000 }).toBe(true);
       await page.waitForTimeout(400);
     };
     const read = () =>
@@ -462,7 +462,7 @@ test.describe("the look", () => {
     await shows();
     const plain = await read();
     await open(page, `&q=med&time=2&fx=tone,${fx}`);
-    await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toEqual(["tone", fx]);
+    await expect.poll(async () => (await look(page)).passes, { timeout: 90_000 }).toEqual(["tone", fx]);
     await shows();
     const with_ = await read();
     // (A pass more rounds its colours once more: a step or two of 255 is no change.)
@@ -531,7 +531,7 @@ test.describe("the look", () => {
     const by = await changes(page, 0.7552, "smoke");
     expect(by.over, JSON.stringify(by)).toBeLessThan(0.002);
     await open(page, "&q=low");
-    await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toContain("smoke");
+    await expect.poll(async () => (await look(page)).passes, { timeout: 90_000 }).toContain("smoke");
   });
 
   test("the pointer, or a finger, scatters the particles, which settle again; held still, nothing does", async ({ page, isMobile }) => {
@@ -616,7 +616,7 @@ test.describe("the look", () => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(String(e)));
     await open(page, "&q=med");
-    await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toEqual(["tone", "bloom", "grain", "vignette", "ao", "dof", "ca", "warp", "liquid", "haze", "smoke", "streaks", "dirt"]);
+    await expect.poll(async () => (await look(page)).passes, { timeout: 90_000 }).toEqual(["tone", "bloom", "grain", "vignette", "ao", "dof", "ca", "warp", "liquid", "haze", "smoke", "streaks", "dirt"]);
     expect((await canvasStats(page)).spread).toBeGreaterThan(20);
     await open(page, "&q=low");
     await page.waitForTimeout(1000);
@@ -651,10 +651,10 @@ test.describe("the look", () => {
     // The depth of field is on, as a visitor sees it: it softens the lamps, and the streaks must still
     // come from them.
     await open(page, "&q=med&fx=tone,bloom,dof");
-    await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toContain("dof");
+    await expect.poll(async () => (await look(page)).passes, { timeout: 90_000 }).toContain("dof");
     const before = await opening();
     await open(page, "&q=med&fx=tone,bloom,dof,streaks");
-    await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toEqual(["tone", "bloom", "dof", "streaks"]);
+    await expect.poll(async () => (await look(page)).passes, { timeout: 90_000 }).toEqual(["tone", "bloom", "dof", "streaks"]);
     const after = await opening();
     // Where the streaks add light: the longest run across, against the longest down. One pixel can lie right at the limit
     // and fall either side of it from one drawing to the next, so a gap of one doesn't end a run.
@@ -806,7 +806,7 @@ test.describe("the look", () => {
       await open(page, `&q=${q}${time ? `&time=${time}` : ""}`);
       if (time) expect(await page.evaluate(() => window.__lap!.time)).toBe(time);
       // Everything that loads after the first frame is in.
-      if (q === "med") await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toContain("streaks");
+      if (q === "med") await expect.poll(async () => (await look(page)).passes, { timeout: 90_000 }).toContain("streaks");
       const failures: string[] = [];
       for (const { stop, beat, t } of PANELS) {
         await goTo(page, t);
@@ -844,9 +844,9 @@ test.describe("the look", () => {
   test("resizing frees the old targets", async ({ page }) => {
     test.slow();
     await open(page, "&q=med");
-    await expect.poll(async () => (await look(page)).passes, { timeout: 20_000 }).toContain("streaks");
+    await expect.poll(async () => (await look(page)).passes, { timeout: 90_000 }).toContain("streaks");
     // Every set's reflections are in, so no texture is still to come.
-    await expect.poll(() => page.evaluate(() => window.__lap!.set().studios), { timeout: 30_000 }).toBe(STUDIOS);
+    await expect.poll(() => page.evaluate(() => window.__lap!.set().studios), { timeout: 90_000 }).toBe(STUDIOS);
     const textures = () => page.evaluate(() => window.__lap!.info().textures);
     const frames = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 100)))));
     await page.setViewportSize({ width: 1440, height: 900 });

@@ -1,9 +1,10 @@
 name: Site
 
-# Every push and pull request runs the checks. A push to main that passes them is published to
+# Every pull request runs the checks, and every push to main. A push to main that passes them is published to
 # GitHub Pages; one that fails leaves the live site as it was.
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -42,15 +43,16 @@ jobs:
         with:
           path: dist
 
-  # The browser tests draw the 3D lap in software, which is slow: ten machines each take a tenth of them.
+  # The browser tests draw the 3D lap in software, which is slow: twenty machines each take a twentieth of
+  # them. Some are half as fast as others: the time each may take leaves room for the slowest.
   browser:
-    name: Browser tests ${{ matrix.part }}/10
+    name: Browser tests ${{ matrix.part }}/20
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
     steps:
       - uses: actions/checkout@v4
 
@@ -68,7 +70,7 @@ jobs:
       - name: Browser tests
         run: |
           npx playwright install --with-deps chromium
-          npm run test:e2e -- --shard=${{ matrix.part }}/10
+          npm run test:e2e -- --shard=${{ matrix.part }}/20
         env:
           CI: true
 

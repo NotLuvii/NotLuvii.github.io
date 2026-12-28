@@ -8,7 +8,7 @@ const FLAGS = "?force3d&q=min&still";
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 700;
 const live = async (page: Page, id: string, flags = FLAGS) => {
   await page.goto(`/${id}.html${flags}`);
-  await page.waitForFunction(() => window.__project?.scene === "ready", null, { timeout: 40_000 });
+  await page.waitForFunction(() => window.__project?.scene === "ready", null, { timeout: 90_000 });
 };
 /** Goes `u` beats in, and waits until the page is there. */
 const at = async (page: Page, u: number) => {

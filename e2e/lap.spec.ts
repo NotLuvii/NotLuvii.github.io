@@ -34,7 +34,7 @@ const toLocal = (page: Page, id: string, local: number) =>
   );
 /** A screen's state, once the screens' chunk is in. */
 const screen = (page: Page, stop: ToolStop) => page.evaluate((stop) => window.__lap!.screens()?.[stop] ?? null, stop);
-const screensIn = (page: Page) => expect.poll(() => page.evaluate(() => window.__lap!.screens() !== null), { timeout: 40_000 }).toBe(true);
+const screensIn = (page: Page) => expect.poll(() => page.evaluate(() => window.__lap!.screens() !== null), { timeout: 90_000 }).toBe(true);
 
 /** The focused control: on screen, and clear of the HUD and the map. Both let the pointer through, so
     elementFromPoint can't see them: this checks by geometry. On phones the map is a solid bar, so its
@@ -301,7 +301,7 @@ test.describe("the running lap", () => {
     page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
     await page.goto(LAP);
     await running(page);
-    await expect.poll(() => page.evaluate(() => ({ props: window.__lap!.props, surfaces: window.__lap!.surfaces })), { timeout: 30_000 }).toEqual({ props: "loaded", surfaces: "loaded" });
+    await expect.poll(() => page.evaluate(() => ({ props: window.__lap!.props, surfaces: window.__lap!.surfaces })), { timeout: 90_000 }).toEqual({ props: "loaded", surfaces: "loaded" });
     expect(await page.evaluate(() => window.__lap!.set())).toMatchObject({ stop: "grid", car: true, open: 0 });
     // The new materials draw: a scroll's frames go by with no shader errors.
     const a = (await lapState(page)).frames;
@@ -316,7 +316,7 @@ test.describe("the running lap", () => {
     await page.route("**/models/car*.glb", (r) => r.fulfill({ status: 404, body: "" }));
     await page.goto(LAP);
     await running(page);
-    await expect.poll(() => page.evaluate(() => window.__lap!.props), { timeout: 15_000 }).toBe("partial");
+    await expect.poll(() => page.evaluate(() => window.__lap!.props), { timeout: 90_000 }).toBe("partial");
     expect(await page.evaluate(() => window.__lap!.set().car)).toBe(false);
     await expect.poll(() => canvasSpread(page)).toBeGreaterThan(20);
     // The paddock's skills, whose lines go to the car's parts, read without it.
@@ -331,7 +331,7 @@ test.describe("the running lap", () => {
     await page.route("**/textures/**", (r) => r.abort());
     await page.goto(LAP);
     await running(page);
-    await expect.poll(() => page.evaluate(() => window.__lap!.surfaces), { timeout: 30_000 }).toBe("partial");
+    await expect.poll(() => page.evaluate(() => window.__lap!.surfaces), { timeout: 90_000 }).toBe("partial");
     const a = (await lapState(page)).frames;
     await page.evaluate(() => scrollBy(0, 800));
     await expect.poll(async () => (await lapState(page)).frames).toBeGreaterThan(a + 3);
@@ -353,7 +353,7 @@ test.describe("the running lap", () => {
   });
 
   test("the recordings play as their chapters pass", async ({ page, request }) => {
-    test.setTimeout(300_000); // about a hundred frames each, a few for every one the software renderer draws
+    test.setTimeout(480_000); // about a hundred frames each, a few for every one the software renderer draws
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto(`${LAP}#f1-simulator`);
@@ -370,7 +370,7 @@ test.describe("the running lap", () => {
       // has, its last rest (the previous tool's reading moment) passes for this one.
       const want = globalT(lap.stops.findIndex((s) => s.id === stop), (w[0] + w[1]) / 2);
       await expect
-        .poll(() => page.evaluate((want) => Math.abs(window.__lap!.target - want) < 1e-3 && window.__lap!.t === window.__lap!.target && window.__lap!.velocity === 0, want), { timeout: 40_000 })
+        .poll(() => page.evaluate((want) => Math.abs(window.__lap!.target - want) < 1e-3 && window.__lap!.t === window.__lap!.target && window.__lap!.velocity === 0, want), { timeout: 90_000 })
         .toBe(true);
       const { local } = chapterAt(await page.evaluate(() => window.__lap!.t));
       const s = (await screen(page, stop))!;
@@ -384,7 +384,7 @@ test.describe("the running lap", () => {
     const manifest = (await (await request.get("/sequences/traffic/manifest.json")).json()) as { desktop: { counts: { car: number; bus: number; truck: number }[] } };
     const totals = manifest.desktop.counts.at(-1);
     await toLocal(page, "vehicle-counter", READING["vehicle-counter"][1] + 0.05);
-    await expect.poll(async () => (await screen(page, "vehicle-counter"))?.counts, { timeout: 40_000 }).toEqual(totals);
+    await expect.poll(async () => (await screen(page, "vehicle-counter"))?.counts, { timeout: 90_000 }).toEqual(totals);
     expect(errors).toEqual([]);
   });
 
@@ -419,18 +419,18 @@ test.describe("the running lap", () => {
     await running(page);
     await settled(page);
     await screensIn(page);
-    await expect.poll(() => page.evaluate(() => window.__lap!.tower() !== null), { timeout: 20_000 }).toBe(true);
+    await expect.poll(() => page.evaluate(() => window.__lap!.tower() !== null), { timeout: 90_000 }).toBe(true);
     const { rows } = (await page.evaluate(() => window.__lap!.tower()))!;
     expect(rows).toEqual(towerRows(result).map((r) => JSON.parse(JSON.stringify(r))));
     const lit = () => page.evaluate(() => window.__lap!.tower()!.lit);
     const w = READING["lap-delta"];
     // Before the window: dark. At its end: every row. Back to its start: dark again.
     await toLocal(page, "lap-delta", w[0] - 0.08);
-    await expect.poll(lit, { timeout: 40_000 }).toBe(0);
+    await expect.poll(lit, { timeout: 90_000 }).toBe(0);
     await toLocal(page, "lap-delta", w[1] + 0.02);
-    await expect.poll(lit, { timeout: 40_000 }).toBe(rows.length);
+    await expect.poll(lit, { timeout: 90_000 }).toBe(rows.length);
     await toLocal(page, "lap-delta", w[0] - 0.08);
-    await expect.poll(lit, { timeout: 40_000 }).toBe(0);
+    await expect.poll(lit, { timeout: 90_000 }).toBe(0);
   });
 
   test("a frame that can't load leaves the screen on the nearest it has", async ({ page }) => {
@@ -448,7 +448,7 @@ test.describe("the running lap", () => {
     const w = READING["f1-simulator"];
     await toLocal(page, "f1-simulator", w[0] + ((w[1] - w[0]) * 21) / 95);
     await expect.poll(async () => { const s = await screen(page, "f1-simulator"); return s ? s.loaded : 0; }, { timeout: 90_000 }).toBe(64);
-    await expect.poll(() => page.evaluate(() => window.__lap!.t === window.__lap!.target && window.__lap!.velocity === 0), { timeout: 40_000 }).toBe(true);
+    await expect.poll(() => page.evaluate(() => window.__lap!.t === window.__lap!.target && window.__lap!.velocity === 0), { timeout: 90_000 }).toBe(true);
     const s = (await screen(page, "f1-simulator"))!;
     const want = frameAt(chapterAt(await page.evaluate(() => window.__lap!.t)).local, w, 96);
     expect(s.drawn).toBeGreaterThan(0);
@@ -462,7 +462,7 @@ test.describe("the running lap", () => {
       test.skip(q === "med" && info.project.name !== "desktop", "the medium tier's caps are for desktops");
       // Every keyframe, each a software-rendered frame with the whole look and world: slow, and it is the
       // counts that matter here, not the time.
-      test.setTimeout(180_000);
+      test.setTimeout(480_000);
       // With the floor's mirror, which draws the scene once more: the car alone is 30 calls, twice.
       const cap = q === "low" ? { calls: 110, triangles: 250_000 } : { calls: 120, triangles: 400_000 };
       // On a desktop a smaller window of the same shape draws the same scene at every keyframe, and sooner.
@@ -490,7 +490,7 @@ test.describe("the running lap", () => {
 
   test("a lap down and back leaks nothing", async ({ page }) => {
     // Two laps and every keyframe twice, in software: slow, and it is the counts that matter, not the time.
-    test.setTimeout(180_000);
+    test.setTimeout(480_000);
     await page.goto(LAP);
     await running(page);
     await settled(page);
@@ -501,7 +501,7 @@ test.describe("the running lap", () => {
       for (const end of [1, 0]) {
         await page.evaluate((end) => scrollTo(0, end ? document.documentElement.scrollHeight : 0), end);
         await expect
-          .poll(() => page.evaluate((end) => Math.abs(window.__lap!.target - end) < 0.01 && window.__lap!.t === window.__lap!.target && window.__lap!.velocity === 0, end), { timeout: 40_000 })
+          .poll(() => page.evaluate((end) => Math.abs(window.__lap!.target - end) < 0.01 && window.__lap!.t === window.__lap!.target && window.__lap!.velocity === 0, end), { timeout: 90_000 })
           .toBe(true);
       }
       for (let k = 0; k < keys; k++) {
@@ -618,14 +618,14 @@ test.describe("the running lap", () => {
     await settled(page);
     if (q === "med")
       await expect
-        .poll(() => page.evaluate(() => window.__lap!.look().passes), { timeout: 20_000 })
+        .poll(() => page.evaluate(() => window.__lap!.look().passes), { timeout: 90_000 })
         .toEqual(["tone", "bloom", "grain", "vignette", "ao", "dof", "ca", "warp", "liquid", "haze", "smoke", "streaks", "dirt"]);
     // The screens too: Sector 1's is in the shot of what its tool does.
     await screensIn(page);
     await toLocal(page, "f1-simulator", 0.5);
-    await expect.poll(async () => (await screen(page, "f1-simulator"))?.drawn ?? 0, { timeout: 40_000 }).toBeGreaterThan(0);
+    await expect.poll(async () => (await screen(page, "f1-simulator"))?.drawn ?? 0, { timeout: 90_000 }).toBeGreaterThan(0);
     // With all its frames in: until then the nearest one that is stands in.
-    await expect.poll(async () => { const s = await screen(page, "f1-simulator"); return !!s && s.loaded === s.frames; }, { timeout: 40_000 }).toBe(true);
+    await expect.poll(async () => { const s = await screen(page, "f1-simulator"); return !!s && s.loaded === s.frames; }, { timeout: 90_000 }).toBe(true);
     await atRest(page);
     const shown = (await screen(page, "f1-simulator"))!;
     await page.evaluate(() => window.__lap!.redraw());
@@ -640,13 +640,13 @@ test.describe("the running lap", () => {
     await page.waitForTimeout(300);
     await expect(page.getByRole("heading", { level: 4, name: chapters[0].headline })).toBeVisible();
     await page.evaluate(() => (window as unknown as { __lose: WEBGL_lose_context }).__lose.restoreContext());
-    await expect.poll(() => canvasSpread(page), { timeout: 20_000 }).toBeGreaterThan(20);
+    await expect.poll(() => canvasSpread(page), { timeout: 90_000 }).toBeGreaterThan(20);
     // The same view as before the loss, give or take a little.
     const after = await canvasStats(page);
     expect(Math.abs(after.mean - before.mean), JSON.stringify({ before, after })).toBeLessThan(before.mean * 0.1 + 2);
     // The screens show their pictures again, at the same frame: nowhere is the view another.
     await expect
-      .poll(async () => { const now = await blocks(page); return Math.max(...now.map((v, i) => Math.abs(v - picture[i]))); }, { timeout: 20_000 })
+      .poll(async () => { const now = await blocks(page); return Math.max(...now.map((v, i) => Math.abs(v - picture[i]))); }, { timeout: 90_000 })
       .toBeLessThan(6);
     expect((await screen(page, "f1-simulator"))!.frame).toBe(shown.frame);
     expect(errors).toEqual([]);
@@ -663,15 +663,15 @@ test.describe("the running lap", () => {
 
   for (const url of [LAP, "/?force3d&q=med&still"]) {
     test(`no frame of the lap compiles a shader or makes a reflection (${url})`, async ({ page }) => {
-      test.setTimeout(180_000);
+      test.setTimeout(480_000);
       // What is compiled doesn't depend on how large the window is.
       await smaller(page);
       await page.goto(url);
       await running(page);
       await settled(page);
       await screensIn(page);
-      if (url !== LAP) await expect.poll(() => page.evaluate(() => window.__lap!.look().passes), { timeout: 20_000 }).toEqual(expect.arrayContaining(["dof", "streaks"]));
-      await expect.poll(() => page.evaluate(() => window.__lap!.set().studios), { timeout: 20_000 }).toBe(STUDIOS);
+      if (url !== LAP) await expect.poll(() => page.evaluate(() => window.__lap!.look().passes), { timeout: 90_000 }).toEqual(expect.arrayContaining(["dof", "streaks"]));
+      await expect.poll(() => page.evaluate(() => window.__lap!.set().studios), { timeout: 90_000 }).toBe(STUDIOS);
       const keys = await page.evaluate(() => window.__lap!.keys.length);
       for (let k = 0; k < keys; k++) {
         await page.evaluate((k) => window.__lap!.jump(k), k);
@@ -682,7 +682,7 @@ test.describe("the running lap", () => {
   }
 
   test("a click on a button partly under the strip still does what it says", async ({ page }) => {
-    test.setTimeout(150_000);
+    test.setTimeout(300_000);
     // Short enough that the panel rolls, and its button starts half covered.
     await page.setViewportSize({ width: 1000, height: 420 });
     await page.goto(LAP);
@@ -840,7 +840,7 @@ test.describe("the running lap", () => {
     await settled(page);
     // The recordings' first pictures too, and the other sets' reflections, made while nothing else runs.
     await screensIn(page);
-    await expect.poll(() => page.evaluate(() => window.__lap!.set().studios), { timeout: 20_000 }).toBe(STUDIOS);
+    await expect.poll(() => page.evaluate(() => window.__lap!.set().studios), { timeout: 90_000 }).toBe(STUDIOS);
     await page.waitForTimeout(1500);
     const a = (await lapState(page)).frames;
     await page.waitForTimeout(500);

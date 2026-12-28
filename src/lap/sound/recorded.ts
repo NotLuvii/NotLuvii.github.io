@@ -1,8 +1,8 @@
 import { AudioProcessor, BufferPlayer, type SchedulableParam } from "@audiorective/core";
 import { among, engineAt, engineCutoff, seamless } from "./engine-mix";
 
-/* What plays from Luvneet's recordings for as long as sound is on: the song, streamed and muffled; the V10's
-   loops, which follow the speed; the garage behind the pit lane and the paddock. */
+/* What plays for as long as sound is on: the song, streamed and muffled; and, from Luvneet's recordings, the V10's
+   loops, which follow the speed, and the garage behind the pit lane and the paddock. */
 
 /** Moves a param towards `to` from wherever it is, in about three times `seconds`. */
 function glide(p: SchedulableParam, now: number, to: number, seconds: number): void {
@@ -21,7 +21,6 @@ export class Song extends AudioProcessor<{ cutoff: SchedulableParam; share: Sche
   private static readonly CROSSED_MS = 1800;
   private readonly _tape: HTMLAudioElement;
   private readonly _out: GainNode;
-  private readonly _send: GainNode;
   private _target: number;
   private _pausing: ReturnType<typeof setTimeout> | undefined;
   private _on = false;
@@ -32,14 +31,12 @@ export class Song extends AudioProcessor<{ cutoff: SchedulableParam; share: Sche
     const first = new BiquadFilterNode(ctx, { type: "lowpass", Q: 0.5, frequency: cutoff });
     const second = new BiquadFilterNode(ctx, { type: "lowpass", Q: 0.9, frequency: cutoff });
     const out = new GainNode(ctx, { gain: 0.6 });
-    const send = new GainNode(ctx, { gain: 0.12 });
     const share = new GainNode(ctx, { gain: there ? 1 : 0 });
     const player = new MediaElementAudioSourceNode(ctx, { mediaElement: tape });
     super(ctx, ({ param }) => ({ params: { cutoff: param({ default: cutoff, bind: first.frequency }), share: param({ default: there ? 1 : 0, bind: share.gain }) } }));
     this._there = there;
     this._tape = tape;
     this._out = out;
-    this._send = send;
     this._second = second;
     this._target = cutoff;
     this.defineGraph(() => [
@@ -47,17 +44,12 @@ export class Song extends AudioProcessor<{ cutoff: SchedulableParam; share: Sche
       [first, second],
       [second, share],
       [share, out],
-      [share, send],
     ]);
   }
   private readonly _second: BiquadFilterNode;
 
   get output(): AudioNode {
     return this._out;
-  }
-  /** What the song sends to the room. */
-  get send(): AudioNode {
-    return this._send;
   }
 
   /** Moves the filters towards `hz`; changes under 1% are let be. */

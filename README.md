@@ -172,20 +172,22 @@ chunk), and browsers only let it start from the visitor's own click, tap or key.
 Every project is a page of its own, and the song goes on from one to the next: its place is kept in the tab as a page
 goes, and the next one starts it there (`src/lap/sound/carry.ts`).
 
-Sounds come from two places. What `src/lap/sound/files/` holds is played from there: a song, streamed and kept
+Everything heard is an MP3 in `src/lap/sound/files/`; nothing makes a sound in code as the page runs. The site's own
+are the `site-*.mp3` there: a song (a slow pad and a soft pulse that go through a chord for each chapter), a whoosh at
+each sector line, the car's thud as it lands from a drop, the scam detector's verdict, each project's screen, the finish,
+its lights and the launch, and very quiet clicks for buttons and sheets. `npm run sounds:site` renders them, with the
+room they ring in, from tones and noise.
+
+Recordings put in that folder play in their place: a song, streamed and kept
 muffled the whole lap (never opened past 1,400 Hz); if there is one, a second song (`music-paddock`) that takes
 over in the paddock and only there, a little more muffled (never past 800 Hz); a V10 whose loops follow the scroll speed, muffled as if through the garage wall (never past 1000 Hz); and recordings for
 the launch, the landing and the garage. `npm run sounds` makes those files from the originals in
-`Documents/Portfolio sounds`, and leaves out any without a line in that folder's `licences.txt`. For whatever isn't
-there, the site makes its own sound.
+`Documents/Portfolio sounds`, and leaves out any without a line in that folder's `licences.txt`. Where there is no
+recording the site's own sound plays; the V10's loops and the garage have none.
 
-That is synthesized in the browser with audiorective (`src/lap/sound/`): a slow pad and a soft
-pulse in each chapter's own chord, through a low-pass filter that each chapter sets (the vehicle
-counter's is the most muffled) and that opens as the scroll speeds up; a whoosh
-at each sector line, the car's thud as it lands from a drop, the scam detector's verdict, each project's screen, the finish, and its lights and
-launch; and very quiet clicks
-for buttons and sheets, all through a generated room. A hidden tab goes quiet; turning sound off stops
-the pulse's clock and suspends the audio. A visitor who chose sound before hears it from their first
+The song goes through a low-pass filter that each chapter sets (the vehicle counter's is the most muffled) and that
+opens as the scroll speeds up. A hidden tab goes quiet; turning sound off pauses
+the song and suspends the audio. A visitor who chose sound before hears it from their first
 gesture the browser counts (the end of a tap, a click, any key but a modifier or Escape). If the browser
 has no Web Audio, or anything in the sound fails, the toggle turns off and the lap carries on.
 `node tools/sound-tour.mjs <baseURL> <outDir>` records the sound of one steady lap to `sound-tour.webm`.
@@ -297,15 +299,15 @@ node tools/record-apps.mjs traffic ../Traffic-Detection/report
 | `assets/archivo-*` in the build | The typeface, [Archivo](https://github.com/Omnibus-Type/Archivo), bundled from Fontsource | Archivo by Omnibus-Type | OFL-1.1 |
 | `public/favicon.*`, `public/apple-touch-icon.png`, `public/og.jpg` | The icon and the image link previews show: a racing line, and a frame of the lap (`npm run brand`) | Made for this site; the frame, like the screenshots in `docs/screenshots/`, shows the race car above | Luvneet's own; the car CC BY 4.0 |
 | `public/projects/` | The picture each project's page opens on, and the one its link previews show (`node tools/stills.mjs`) | Made for this site; each shows the race car above | Luvneet's own; the car CC BY 4.0 |
+| `src/lap/sound/files/`: `site-music.mp3`, `site-sector.mp3`, `site-verdict.mp3`, `site-screen.mp3`, `site-finish.mp3`, `site-light.mp3`, `site-launch.mp3`, `site-landing.mp3`, `site-click.mp3`, `site-open.mp3`, `site-close.mp3` | The music, the lap's moments and the interface's clicks, rendered from tones and noise by `npm run sounds:site`; no recording is in them | Made for this site | Luvneet's own |
 | `assets/basis_transcoder-*` in the build | The Basis Universal transcoder that decodes the KTX2 surfaces, bundled from three.js by the build | Binomial LLC | Apache-2.0 |
 
 Libraries: [three.js](https://threejs.org) (MIT) and [GSAP](https://gsap.com) (GSAP's standard
 "no charge" licence) on the site, and meshoptimizer's decoder (MIT) by Arseny Kapoulkine,
 which visitors download with the models; glTF Transform and the meshoptimizer encoder (MIT) at build time only.
 The lap's sound, downloaded only by a visitor who turns it on: [audiorective](https://www.npmjs.com/package/@audiorective/core)
-(`@audiorective/core` and `@audiorective/clock`, MIT) with its dependencies alien-signals (MIT) and immer (MIT). Every sound
-is synthesized in the browser for now, so there are no audio files to license. The tool that prepares recordings
-(`npm run sounds`) encodes them with [lamejs](https://www.npmjs.com/package/@breezystack/lamejs) (LGPL-3.0), at build time only.
+(`@audiorective/core`, MIT) with its dependencies alien-signals (MIT) and immer (MIT). The tools that make the MP3s
+(`npm run sounds:site` and `npm run sounds`) encode them with [lamejs](https://www.npmjs.com/package/@breezystack/lamejs) (LGPL-3.0), at build time only.
 
 The race car: this work is based on
 ["2004 Ferrari F2004"](https://sketchfab.com/3d-models/2004-ferrari-f2004-827e64acecba4f008759ae30a5bfeecc) by

@@ -17,6 +17,7 @@
     "brand": "node tools/brand.mjs",
     "bodylines": "node tools/bodylines.mjs",
     "sounds": "node tools/sounds.mjs",
+    "sounds:site": "node tools/site-sounds.mjs",
     "textures": "node tools/textures.mjs"
   },
   "devDependencies": {
@@ -35,7 +36,6 @@
     "vitest": "^3.2.7"
   },
   "dependencies": {
-    "@audiorective/clock": "2.3.2",
     "@audiorective/core": "2.3.2",
     "@fontsource-variable/archivo": "5.3.1",
     "gsap": "^3.15.0",

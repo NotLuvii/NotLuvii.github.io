@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { SOUNDS } from "../src/lap/sound/files";
+import { SITE_SOUNDS, SOUNDS } from "../src/lap/sound/files";
 import { apart, level, mp3, plan, SPECS } from "../tools/sounds.mjs";
 
 describe("npm run sounds", () => {
@@ -46,9 +46,27 @@ describe("npm run sounds", () => {
     expect(out.length).toBeLessThan(15000);
   });
 
+  it("leaves the site's own sounds alone: they aren't among its names", () => {
+    for (const n of SITE_SOUNDS) expect(Object.keys(SPECS)).not.toContain(n);
+  });
+
   it("every recording on the site is credited in the README", () => {
     const dir = "src/lap/sound/files";
     const readme = readFileSync("README.md", "utf8");
     for (const f of existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".mp3")) : []) expect(readme, f).toContain(`\`${f}\``);
+  });
+});
+
+describe("the site's own sounds", () => {
+  it("are all there, each an MP3", () => {
+    for (const n of SITE_SOUNDS) {
+      const file = readFileSync(`src/lap/sound/files/${n}.mp3`);
+      expect([file[0], file[1] & 0xe0], n).toEqual([0xff, 0xe0]);
+    }
+  });
+
+  it("are all there is: nothing on the page makes a sound in code", () => {
+    const dir = "src/lap/sound";
+    for (const f of readdirSync(dir).filter((f) => f.endsWith(".ts"))) expect(readFileSync(`${dir}/${f}`, "utf8"), f).not.toMatch(/Oscillator|ConstantSource|PeriodicWave|Convolver|Math\.random|rng\(/);
   });
 });

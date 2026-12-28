@@ -189,7 +189,7 @@ function boot() {
   let partsIn!: () => void;
   let settledIn = false;
   const loader = mountLoader(document, { progress: () => queue?.progress().first ?? 0, settled: new Promise((r) => (partsIn = r)), firstFrame: new Promise((r) => (firstFrame = r)) });
-  const sound = mountSound(document, { tier, load: () => import("../sound/sound"), songs: { lap: SONG }, ask: loader.gone });
+  const sound = mountSound(document, { load: () => import("../sound/sound"), songs: { lap: SONG }, ask: loader.gone });
 
   const base = import.meta.env.BASE_URL;
   const reel = createReelStage(id, base);

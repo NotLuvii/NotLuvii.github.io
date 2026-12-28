@@ -271,7 +271,7 @@ function boot() {
   });
   const finale = createFinale(document.querySelector<HTMLElement>(".stop-contact .panel")!);
   // Sound is off until the visitor chooses it; its code loads only once they do.
-  const sound = mountSound(document, { tier, load: () => import("./sound/sound"), songs: { lap: SONG, paddock: PADDOCK_SONG }, ask: loader.gone });
+  const sound = mountSound(document, { load: () => import("./sound/sound"), songs: { lap: SONG, paddock: PADDOCK_SONG }, ask: loader.gone });
   mountIntro(document, { progress: () => queue?.progress().first ?? 0, ready: loader.ready });
   // Read as each frame ends: a reflection made between frames is no part of either.
   let drawn = { calls: 0, triangles: 0 };

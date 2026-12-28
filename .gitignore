@@ -12,8 +12,9 @@ art/*.zip
 art/source/
 
 # Recordings put in by `npm run sounds`: nothing is added here until its licence allows it on a public site (then
-# `git add -f` it, with a row in the README's credits)
-src/lap/sound/files/
+# `git add -f` it, with a row in the README's credits). The site's own sounds (`npm run sounds:site`) are in.
+src/lap/sound/files/*
+!src/lap/sound/files/site-*.mp3
 
 # Working notes and pictures, kept on this computer
 .superpowers/

@@ -1,4 +1,3 @@
-import type { Tier } from "../tier";
 import { leavePlace, takePlace } from "./carry";
 import { readChoice, writeChoice, type Choice } from "./choice";
 import type { Director, Sound, Tapes } from "./sound";
@@ -10,10 +9,11 @@ export type SoundDebug = {
   /** AudioContexts made this visit (one at most), and sets of music built in them (one at most). */
   contexts: number;
   pads: number;
-  /** The music's filter cutoff as playing (Hz), and its chord (MIDI notes). */
+  /** The music's filter cutoff as playing (Hz). */
   cutoff: number;
-  chord: number[];
-  /** Which of Luvneet's songs is heard, if they are there. */
+  /** Every sound's file has come, or can't. */
+  ready: boolean;
+  /** Which of the songs is heard. */
   track: Sound["track"];
   /** Moments sounded this visit, by name. */
   cues: Record<string, number>;
@@ -65,8 +65,8 @@ function activates(e: Event): boolean {
     the lap: any fault turns sound off and says so. The startup screen asks every time; past it, or on a link into
     the lap, what was chosen before stands, and only a first visit is asked. The card waits for `ask` (the
     loader, whose place it takes). */
-export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promise<SoundModule>; songs?: { lap?: string; paddock?: string }; ask: Promise<void> }): SoundSwitch {
-  const debug: SoundDebug = { choice: "unset", state: "none", contexts: 0, pads: 0, cutoff: 0, chord: [], track: null, cues: {}, level: 0, peak: 0, peakMax: 0, voices: 0 };
+export function mountSound(doc: Document, opts: { load: () => Promise<SoundModule>; songs?: { lap?: string; paddock?: string }; ask: Promise<void> }): SoundSwitch {
+  const debug: SoundDebug = { choice: "unset", state: "none", contexts: 0, pads: 0, cutoff: 0, ready: false, track: null, cues: {}, level: 0, peak: 0, peakMax: 0, voices: 0 };
   const toggle = doc.querySelector<HTMLButtonElement>("[data-sound]");
   const card = doc.querySelector<HTMLElement>("[data-entry]");
   const store = storage();
@@ -179,7 +179,7 @@ export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promis
       if (mine !== seq || !want || !ctx) return refresh();
       try {
         if (!sound) {
-          sound = m.createSound(ctx, opts.tier, tapes);
+          sound = m.createSound(ctx, tapes);
           director = m.createDirector(sound);
           debug.pads++;
         }
@@ -327,7 +327,7 @@ export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promis
       keep();
     }).observe(doc.documentElement, { attributeFilter: ["data-intro"] });
   toggle?.addEventListener("click", () => choose(toggle.getAttribute("aria-pressed") === "true" ? "off" : "on"));
-  // A hidden tab goes quiet, its pulse's clock stopped; it plays again when it comes back, if sound is
+  // A hidden tab goes quiet, its song paused; it plays again when it comes back, if sound is
   // still on.
   doc.addEventListener("visibilitychange", () => {
     if (!ctx) return;
@@ -365,11 +365,13 @@ export function mountSound(doc: Document, opts: { tier: Tier; load: () => Promis
       debug.peak = peak;
       debug.peakMax = Math.max(debug.peakMax, peak);
       debug.cutoff = sound.cutoffHz;
-      debug.chord = sound.chord;
       debug.track = sound.track;
       debug.voices = sound.voices;
     }
-    if (sound) debug.cues = { ...sound.counts };
+    if (sound) {
+      debug.cues = { ...sound.counts };
+      debug.ready = sound.ready;
+    }
   }
 
   let readAt = 0;

@@ -3,17 +3,16 @@ import { lap } from "../src/content";
 import { globalT, type StopId } from "../src/lap/chapters";
 import { WARP } from "../src/lap/look/warp";
 import { ambienceAt, among, engineAt, engineCutoff, seamless } from "../src/lap/sound/engine-mix";
-import { SOUNDS, soundName, sampleFor } from "../src/lap/sound/files";
-import { cutoffAt, paddockCutoff, SONG_TOP, songCutoffAt } from "../src/lap/sound/mix";
+import { LEVELS, SITE_SOUNDS, SOUNDS, soundName, sampleFor } from "../src/lap/sound/files";
+import { paddockCutoff, SONG_TOP, songCutoffAt } from "../src/lap/sound/mix";
 
-describe("Luvneet's own song", () => {
+describe("the song", () => {
   it("is muffled the whole lap, however fast the scroll, and at the finish too", () => {
     for (let k = 0; k <= 1000; k++)
       for (const v of [0, WARP.fullSpeed / 3, WARP.fullSpeed, 20 * WARP.fullSpeed]) {
         const hz = songCutoffAt(k / 1000, v);
         expect(hz).toBeLessThanOrEqual(SONG_TOP);
         expect(hz).toBeGreaterThan(300);
-        expect(hz).toBeLessThanOrEqual(cutoffAt(k / 1000, v));
       }
     expect(SONG_TOP).toBeLessThanOrEqual(1500);
   });
@@ -114,15 +113,25 @@ describe("the files", () => {
   it("are known by the names in the folder's note", () => {
     expect([...SOUNDS]).toEqual(["music", "music-paddock", "v10-idle", "v10-low", "v10-high", "v10-launch", "car-drop", "wheel-gun", "air-jack", "garage", "pass-by"]);
     expect(soundName("./files/v10-low.mp3")).toBe("v10-low");
+    expect(soundName("./files/site-sector.mp3")).toBe("site-sector");
     expect(soundName("./files/holiday.mp3")).toBeUndefined();
   });
 
-  it("stand in for the moments the site otherwise makes itself", () => {
-    expect(sampleFor("launch", 0)).toBe("v10-launch");
-    expect(sampleFor("drop", 0)).toBe("car-drop");
-    expect(sampleFor("garage", 0)).toBe("air-jack");
-    expect(sampleFor("garage", 1)).toBe("wheel-gun");
-    expect(sampleFor("finish", 0)).toBe("pass-by");
-    for (const cue of ["light", "verdict", "sector"] as const) expect(sampleFor(cue, 0)).toBeUndefined();
+  it("a recording plays in place of the site's own sound, where it is there", () => {
+    const all = () => true;
+    expect(sampleFor("launch", 0, all)).toBe("v10-launch");
+    expect(sampleFor("drop", 0, all)).toBe("car-drop");
+    expect(sampleFor("garage", 0, all)).toBe("air-jack");
+    expect(sampleFor("garage", 1, all)).toBe("wheel-gun");
+    expect(sampleFor("finish", 0, all)).toBe("pass-by");
+  });
+
+  it("every moment has a file of the site's own", () => {
+    const none = (n: string) => n.startsWith("site-");
+    for (const cue of ["sector", "verdict", "garage", "finish", "light", "launch", "drop"] as const) {
+      const name = sampleFor(cue, 0, none);
+      expect(SITE_SOUNDS, cue).toContain(name);
+      expect(LEVELS[name!], cue).toBeGreaterThan(0);
+    }
   });
 });

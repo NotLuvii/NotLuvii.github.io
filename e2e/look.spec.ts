@@ -157,16 +157,23 @@ test.describe("the look", () => {
     const seen: Record<string, { hue: number; mean: number; black: number }> = {};
     for (const [i, { id }] of lap.stops.entries()) {
       const at = globalT(i, 0.25);
-      const f = await frame(page, keys.reduce((best, v, k) => (Math.abs(v - at) < Math.abs(keys[best] - at) ? k : best), 0));
+      const k = keys.reduce((best, v, j) => (Math.abs(v - at) < Math.abs(keys[best] - at) ? j : best), 0);
+      await frame(page, k);
+      // The whole picture: the smoke, and a project's far lights, come after the rest.
+      await expect
+        .poll(() => page.evaluate((far) => window.__lap!.look().passes.includes("smoke") && (!far || !!window.__lap!.set().place), !["grid", "paddock", "contact"].includes(id)), { timeout: 30_000 })
+        .toBe(true);
+      const f = await frame(page, k);
       seen[id] = { hue: Math.round(f.hue), mean: Math.round(f.mean * 1000) / 1000, black: Math.round(f.black * 100) / 100 };
       const want = HUES[id];
       if (want) {
         const inside = want[0] < want[1] ? f.hue >= want[0] && f.hue <= want[1] : f.hue >= want[0] || f.hue <= want[1];
         expect(inside, `${id}: ${JSON.stringify(seen)}`).toBe(true);
       }
-      // The colour is in the lights alone: behind them, most of the picture is black. The paddock is white.
+      // The colour is in the lights and the smoke they fall through: between them the picture is black, a fifth of it at
+      // the least (Luvneet's choice, with the smoke in). The paddock is white.
       if (id === "paddock") expect(f.mean, JSON.stringify(seen)).toBeGreaterThan(0.6);
-      else expect(f.black, `${id}: ${JSON.stringify(seen)}`).toBeGreaterThan(0.45);
+      else expect(f.black, `${id}: ${JSON.stringify(seen)}`).toBeGreaterThan(0.2);
       // But never empty.
       expect(f.mean, `${id}: ${JSON.stringify(seen)}`).toBeGreaterThan(0.015);
     }

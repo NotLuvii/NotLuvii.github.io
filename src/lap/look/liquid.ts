@@ -110,7 +110,8 @@ export function createLiquid(): Liquid {
       }
       is = at;
       was ??= at;
-      quiet = moved || clicked ? 0 : quiet + dt;
+      // In the water's own time, which a frame longer than its steps holds back: its rings always get where they are going.
+      quiet = moved || clicked ? 0 : quiet + Math.min(dt, LIQUID.most * LIQUID.step);
     },
     draw() {
       // Too soon for a step: the way it went, and its click, wait for the next one.

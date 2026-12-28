@@ -98,6 +98,21 @@ describe("the water behind the pointer", () => {
     expect(end[0]).toBeCloseTo(0.7, 2);
     expect(Math.abs(steps - 1 / LIQUID.step)).toBeLessThanOrEqual(2);
   });
+  it("is not let go before its rings have gone out, however few frames a busy computer draws", () => {
+    for (const fps of [5, 12, 60]) {
+      const liquid = createLiquid();
+      liquid.splash();
+      let steps = 0;
+      for (let i = 0; i < fps * 40; i++) {
+        liquid.step([0.5, 0.5], 1.6, 1 / fps);
+        if (!liquid.alive) break;
+        liquid.draw();
+        steps += liquid.steps;
+      }
+      expect(steps * LIQUID.step, `${fps} fps`).toBeCloseTo(LIQUID.lasts, 0);
+      expect(liquid.alive).toBe(false);
+    }
+  });
   it("never runs away: a ring crosses less than a cell in a step", () => {
     // The wave equation on these nine cells holds while (speed · step · cells)² · 16/3 stays under 4.
     expect((LIQUID.speed * LIQUID.step * LIQUID.cells) ** 2 * (16 / 3)).toBeLessThan(3);

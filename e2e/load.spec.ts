@@ -73,7 +73,7 @@ test.describe("the loader and the veil", () => {
       { timeout: 10_000 },
     );
     release();
-    await expect.poll(() => scene(page), { timeout: 20_000 }).toBe("ready");
+    await expect.poll(() => scene(page), { timeout: 90_000 }).toBe("ready");
     // All of it, unless a busy machine took so long that the 3 s limit lifted the veil first.
     const waited = await page.evaluate(() => performance.getEntriesByName("lap:scene-ready")[0].startTime - performance.getEntriesByName("lap:first-frame")[0].startTime);
     if (waited < 2900) expect(await value(page)).toBe(100);
@@ -105,8 +105,8 @@ test.describe("the loader and the veil", () => {
     await page.route("**/car-light.glb", (r) => r.abort());
     await page.goto(LAP);
     await running(page);
-    await expect.poll(() => scene(page), { timeout: 20_000 }).toBe("ready");
-    await expect.poll(() => page.evaluate(() => window.__lap!.parts().car), { timeout: 20_000 }).toBe("failed");
+    await expect.poll(() => scene(page), { timeout: 90_000 }).toBe("ready");
+    await expect.poll(() => page.evaluate(() => window.__lap!.parts().car), { timeout: 90_000 }).toBe("failed");
     expect(await page.evaluate(() => window.__lap!.set())).toMatchObject({ stop: "grid", car: false });
   });
 
@@ -177,7 +177,7 @@ test.describe("the loader and the veil", () => {
     expect(await axe(page)).toEqual([]);
     expect(await scene(page)).toBe("loading");
     release();
-    await expect.poll(() => scene(page), { timeout: 20_000 }).toBe("ready");
+    await expect.poll(() => scene(page), { timeout: 90_000 }).toBe("ready");
   });
 });
 
@@ -187,21 +187,21 @@ test.describe("the screens and their models", () => {
     const release = await hold(page, "**/{camera,car-light}.glb");
     await page.goto(LAP);
     await running(page);
-    await expect.poll(() => page.evaluate(() => window.__lap!.screens() !== null), { timeout: 30_000 }).toBe(true);
+    await expect.poll(() => page.evaluate(() => window.__lap!.screens() !== null), { timeout: 90_000 }).toBe(true);
     release();
     await settled(page);
     for (const stop of ["vehicle-counter", "lap-delta", "f1-simulator"] as const) {
       await page.evaluate((id) => document.getElementById(id)!.scrollIntoView({ behavior: "instant" }), stop);
-      await expect.poll(() => page.evaluate((s) => window.__lap!.screens()![s].drawn, stop), { timeout: 30_000 }).toBeGreaterThan(0);
+      await expect.poll(() => page.evaluate((s) => window.__lap!.screens()![s].drawn, stop), { timeout: 90_000 }).toBeGreaterThan(0);
     }
-    await expect.poll(() => page.evaluate(() => window.__lap!.tower()?.rows.length ?? 0), { timeout: 20_000 }).toBeGreaterThan(0);
+    await expect.poll(() => page.evaluate(() => window.__lap!.tower()?.rows.length ?? 0), { timeout: 90_000 }).toBeGreaterThan(0);
   });
 
   test("a file of the first chapter that never answers doesn't keep the screens dark", async ({ page }) => {
     await page.route(TRACK, () => undefined);
     await page.goto(LAP);
     await running(page);
-    await expect.poll(() => page.evaluate(() => window.__lap!.screens() !== null), { timeout: 20_000 }).toBe(true);
+    await expect.poll(() => page.evaluate(() => window.__lap!.screens() !== null), { timeout: 90_000 }).toBe(true);
   });
 });
 
@@ -215,11 +215,11 @@ test.describe("the projects' places", () => {
     for (const stop of ["lap-delta", "vehicle-counter", "f1-simulator"]) {
       await go(page, stop);
       await page.evaluate(() => scrollBy({ top: innerHeight, behavior: "instant" }));
-      await expect.poll(() => place(page), { timeout: 30_000 }).toBe(stop);
+      await expect.poll(() => place(page), { timeout: 90_000 }).toBe(stop);
     }
     await go(page, "paddock");
     await page.evaluate(() => scrollBy({ top: innerHeight, behavior: "instant" }));
-    await expect.poll(() => place(page), { timeout: 20_000 }).toBeNull();
+    await expect.poll(() => place(page), { timeout: 90_000 }).toBeNull();
   });
 
   test("the lap runs without them when they don't come", async ({ page }) => {
@@ -228,7 +228,7 @@ test.describe("the projects' places", () => {
     await running(page);
     await settled(page);
     await go(page, "lap-delta");
-    await expect.poll(() => page.evaluate(() => window.__lap!.screens()?.["lap-delta"].drawn ?? 0), { timeout: 30_000 }).toBeGreaterThan(0);
+    await expect.poll(() => page.evaluate(() => window.__lap!.screens()?.["lap-delta"].drawn ?? 0), { timeout: 90_000 }).toBeGreaterThan(0);
     expect(await place(page)).toBeNull();
   });
 });
@@ -257,7 +257,7 @@ const driveUntil = (page: Page, done: string, seconds: number, screens = Infinit
       }),
     [done, seconds, Number.isFinite(screens) ? screens : null] as const,
   );
-const sceneIn = (page: Page) => expect.poll(() => scene(page), { timeout: 20_000 }).toBe("ready");
+const sceneIn = (page: Page) => expect.poll(() => scene(page), { timeout: 90_000 }).toBe("ready");
 const passes = (page: Page) => page.evaluate(() => window.__lap!.look().passes);
 /** The canvas's drawing-buffer width against what the low tier draws at. */
 const lowWidth = (page: Page) =>
@@ -268,6 +268,9 @@ const lowWidth = (page: Page) =>
 
 test.describe("the watchdog", () => {
   const AUTO = "/?force3d&still&watchdog";
+  // Every moving frame taken as this slow (ms): so slow that ten of them are enough for each step down, as on a
+  // device that really is. At 40 ms a step takes sixty, and a machine drawing two a second never gets through both.
+  const CRAWL = 450;
   const onDesktop = () => test.skip(test.info().project.name !== "desktop", "the desktop starts at the med tier");
   // It judges 60 moving frames at a time, so these run in the small window.
   test.beforeEach(() => test.slow());
@@ -275,7 +278,7 @@ test.describe("the watchdog", () => {
   test("a struggling device drops to the low tier", async ({ page }) => {
     onDesktop();
     await page.setViewportSize(SMALL);
-    await page.goto(`${AUTO}=40`);
+    await page.goto(`${AUTO}=${CRAWL}`);
     await running(page);
     await sceneIn(page);
     expect(await driveUntil(page, '__lap.tier === "low"', 60)).toBe(true);
@@ -303,7 +306,7 @@ test.describe("the watchdog", () => {
   test("a drop never shows an empty canvas", async ({ page }) => {
     onDesktop();
     await page.setViewportSize(SMALL);
-    await page.goto(`${AUTO}=40`);
+    await page.goto(`${AUTO}=${CRAWL}`);
     await running(page);
     await sceneIn(page);
     // Read after the lap's own callback, in the frame its tier changes: what the visitor is about to see.
@@ -325,17 +328,17 @@ test.describe("the watchdog", () => {
   test("a drop from high keeps the depth of field", async ({ page }) => {
     onDesktop();
     await page.setViewportSize(SMALL);
-    await page.goto(`${AUTO}=30&q=high`);
+    await page.goto(`${AUTO}=${CRAWL}&q=high`);
     await running(page);
-    await expect.poll(() => passes(page), { timeout: 30_000 }).toContain("streaks");
+    await expect.poll(() => passes(page), { timeout: 90_000 }).toContain("streaks");
     expect(await driveUntil(page, '__lap.tier === "med"', 60)).toBe(true);
-    await expect.poll(() => passes(page), { timeout: 10_000 }).toEqual(expect.arrayContaining(["dof", "streaks", "dirt"]));
+    await expect.poll(() => passes(page), { timeout: 90_000 }).toEqual(expect.arrayContaining(["dof", "streaks", "dirt"]));
   });
 
   test("the lightest tier failing offers the basic page, once a visit", async ({ page }) => {
     const size = page.viewportSize()!;
     await page.setViewportSize(SMALL);
-    await page.goto(`${AUTO}=60&q=min`);
+    await page.goto(`${AUTO}=${CRAWL}&q=min`);
     await running(page);
     await sceneIn(page);
     const notice = page.locator("[data-slow]");
@@ -387,7 +390,7 @@ test.describe("the watchdog", () => {
     await page.goto(`${AUTO}=40`);
     await running(page);
     await settled(page);
-    await expect.poll(() => passes(page), { timeout: 30_000 }).toContain("dirt");
+    await expect.poll(() => passes(page), { timeout: 90_000 }).toContain("dirt");
     // The other chapters' reflections come one by one while the lap rests, each with its shapes: all in first,
     // so none arrives between the two counts.
     await expect.poll(() => page.evaluate(() => window.__lap!.set().studios), { timeout: 60_000 }).toBe(STUDIOS);

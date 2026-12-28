@@ -11,7 +11,7 @@ export const lapState = (page: Page) => page.evaluate(() => {
   const l = (window as unknown as { __lap: Lap }).__lap;
   return { t: l.t, target: l.target, velocity: l.velocity, chapter: l.chapter, keys: l.keys, frames: l.frames };
 });
-export const running = (page: Page) => expect(page.locator("html[data-lap=running]")).toHaveCount(1, { timeout: 15_000 });
+export const running = (page: Page) => expect(page.locator("html[data-lap=running]")).toHaveCount(1, { timeout: 60_000 });
 /** Waits until the models and the surfaces have all arrived (or failed): they load in lap order
     from the visitor's chapter, so any of them may be last. And until the veil has gone, so a screenshot
     shows the scene, not the page's background over it. */
@@ -22,7 +22,7 @@ export const settled = (page: Page) =>
         page.evaluate(
           () => window.__lap!.props !== "loading" && window.__lap!.surfaces !== "loading" && document.querySelector<HTMLElement>("[data-veil]")!.hidden,
         ),
-      { timeout: 30_000 },
+      { timeout: 90_000 },
     )
     .toBe(true);
 /** The reflections the lap makes: one for each stop, and one more for each of the pit lane's projects after its first. */

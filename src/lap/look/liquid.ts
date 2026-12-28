@@ -36,6 +36,8 @@ export const LIQUID = {
   /** How long after the pointer's last push it is worth drawing (s), the last `fades` of which it is let go level. */
   lasts: 2.9,
   fades: 1,
+  /** On a computer that draws only a few frames a second its water runs slow: it is at rest after so long (s) all the same. */
+  longest: 15,
 };
 
 export type Liquid = {
@@ -110,8 +112,9 @@ export function createLiquid(): Liquid {
       }
       is = at;
       was ??= at;
-      // In the water's own time, which a frame longer than its steps holds back: its rings always get where they are going.
-      quiet = moved || clicked ? 0 : quiet + Math.min(dt, LIQUID.most * LIQUID.step);
+      // In the water's own time, which a frame longer than its steps holds back, so that its rings get where they are going;
+      // but not without end where every frame is far longer.
+      quiet = moved || clicked ? 0 : quiet + Math.max(Math.min(dt, LIQUID.most * LIQUID.step), (dt * LIQUID.lasts) / LIQUID.longest);
     },
     draw() {
       // Too soon for a step: the way it went, and its click, wait for the next one.

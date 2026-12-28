@@ -113,6 +113,23 @@ describe("the water behind the pointer", () => {
       expect(liquid.alive).toBe(false);
     }
   });
+  it("comes to rest in a while the visitor can wait, on the slowest computer too, its rings well on their way", () => {
+    for (const fps of [1.5, 2, 3, 5]) {
+      const liquid = createLiquid();
+      liquid.splash();
+      let [steps, real] = [0, 0];
+      while (real < 120) {
+        real += 1 / fps;
+        liquid.step([0.5, 0.5], 1.6, 1 / fps);
+        if (!liquid.alive) break;
+        liquid.draw();
+        steps += liquid.steps;
+      }
+      expect(real, `${fps} fps`).toBeLessThan(LIQUID.longest + 2.5 / fps);
+      // Out to a fifth of the picture's height, at the least.
+      expect(steps * LIQUID.step * LIQUID.speed, `${fps} fps`).toBeGreaterThan(0.2);
+    }
+  });
   it("never runs away: a ring crosses less than a cell in a step", () => {
     // The wave equation on these nine cells holds while (speed · step · cells)² · 16/3 stays under 4.
     expect((LIQUID.speed * LIQUID.step * LIQUID.cells) ** 2 * (16 / 3)).toBeLessThan(3);

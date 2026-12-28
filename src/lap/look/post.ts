@@ -68,6 +68,8 @@ export type Post = {
   /** The lens dirt, which arrives with the streaks' chunk: it brightens the bloom and streaks where it lies. */
   setDirt(texture: Texture): void;
   dispose(): void;
+  /** How high the water behind the pointer stands at a place (0–1 across and up). For the tests. */
+  water(at: readonly [number, number]): number;
   /** What actually runs, in order. */
   readonly passes: FxName[];
   /** Where the scene draws: the look's half-float target, or the screen (null). Shaders are compiled for it. */
@@ -133,6 +135,7 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
 
   return {
     target: sceneTarget,
+    water: (at) => liquid?.height(renderer, at) ?? 0,
     get passes() {
       return ALL_FX.filter((n) => passes.includes(n) || lazy.some((p) => p.name === n) || (n === "dirt" && dirt !== undefined));
     },
@@ -144,7 +147,7 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
         else liquid.rest();
         u.tLiquid.value = liquid.texture;
         u.uCell.value.copy(liquid.cell);
-        u.uLiquid.value = alive ? 1 : 0;
+        u.uLiquid.value = alive ? f.liquid!.seen : 0;
       }
       const pages = f.leaves?.length ? f.leaves : undefined;
       if (pages) {
@@ -276,6 +279,7 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
 function plain(renderer: WebGLRenderer): Post {
   return {
     passes: [],
+    water: () => 0,
     target: null,
     render(scene, camera) {
       renderer.setRenderTarget(null);

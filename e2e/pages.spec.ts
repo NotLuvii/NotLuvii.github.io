@@ -217,3 +217,42 @@ test.describe("where the browser can draw a page into a canvas", () => {
     }
   });
 });
+
+test("the trail ripples: a click's rings go out to where the pointer never was, later the further, and the water comes to rest", async ({ page }) => {
+  test.skip(isPhone(page), "a pointer that hovers");
+  test.slow();
+  await page.goto(`${LAP}&q=med&fx=tone,liquid`);
+  await settled(page);
+  await page.mouse.move(720, 400);
+  await expect.poll(() => page.evaluate(() => window.__lap!.look().liquid), { timeout: 30_000 }).toBe(false);
+  // Pressed and held: let go, it would open what is there.
+  await page.mouse.down();
+  // Frame by frame: when the ring comes by each place, and how high it stands there. In heights of the window from the pointer, all round it.
+  const { came, most, last } = await page.evaluate(async () => {
+    const L = window.__lap!;
+    const places = [[0.06, 0], [0.15, 0], [0, 0.15], [-0.15, 0], [0, -0.15]];
+    const came = places.map(() => Infinity);
+    const most = places.map(() => 0);
+    let [last, water] = [1, 0];
+    for (let frame = 0; !frame || water < 3; frame++) {
+      await new Promise(requestAnimationFrame);
+      water = L.look().liquid || frame < 10 ? 0 : water + 1;
+      last = 0;
+      places.forEach(([x, y], i) => {
+        const h = Math.abs(L.water((720 + x * innerHeight) / innerWidth, (400 + y * innerHeight) / innerHeight));
+        most[i] = Math.max(most[i], h);
+        last = Math.max(last, h);
+        if (h > 0.02) came[i] = Math.min(came[i], frame);
+      });
+    }
+    return { came, most, last };
+  });
+  const seen = JSON.stringify({ came, most, last });
+  // A ring, not a splash to one side: it comes to all four places about as far off, and to the near one first.
+  for (const m of most) expect(m, seen).toBeGreaterThan(0.02);
+  for (const c of came.slice(1)) {
+    expect(c, seen).toBeGreaterThan(came[0]);
+    expect(Math.abs(c - came[1]), seen).toBeLessThanOrEqual(3);
+  }
+  expect(last, seen).toBe(0);
+});

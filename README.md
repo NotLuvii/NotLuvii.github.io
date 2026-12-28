@@ -97,13 +97,13 @@ There are two pages, and each links to the other:
   point at the choice; tabbing into the page or using the scroll bar goes past it. A link into the lap goes
   straight there (`src/lap/intro.ts`).
 - **The pointer.** With a mouse, a dot and a lagging ring stand in for the system's pointer once the lap is in,
-  which grows over what can be pressed (`src/lap/cursor.ts`). What it trails can't be seen itself: a liquid that flows,
-  thins into drops and dries, and only bends the picture behind it (`src/lap/look/liquid.ts`, not on the two light
-  tiers). Text boxes and dialogs keep the system's pointer.
+  which grows over what can be pressed (`src/lap/cursor.ts`). It moves over water that can't be seen itself: its wake
+  and a click's rings go out, cross and come to rest, and only bend the picture behind them (`src/lap/look/liquid.ts`,
+  not on the two light tiers). Text boxes and dialogs keep the system's pointer.
 - **Pages in 3D.** On a wide screen the words stand turned in the room, lean a little with the mouse and the scroll, and
   fly past the lens as the next ones come out of the depth (`src/lap/pages.ts`). CSS does it in every browser. Where the
   browser has [HTML in canvas](https://github.com/WICG/html-in-canvas) (Chrome from 157, and Edge), the same pages are
-  drawn into the 3D picture, where they curl and the liquid runs over them, and they are still the page's own text, links
+  drawn into the 3D picture, where they curl and the water ripples over them, and they are still the page's own text, links
   and buttons (`src/lap/panes.ts`, `src/lap/look/leaves.ts`). On a phone the words lie flat, and come and go in depth.
 - **Something in the air.** Each dark section has its own particles, near and far: embers, brake dust, wind, rain
   and hanging dust, and a few large ones right by the lens, out of focus (`src/lap/set/dust.ts`). The white paddock has none.
@@ -111,7 +111,7 @@ There are two pages, and each links to the other:
   the other 61.8%; on a tall one it is the same upwards (`src/lap/framing.ts`). Type goes up by the ratio's
   square root.
 - **The look.** The passes over the scene are tone mapping, bloom, grain, vignette, ambient occlusion,
-  depth of field, chromatic aberration, a speed warp, the pointer's liquid, heat haze, smoke, streaks and lens dirt
+  depth of field, chromatic aberration, a speed warp, the pointer's ripples, heat haze, smoke, streaks and lens dirt
   (`src/lap/look/`).
 - **Smoke in the light.** Thin smoke hangs behind the car in every dark section, seen only where three beams of the
   section's colour fall through it; the rest stays black. It is a volume the car stands in, not a picture of one: it is

@@ -95,6 +95,8 @@ type LapDebug = {
   /** Goes straight to a lap progress, with the camera already there. */
   to(t: number): void;
   redraw(): void;
+  /** How high the water behind the pointer stands at a place of the window (0–1 across and down). */
+  water(x: number, y: number): number;
   /** The finish: its lamps lit, how far the car has gone, and how black the picture is. */
   launch(): Launch;
   /** The sound: off until the visitor chooses it. */
@@ -305,6 +307,7 @@ function boot() {
       settle();
     },
     redraw: () => (stage.stale = true),
+    water: (x, y) => stage.post.water([x, 1 - y]),
     launch: () => world.launch,
     sound: sound.debug,
     get tier() {

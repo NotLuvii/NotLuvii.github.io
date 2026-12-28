@@ -153,15 +153,12 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
         vec2 off = d * uCA * split;
         vec2 from = vUv;
         #ifdef FX_LIQUID
-          // The liquid stands on the glass, and cannot be seen itself: it takes no light, gives none and has no edge.
+          // The water stands on the glass, and cannot be seen itself: it takes no light, gives none and has no edge.
           // It only bends what is behind it, as a lens does.
-          vec3 skin = vec3(0.0);
-          float wet = 0.0;
+          vec2 lean = vec2(0.0);
           if (uLiquid > 0.0) {
-            skin = skinAt(gl_FragCoord.xy / uResolution);
-            wet = smoothstep(0.0, 0.12, skin.z);
-            vec2 lean = skin.xy * wet;
-            from -= lean * 0.12;
+            lean = slopeAt(gl_FragCoord.xy / uResolution) * vec2(uResolution.y / uResolution.x, 1.0) * uLiquid;
+            from -= lean * 0.045;
           }
         #endif
         #ifdef FX_HAZE
@@ -233,7 +230,7 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
         if (uLeaves > 0.0) {
           vec2 at = gl_FragCoord.xy / uResolution;
           #ifdef FX_LIQUID
-            at -= skin.xy * wet * 0.05;
+            at -= lean * 0.018;
           #endif
           vec2 apart = d * (0.012 * uWarp);
           vec4 page = texture2D(tLeaves, at);

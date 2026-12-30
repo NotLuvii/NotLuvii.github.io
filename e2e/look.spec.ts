@@ -521,8 +521,8 @@ test.describe("the look", () => {
     // Well inside the screen, with nothing before it.
     const by = await changes(page, 0.148, "smoke", isMobile ? [0.2, 0.2, 0.8, 0.36] : [0.48, 0.18, 0.86, 0.5], "f1-simulator");
     const seen = JSON.stringify(by);
-    // Beside it there is a little, where it leaves any room (on a phone it doesn't); over it none at all.
-    if (!isMobile) expect(by.gives, seen).toBeGreaterThan(0.0001);
+    // Beside it there is a trace, where it leaves any room (on a phone it doesn't), and no floor to mirror it; over it none at all.
+    if (!isMobile) expect(by.gives, seen).toBeGreaterThan(0.00003);
     expect(by.within, seen).toBeLessThan(0.0001);
   });
 

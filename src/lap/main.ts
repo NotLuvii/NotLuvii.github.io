@@ -545,7 +545,7 @@ function boot() {
     panels.update(scrollFromT(swings.seen, bounds), !jumped && !first);
     const turned = pages.step(scrollFromT(swings.seen, bounds) / innerHeight, flags.still ? 0 : sway.x, flags.still ? 0 : sway.y, jumped || first ? 0 : dt);
     acts(progress.value, !jumped && !first);
-    sound.update({ t: progress.value, velocity: progress.velocity, chapter: debug.chapter, launch: world.launch, since: world.landing.since });
+    sound.update({ t: progress.value, velocity: progress.velocity, chapter: debug.chapter, launch: world.launch });
     // A screen whose frame changed (the lap moved, or a frame came in) draws the lap.
     if (screens?.update(progress.value)) stage.stale = true;
     // Once the finish is black, the pointer sways nothing that can be seen.

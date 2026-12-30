@@ -404,7 +404,7 @@ test.describe("the lap's moments", () => {
     await driveToFinish(page, 1 / 8);
     // With time held still a lamp may light with the next, so at least one sounds (each by itself: tests/lap-sound-cues.test.ts).
     const { light, ...rest } = await cues(page);
-    // The car comes down twice: into the first sector, and from its leap into the pit lane.
+    // The car is caught in the air twice: as it falls into the first sector, and as it leaps into the pit lane.
     expect(rest).toEqual({ sector: 6, verdict: 1, garage: pit.length, finish: 1, launch: 1, drop: 2 });
     expect(light).toBeGreaterThanOrEqual(1);
     expect(light).toBeLessThanOrEqual(5);
@@ -455,12 +455,15 @@ test.describe("the lap's moments", () => {
     await toChecker(page);
     await page.locator("[data-sound]").click();
     await expect.poll(async () => (await sound(page)).state, { timeout: 15_000 }).toBe("running");
-    await page.getByRole("button", { name: checkerCopy.title }).click();
-    await expect(page.locator("dialog#try[open]")).toHaveCount(1);
-    await page.keyboard.press("Escape");
-    await expect(page.locator("dialog#try[open]")).toHaveCount(0);
-    // The readings follow the lap's frames, however far apart those are.
-    for (const cue of ["ui-click", "ui-open", "ui-close"]) await expect.poll(async () => (await cues(page))[cue] ?? 0, { message: cue }).toBeGreaterThanOrEqual(1);
+    // A sound whose file hasn't come yet isn't heard, and the readings follow the lap's frames: opened again until all have come.
+    await expect(async () => {
+      await page.getByRole("button", { name: checkerCopy.title }).click();
+      await expect(page.locator("dialog#try[open]")).toHaveCount(1);
+      await page.keyboard.press("Escape");
+      await expect(page.locator("dialog#try[open]")).toHaveCount(0);
+      const heard = await cues(page);
+      for (const cue of ["ui-click", "ui-open", "ui-close"]) expect(heard[cue] ?? 0, cue).toBeGreaterThanOrEqual(1);
+    }).toPass({ timeout: 25_000 });
   });
 });
 

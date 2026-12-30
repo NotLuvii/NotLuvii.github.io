@@ -1,6 +1,6 @@
 import { chapterAt } from "../chapters";
 import { isCut, WARP } from "../look/warp";
-import { cuesBetween, finishCues, landingCue } from "./cues";
+import { catchCue, cuesBetween, finishCues } from "./cues";
 import { ambienceAt } from "./engine-mix";
 import { songCutoffAt, STOP_IDS } from "./mix";
 import { projectAt } from "../projects";
@@ -10,7 +10,7 @@ import type { Sound } from "./sound";
     engine, the garage, and the lap's moments as they are passed. */
 export type Director = {
   /** Called every frame while the sound plays. */
-  update(s: { t: number; velocity: number; launch: { lit: number; gone: number; black: number }; since: number }): void;
+  update(s: { t: number; velocity: number; launch: { lit: number; gone: number; black: number } }): void;
   /** Sets where the director starts from (after a start or a resume), so it never sounds the ground it
       didn't cover. */
   begin(t: number): void;
@@ -21,14 +21,12 @@ export function createDirector(sound: Sound): Director {
   // As if the car had gone: what the finish shows as the sound begins isn't sounded.
   const GONE = { lit: 5, gone: 1, black: 1 };
   let was = GONE;
-  let landed = NaN;
   return {
     begin(t) {
       last = t;
-      landed = 0;
       was = GONE;
     },
-    update({ t, velocity, launch, since }) {
+    update({ t, velocity, launch }) {
       sound.cutoff(songCutoffAt(t, velocity));
       const speed = Math.min(1, Math.abs(velocity) / WARP.fullSpeed);
       sound.engine(speed, launch.gone === 0);
@@ -42,9 +40,8 @@ export function createDirector(sound: Sound): Director {
       if (launch.gone < was.gone) sound.hush("launch");
       // And as the picture goes to black after it, so does its sound.
       else if (launch.black !== was.black) sound.fade("launch", 1 - launch.black);
-      for (const cue of landingCue({ t: last, since: landed }, { t, since })) sound.play(cue);
+      for (const cue of catchCue(last, t)) sound.play(cue);
       was = launch;
-      landed = since;
       last = t;
     },
   };

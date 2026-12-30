@@ -358,7 +358,7 @@ function boot() {
       current = here;
       links.forEach((a, i) => (i === current ? a.setAttribute("aria-current", "step") : a.removeAttribute("aria-current")));
     }
-    sound.update({ t, velocity: at.velocity / 27, chapter: chapterAt(t).index, launch: world.launch, since: world.landing.since });
+    sound.update({ t, velocity: at.velocity / 27, chapter: chapterAt(t).index, launch: world.launch });
     if (screens?.update(t)) stage.stale = true;
     warpStrength = fx.includes("warp") ? warp.step(t, 0, dt, jumped || first) : 0;
     if (jumped) {

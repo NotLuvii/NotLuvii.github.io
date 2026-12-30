@@ -53,8 +53,8 @@ const SHUTTER = 0.045;
 
 export type Dust = {
   group: Group;
-  /** `dt` undefined: the clock stands at `time`. `gust`: more wind (m/s). `keep`: see air.ts. */
-  set(o: Air & { time: number; dt: number | undefined; camera: Vec3; height: number; run: number; gust: number; keep: readonly [number, number] }): void;
+  /** `dt` undefined: the clock stands at `time`. `gust`: more wind (m/s). `ground`: how much of a floor there is, 0–1, under which none is seen. `keep`: see air.ts. */
+  set(o: Air & { time: number; dt: number | undefined; camera: Vec3; height: number; run: number; gust: number; ground: number; keep: readonly [number, number] }): void;
 };
 
 export function buildDust(light: boolean): Dust {
@@ -64,7 +64,7 @@ export function buildDust(light: boolean): Dust {
   const drift = createDrift();
   const uniforms = {
     uColor: { value: new Color() }, uAmount: { value: 0.5 }, uGone: { value: new Vector2() }, uSpeed: { value: new Vector2() }, uSway: { value: 0 }, uFlicker: { value: 0 },
-    uRun: { value: 0 }, uTime: { value: 0 }, uEye: { value: new Vector3() }, uHeight: { value: 900 }, uKeep: { value: new Vector2() },
+    uGround: { value: 1 }, uRun: { value: 0 }, uTime: { value: 0 }, uEye: { value: new Vector3() }, uHeight: { value: 900 }, uKeep: { value: new Vector2() },
   };
   for (const { box, size, ...count } of MOTES) {
     const n = light ? count.light : count.full;
@@ -93,7 +93,7 @@ export function buildDust(light: boolean): Dust {
       uniforms: { ...uniforms, ...SCATTER, uBox: { value: box }, uSize: { value: new Vector2(...size) }, uGlow: { value: far ? 2.2 : by ? 2.4 : 1 }, uDisc: { value: by ? 1 : 0 }, uSeen: { value: far ? new Vector2(2.2, 4.5) : by ? new Vector2(0.7, 1.4) : new Vector2(0.12, 0.5) } },
       vertexShader: /* glsl */ `
         attribute float kind;
-        uniform float uTime, uHeight, uRun, uSway, uFlicker, uBox, uGlow, uDisc;
+        uniform float uTime, uHeight, uRun, uGround, uSway, uFlicker, uBox, uGlow, uDisc;
         uniform vec2 uGone, uSpeed, uSize, uSeen;
         uniform vec3 uEye;
         varying float vLight, vSoft, vWhite;
@@ -131,7 +131,7 @@ export function buildDust(light: boolean): Dust {
           vWhite = step(0.72, fract(kind * 7.3));
           float flick = 1.0 - uFlicker * (0.5 + 0.5 * sin(uTime * (1.6 + 3.0 * fract(kind * 31.0)) + kind * 90.0));
           vLight = uGlow * smoothstep(uSeen.x, uSeen.y, d) * (1.0 - smoothstep(0.34 * uBox, 0.49 * uBox, d)) * mix(1.0, 0.16, blur / (size + blur))
-            * (0.4 + 0.6 * fract(kind * 13.7)) * flick * mix(1.0, 0.45, clamp(len / (wide * 6.0), 0.0, 1.0)) * step(0.02, p.y) * keep(gl_Position);
+            * (0.4 + 0.6 * fract(kind * 13.7)) * flick * mix(1.0, 0.45, clamp(len / (wide * 6.0), 0.0, 1.0)) * max(step(0.02, p.y), 1.0 - uGround) * keep(gl_Position);
           if (vLight < 0.004) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
         }`,
       fragmentShader: /* glsl */ `
@@ -172,6 +172,7 @@ export function buildDust(light: boolean): Dust {
       u.uSway.value = o.sway;
       u.uFlicker.value = o.flicker;
       u.uRun.value = o.run;
+      u.uGround.value = o.ground;
       u.uTime.value = o.time;
       u.uEye.value.set(...o.camera);
       u.uHeight.value = o.height;

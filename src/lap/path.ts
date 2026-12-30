@@ -2,7 +2,7 @@ import { lap } from "../content";
 import { beatAt, BEATS, globalT, panelFrom, SPANS, type StopId } from "./chapters";
 import { createPath, type Keyframe, type Pose, type Vec3 } from "./keyframes";
 
-/* The camera: one shot, round one car. In the sectors the car stays where it landed, and in the pit lane where it
+/* The camera: one shot, round one car. In the sectors the car floats where its fall ended, and in the pit lane where it
    stopped: each project starts with the whole of it, then the camera swings round it to the part that does what the
    project does, close up and in the middle of the frame (swings.ts). From one sector to the next it goes through the
    car: down the cockpit and out by a front wheel, and in by a side pod and out of the exhaust. Where the car
@@ -127,15 +127,15 @@ const shots: Record<StopId, Shot[]> = {
     // And into its lens.
     { at: STEP[2], swing: true, pos: [-0.62, 1.16, 1.0], look: [0, 1.0, -0.28], fov: 38, shift: 0.2, focus: 1.35 },
     { at: sector(3.42), pos: [-0.85, 1.2, 0.85], look: [0, 1.0, -0.28], fov: 38, shift: 0.2, focus: 1.35 },
-    // Then on ahead of the car as it pulls away, down to the road, looking where it is going: the car is behind the
-    // camera now, and leaps over it (look/passage.ts).
+    // Then on ahead of the car as it pulls away, and low, looking where it is going: the car is behind the
+    // camera now, and goes over it (look/passage.ts).
     { at: sector(3.65), pos: [-1.6, 1.3, 1.7], look: [0.6, 0.8, 1.6], fov: 44, shift: 0 },
     { at: sector(3.86), pos: [-1.9, 1.0, 3.5], look: [0.2, 0.6, 6.4], fov: 50, shift: 0 },
     { at: sector(4.02), pos: [-1.1, 0.42, 5.3], look: [0, 0.85, 12], fov: 58, shift: 0 },
     { at: sector(4.15), pos: [-0.3, 0.32, 4.1], look: [0.05, 0.95, 10.5], fov: 62, shift: 0 },
   ],
   "pit-lane": [
-    // Under the car, and out behind it as it comes down in its sparks; then round to its nose in one swing.
+    // Under the car, and out behind it as it comes down again; then round to its nose in one swing.
     { at: 0, pos: [-0.12, 0.28, 3.1], look: [0.05, 1.05, 9], fov: 62, shift: 0 },
     { at: lane(0.09), pos: [0, 0.28, 0.1], look: [0, 1.15, 5.5], fov: 62, shift: 0 },
     { at: lane(0.16), pos: [0.05, 0.3, -3.0], look: [0, 1.0, 2], fov: 60, shift: 0 },

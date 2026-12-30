@@ -443,7 +443,9 @@ test.describe("the greeting and the field of dots", () => {
           const range = document.createRange();
           range.selectNodeContents(now);
           const r = range.getBoundingClientRect();
-          return { below: r.bottom > box.bottom + 1, off: r.right > innerWidth || r.left < 0 };
+          // A line of type is measured with the empty room its font keeps under the letters, which is more in Windows' own.
+          const room = 0.05 * parseFloat(getComputedStyle(now).fontSize);
+          return { below: r.bottom > box.bottom + room, off: r.right > innerWidth || r.left < 0 };
         });
         expect(spill).toEqual({ below: false, off: false });
       }

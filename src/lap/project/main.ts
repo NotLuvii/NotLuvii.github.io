@@ -381,7 +381,7 @@ function boot() {
     if (!stage.lost && !document.hidden && want && !hidden && gate(now, want)) {
       swapTier?.();
       swapTier = undefined;
-      world.set(t, flags.still ? time + 10 : time, pose.pos, { still: flags.still, scroll: t, there: settledIn && html.dataset.scene === "ready", cut, raised: raised?.parts, face: swing.face, shift: pose.shift, pointer: { at: calm.matches ? null : (pointer.finger ?? pointer.at), by: stage.camera } });
+      world.set(t, flags.still ? time + 10 : time, pose.pos, { still: flags.still, scroll: t, there: settledIn && html.dataset.scene === "ready", cut, raised: raised?.parts, face: swing.face, shift: pose.shift, focus: pose.focus, pointer: { at: calm.matches ? null : (pointer.finger ?? pointer.at), by: stage.camera } });
       cut = false;
       const b = flags.still ? { x: 0, y: 0 } : breath(time);
       const began = performance.now();

@@ -10,7 +10,8 @@ import type { Vec3 } from "../src/lap/keyframes";
 import { shown } from "../src/lap/panels";
 import { PATH } from "../src/lap/path";
 import { away, SPOTS } from "../src/lap/set/car";
-import { float, hang, roomFor } from "../src/lap/set/hover";
+import { float, hang, overName, roam, roomFor } from "../src/lap/set/hover";
+import { FOUND } from "../src/lap/set/evidence";
 import { NUDGE, TO_WORDS } from "../src/lap/set/nudge";
 import { beside, carAt } from "../src/lap/set/sets";
 
@@ -90,6 +91,63 @@ describe("a project", () => {
       // The names' two lines, at their longest, start a third of the way up (e2e/lap.spec.ts measures them).
       expect(foot, where).toBeLessThan(0.67);
     }
+  });
+
+  // The names' first line starts at 0.67 of the way down, at their longest (e2e/lap.spec.ts).
+  it.each(all)("%s, on a %s screen: it floats clear of its name, and stays in the picture, wherever the pointer is", (_, __, aspect, { stop, from: start, name, opens }) => {
+    const [f, t, h, b] = [[1], [0], [1], [0]];
+    for (let s = opens; s < name; s += 0.15)
+      for (const px of [-1, 0, 1])
+        for (const py of [-1, 0, 1])
+          for (let time = 0; time < 60; time += 6) {
+            const at = (start + s) / SPANS[stop];
+            const room = roam(PATH(globalT(order.indexOf(stop), at)).focus, 0, 0);
+            const { face, calm } = overName([px * room, py * room, 0], room, 1);
+            const { from, to, foot, head } = ends(stop, at, aspect, { time, pointer: face, calm });
+            f.push(from), t.push(to), h.push(head), b.push(foot);
+          }
+    const where = `${Math.min(...f).toFixed(3)}–${Math.max(...t).toFixed(3)}, ${Math.min(...h).toFixed(3)} to ${Math.max(...b).toFixed(3)}`;
+    expect(Math.min(...f), where).toBeGreaterThan(0);
+    expect(Math.max(...t), where).toBeLessThan(1);
+    // Of the boxes round its parts, which are a little larger than they are.
+    expect(Math.min(...h), where).toBeGreaterThan(-0.015);
+    expect(Math.max(...b), where).toBeLessThan(0.725);
+  });
+
+  it.each(all)("%s, on a %s screen: its part stays put close up, however the car floats", (_, __, aspect, { stop, from: start, name, part }) => {
+    for (const s of [name + 0.1, name + 0.6]) {
+      const at = globalT(order.indexOf(stop), (start + s) / SPANS[stop]);
+      const pose = PATH(at);
+      const camera = new PerspectiveCamera(frameFov(pose.fov, aspect), aspect, 0.1, 1000);
+      camera.position.set(...pose.pos);
+      camera.lookAt(...pose.look);
+      camera.updateMatrixWorld();
+      const place = new Vector3(...(SPOTS[part]?.at ?? boxes.find((b) => b.name === part)!.middle.toArray()));
+      const still = place.clone().project(camera);
+      const calm = roam(pose.focus, 0, 0);
+      let far = 0;
+      for (const px of [-1, 0, 1])
+        for (const py of [-1, 0, 1])
+          for (let time = 0; time < 60; time += 6) {
+            const [shift, turned] = [new Vector3(), new Quaternion()];
+            float(hang(time, 1, 0, [px * calm, py * calm, 0], calm), pose.pos, shift, turned);
+            const p = place.clone().applyQuaternion(turned).add(shift).project(camera);
+            far = Math.max(far, Math.abs(p.x - still.x) / 2, Math.abs(p.y - still.y) / 2);
+          }
+      expect(far).toBeLessThan(0.1);
+      expect(far).toBeGreaterThan(0.004);
+    }
+  });
+
+  it("the vehicle counter's box fits the car: right round it, and no wider", () => {
+    const all = boxes.flatMap((b) => b.corners);
+    ([0, 1, 2] as const).forEach((a) => {
+      const [lo, hi] = [Math.min(...all.map((c) => c.getComponent(a))), Math.max(...all.map((c) => c.getComponent(a)))];
+      // Its wheels hang down a little.
+      expect(lo - (a === 1 ? 0.055 : 0) - (FOUND.at[a] - FOUND.size[a] / 2), `${a}`).toBeGreaterThan(0);
+      expect(FOUND.at[a] + FOUND.size[a] / 2 - hi, `${a}`).toBeGreaterThan(0);
+      expect(FOUND.size[a] - (hi - lo), `${a}`).toBeLessThan(0.16);
+    });
   });
 
   it("no two are named from the same place round the car", () => {

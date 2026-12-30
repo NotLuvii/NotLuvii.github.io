@@ -1,9 +1,10 @@
+import { Matrix4, Object3D, Quaternion, Vector3 } from "three";
 import { describe, expect, it, vi } from "vitest";
 import { lap, pit } from "../src/content";
 import { chapterStart, panelFrom, SPANS, type StopId } from "../src/lap/chapters";
 import { buildSet, type Moment } from "../src/lap/set/build";
 import { LAPS, placeAt, SAMPLE, samples, speedAt } from "../src/lap/set/braking";
-import { braking, SIGNS, signs, template } from "../src/lap/set/evidence";
+import { braking, SIGNS, signs, template, view } from "../src/lap/set/evidence";
 import { lightAt, openAt } from "../src/lap/set/through";
 import { DUCT, passageAt } from "../src/lap/look/passage";
 import { TOTAL_SPAN } from "../src/lap/chapters";
@@ -45,6 +46,38 @@ describe("the two laps on the front wheel", () => {
     expect(laps.heat(0)).toBe(0);
     expect(laps.heat(0.2)).toBeLessThan(0.1);
     expect(laps.heat(0.75)).toBeGreaterThan(0.9);
+  });
+});
+
+describe("what is drawn on a car that floats", () => {
+  const [at, facing] = [new Vector3(0.05, 0.08, -0.03), new Quaternion().setFromAxisAngle(new Vector3(0.2, 1, 0.1).normalize(), 0.2)];
+  const car = new Matrix4().compose(at, facing, new Vector3(1, 1, 1));
+  const goes = (o: Object3D, p: Vector3) => (o.updateWorldMatrix(true, false), p.clone().applyMatrix4(o.matrixWorld));
+
+  it("goes with the car, for every project that has any", () => {
+    for (const stop of ["lap-delta", "vehicle-counter", "pit-lane"] as const) {
+      const set = buildSet(stop, true);
+      const moment: Moment = { local: 0.5, into: 2, left: 2, time: 0, started: 9, lit: 0, aspect: 1.6 };
+      set.update(moment);
+      const drawn: Object3D[] = [];
+      set.group.traverse((o) => (o.name.startsWith("drawing:") && o.name !== "drawing:view") || o.name === "mark" ? drawn.push(o) : 0);
+      expect(drawn.length, stop).toBeGreaterThan(0);
+      const p = new Vector3(0.3, 0.4, 1.2);
+      const before = drawn.map((o) => goes(o, p));
+      set.carry!(at, facing);
+      set.update(moment);
+      drawn.forEach((o, i) => expect(goes(o, p).distanceTo(before[i].applyMatrix4(car)), `${stop} ${o.name}`).toBeLessThan(1e-6));
+    }
+  });
+
+  it("keeps the camera's view between its lens and the screen, which hangs where it is", () => {
+    const corners = ([[-2, 3, 5], [2, 3, 5], [2, 1.5, 5.4], [-2, 1.5, 5.4]] as const).map((c) => new Vector3(...c));
+    const drawing = view(corners.map((c) => c.toArray()), [1, 1, 1]);
+    drawing.carry!(at, facing);
+    const [mesh] = drawing.meshes;
+    const lens = new Vector3(0, 1.045, -0.23);
+    expect(goes(mesh, lens).distanceTo(lens.clone().applyMatrix4(car))).toBeLessThan(1e-6);
+    for (const c of corners) expect(goes(mesh, c).distanceTo(c)).toBeLessThan(1e-6);
   });
 });
 

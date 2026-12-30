@@ -282,7 +282,7 @@ function material(parts: number): ShaderMaterial {
         gl_PointSize = clamp(2.0 * size * scale, 1.5, 64.0);
         gl_Position = scattered(projectionMatrix * mv, does.w);
         vSoft = blur / size;
-        float there = smoothstep(uNear.x, uNear.y, d) * (1.0 - veil(length(mv.xyz))) * step(0.0, p.y);
+        float there = smoothstep(uNear.x, uNear.y, d) * (1.0 - veil(length(mv.xyz)));
         // What would be under a pixel and a half gives as much less light.
         float small = min(1.0, 2.0 * size * scale / 1.5);
         vLight = tint * mix(does.y > 0.0 ? 0.45 : 1.0, 1.0, lit) * there * small * uSolid * uShade * mix(1.0, 0.3, vSoft) * mix(1.0, keep(gl_Position), 0.9);

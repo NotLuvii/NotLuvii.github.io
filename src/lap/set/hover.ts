@@ -1,7 +1,7 @@
 import { Euler, Quaternion, Vector3 } from "three";
 import type { Vec3 } from "../keyframes";
 
-/* How the car floats in the paddock, where there is no ground: as a thing does in space. It drifts about its
+/* How the car floats wherever there is no ground: as a thing does in space. It drifts about its
    middle, slowly and never quite the same way twice; it turns to face the pointer, late, a little too far, and
    back; and once it is in pieces each piece has a drift of its own. All in its own time, as nothing holds it. */
 
@@ -17,6 +17,8 @@ const LOOSE = { shift: 0.035, turn: 0.07 };
 /** The point it turns about: the middle of the car, off the ground. */
 export const MIDDLE = new Vector3(0, 0.5, 0);
 
+/** How far its wheels hang down from it in the air, in metres. */
+export const DROOP = 0.055;
 /** How far it noses down and leans as it falls, in radians. */
 export const [NOSE, LEAN] = [0.07, 0.025];
 
@@ -36,6 +38,22 @@ export function hang(time: number, free: number, open: number, face: Vec3, calm 
   const f1 = free * (1 - (1 - OPEN_FACE) * open);
   const drift = (most: Vec3, periods: Vec3, off: number) => most.map((m, i) => m * k * calm * wave(time, periods[i], off + i * 1.7)) as unknown as Vec3;
   return { free, shift: drift(DRIFT.shift, [11.3, 7.9, 13.1], 0), turn: drift(DRIFT.turn, [12.7, 17.3, 10.1], 1.1), face: face.map((f) => f * f1) as unknown as Vec3 };
+}
+
+/** How much of all that there is room for, 0–1, with what the camera looks at `far` metres off: all of it where the car
+    is seen whole; little close up, where the part that is shown has to stay in the picture; none while it falls or flies
+    (`flood`: how fast), or the camera goes through it (`inside`). */
+const [CLOSE, WHOLE] = [2.6, 4.6];
+const LEAST = 0.22;
+const soft = (x: number) => ((k) => k * k * (3 - 2 * k))(Math.min(1, Math.max(0, x)));
+export const roam = (far: number, flood: number, inside: number) => (LEAST + (1 - LEAST) * soft((far - CLOSE) / (WHOLE - CLOSE))) * (1 - soft(1.6 * flood)) * (1 - inside);
+
+/** Over a project's name (`over`, 0–1) it has the menu above it and the name under it: it turns from side to side there,
+    and tips and drifts only a little. */
+const OVER = { side: 0.55, up: 0.25, drift: 0.5 };
+export function overName(face: Vec3, calm: number, over: number): { face: Vec3; calm: number } {
+  const share = (k: number) => 1 - (1 - k) * over;
+  return { face: [face[0] * share(OVER.side), face[1] * share(OVER.up), face[2] * share(OVER.side)], calm: calm * share(OVER.drift) };
 }
 
 /** Turned to the right, its tail comes towards the words at its left: once it is `open` it turns this share as far that

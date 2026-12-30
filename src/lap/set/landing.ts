@@ -1,8 +1,6 @@
-import { LAND } from "../look/passage";
-
-/* The car's landing after a drop. The fall follows the scroll, but what hits the ground doesn't wait for a
-   hand: from the moment it touches down, the body sinks on its suspension and settles, the light runs out over
-   the floor and the spray flies in their own time, as the finish's launch does. */
+/* The car's touchdown, as the road to the finish comes up to it. The road follows the scroll, but what hits the ground
+   doesn't wait for a hand: from the moment it is down, the body sinks on its suspension and settles in its own time,
+   as the finish's launch goes in its. */
 
 /** How long it all takes, in seconds. */
 export const LASTS = 1.5;
@@ -36,13 +34,13 @@ export function createLanding() {
   let since = NaN;
   let was: { line: number | undefined; x: number } = { line: undefined, x: NaN };
   return {
-    /** The lap is `x` screens past chapter line `line` (none, where the car drives), `dt` seconds on. `cut`: it was put
+    /** The lap is `x` screens past the touchdown at chapter line `line` (none, where there is none), `dt` seconds on. `cut`: it was put
         there at once, so nothing fell. */
     step(line: number | undefined, x: number, dt: number, cut = false): Landing {
-      const falls = line !== undefined && line === was.line && was.x < LAND && x >= LAND && x - was.x < NEAR;
+      const falls = line !== undefined && line === was.line && was.x < 0 && x >= 0 && x - was.x < NEAR;
       // A frame late: it touched down somewhere within the last one.
       if (falls && !cut) since = Math.min(dt, 1 / 30);
-      else if (line === undefined || line !== was.line || x < LAND) since = NaN;
+      else if (line === undefined || line !== was.line || x < 0) since = NaN;
       else since += Math.min(dt, 0.1);
       was = { line, x };
       if (!(since < LASTS)) since = NaN;
@@ -52,7 +50,7 @@ export function createLanding() {
     still(line: number | undefined, x: number): Landing {
       was = { line, x };
       since = NaN;
-      return line === undefined || x < LAND ? NONE : at((x - LAND) * PER_SCREEN, false, line);
+      return line === undefined || x < 0 ? NONE : at(x * PER_SCREEN, false, line);
     },
   };
 }

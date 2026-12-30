@@ -325,7 +325,7 @@ test.describe("the running lap", () => {
     expect(errors).toEqual([]);
   });
 
-  test("with the textures blocked, the floor stays smooth and the lap keeps drawing", async ({ page }) => {
+  test("with the textures blocked, the lap keeps drawing", async ({ page }) => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.route("**/textures/**", (r) => r.abort());
@@ -1288,8 +1288,8 @@ test.describe("the skills on the open car", () => {
     await expect.poll(pushed).toBe(true);
     // On its own clock, a quarter of a second a frame at most: back in its place, and nothing left to draw for.
     await expect.poll(pushed, { timeout: 120_000 }).toBe(false);
-    // On the road, where it stands, the car is not.
-    await goTo(page, 0.1);
+    // On the grid, where it stands, the car is not.
+    await goTo(page, 0.01);
     await page.mouse.move(400, 300);
     await page.mouse.move(900, 400, { steps: 6 });
     expect(await pushed()).toBe(false);

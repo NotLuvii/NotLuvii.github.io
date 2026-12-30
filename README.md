@@ -38,7 +38,12 @@ There are two pages, and each links to the other:
 - **Projects, then experience.** The lap has two halves, and says which it is in: each one's name fills the screen as
   the car falls into it, then goes up beside the wordmark (`src/lap/acts.ts`), and the strip along the foot groups its
   bars the same way. Every project opens with its number, its name and what kind of thing it is.
-- **The car stays, the camera swings.** Through the three sectors the car stands where it landed. Each opens on the
+- **The car floats.** From the drop to the finish there is no ground: the car hangs weightless in the dark, drifts, and
+  turns to the mouse (`src/lap/set/hover.ts`). Seen whole it has all its room; over a project's name it tips less, so as
+  to stay off the words; close up it is almost still, so that a part stays under what is drawn on it
+  (`tests/lap-clear.test.ts`). What is drawn on it goes with it. It stands on its wheels twice: on the grid, and at the
+  finish, where it comes down, sinks on its suspension and launches.
+- **The car stays, the camera swings.** Through the three sectors the car hangs where it came to a stop. Each opens on the
   whole of it over the project's name; one scroll on, the camera swings round it in under half a second, however fast
   the page is scrolled, to the part that does what the project does, close up (`src/lap/swings.ts`). The name
   travels along, word by word (`src/lap/glide.ts`). From one sector to the next the camera goes through the car, in at
@@ -69,21 +74,19 @@ There are two pages, and each links to the other:
   loose of them goes where the air does: back as the car drives, up as it falls, down after it as it lands
   (`src/lap/set/wake.ts`). How many there are is random, and dealt afresh in every section (`src/lap/set/deal.ts`). The car is lit
   as in a studio: thin strips that run its length, so that their reflections draw its shape.
-- **One racing line.** One bold line runs through the whole lap, and the car is always on it: along the road, up
-  above the car as it falls, through the air round it in the paddock, and out under the lights at the finish
+- **One racing line.** One bold line runs through the whole lap, and the car is always on it: along the road at the
+  grid, up above the car as it falls, through the air round it while it floats, and out under the lights at the finish
   (`src/lap/set/racing-line.ts`).
-- **A leap, half way round.** On the way to the pit lane the camera runs on ahead, down on the road, and the car leaps over it
-  and lands in a shower of sparks (`LEAP` in `src/lap/look/passage.ts`, `src/lap/set/sparks.ts`).
+- **A leap, half way round.** On the way to the pit lane the camera runs on ahead and below, and the car leaps over it
+  and settles in front of it (`LEAP` in `src/lap/look/passage.ts`).
 - **Few words.** Beside the car each project has about fifteen words; all of what it does, and its limits, are a button away.
-- **The car drops, or drives, between chapters.** Into the first sector and the paddock the floor opens and it
-  falls, light streaming up past it; it lands on its tyres, sinks on its
-  suspension and throws up spray, in real time (`src/lap/set/landing.ts`). In the paddock there is no ground: it
-  floats, turns to the mouse and drifts, its loose parts each on their own (`src/lap/set/hover.ts`);
-  a pointer going by pushes it, or the part it passes, which floats back (`src/lap/set/nudge.ts`), until the ground
-  comes up to its wheels as it pulls away. Where it stands, its front wheels steer to the mouse. Into the pit lane and out to the finish
-  it drives, with streaks of light at track level, under a gate of light that names the next stop. Both follow the
-  scroll, so they play both ways, at any speed. The car stays at the middle of the world and the sets move past
-  it (`src/lap/look/passage.ts`, `src/lap/set/world.ts`, `src/lap/set/stream.ts`).
+- **The car drops, or drives, between chapters.** Into the first sector the floor opens and the car falls, light streaming
+  up past it, until it slows and hangs in the air; into the paddock it falls again. A pointer going by pushes it, or in
+  the paddock the loose part it passes, which floats back (`src/lap/set/nudge.ts`). Into the pit lane and out to the
+  finish it drives, with streaks of light beside it, under a gate of light that names the next stop. At the finish the
+  ground comes up to its wheels (`src/lap/set/landing.ts`), and where it stands its front wheels steer to the mouse. All of
+  it follows the scroll, so it plays both ways, at any speed. The car stays at the middle of the world and the sets move
+  past it (`src/lap/look/passage.ts`, `src/lap/set/world.ts`, `src/lap/set/stream.ts`).
 - **One thing to look at.** While there are words to read, the camera is never quite still, in neutral light that
   shows the car's shape; the chapter's colour stays in the lights and the lines. The car and the words keep to
   their own sides of the frame
@@ -121,7 +124,7 @@ There are two pages, and each links to the other:
   (`src/lap/look/haze.ts`). Soft shadow gathers where the car's parts meet, found from the picture's depth, on the medium
   and high tiers (`src/lap/look/ao.ts`); phones keep the shading baked into the car. Light seeps through the car's paint and
   its thin wings (`src/lap/set/car.ts`). The particles are thrown aside by the pointer, by a finger, and by the car as it
-  lands and launches, and drift back (`src/lap/set/scatter.ts`).
+  launches, and drift back (`src/lap/set/scatter.ts`).
 - **Loading by chapter.** Models and surfaces load two parts at a time, the visitor's chapter first
   and then ahead in lap order (`src/lap/loading/`). A bar counts the first chapter's real bytes, and the
   scene appears when they're in, or 3 s after the first frame at the latest.
@@ -175,7 +178,7 @@ goes, and the next one starts it there (`src/lap/sound/carry.ts`).
 Everything heard is an MP3 in `src/lap/sound/files/`; nothing makes a sound in code as the page runs. The site's own
 are the `site-*.mp3` there: a song (a slow pad and a soft pulse that go through a chord for each chapter); another for the
 paddock and only there, weightless, with no beat (wide chords, a shimmer, a few glass notes in a very large room); a whoosh at
-each sector line, the car's thud as it lands from a drop, the scam detector's verdict, each project's screen, the finish,
+each sector line, the car's thud as it comes down at the finish, the scam detector's verdict, each project's screen, the finish,
 its lights and the launch, and very quiet clicks for buttons and sheets. `npm run sounds:site` renders them, with the
 room they ring in, from tones and noise.
 

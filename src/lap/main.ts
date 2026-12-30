@@ -579,11 +579,11 @@ function boot() {
     } else if (!stage.lost && !document.hidden && (want || over) && gate(now, over || !want ? "motion" : want)) {
       swapTier?.();
       swapTier = undefined;
-      world.set(progress.value, flags.still ? time + 10 : time, pose.pos, { still: flags.still, scroll: progress.target, there: loaded() && html.dataset.scene === "ready", cut, raised: raised?.parts, face: swing.face, shift: pose.shift, pointer: { at: free && !calm.matches ? (pointer.finger ?? pointer.at) : null, by: stage.camera } });
+      world.set(progress.value, flags.still ? time + 10 : time, pose.pos, { still: flags.still, scroll: progress.target, there: loaded() && html.dataset.scene === "ready", cut, raised: raised?.parts, face: swing.face, shift: pose.shift, focus: pose.focus, pointer: { at: free && !calm.matches ? (pointer.finger ?? pointer.at) : null, by: stage.camera } });
       cut = false;
-      // The car throws them outward as it comes down, and as it is launched.
+      // The car throws them outward as it is launched.
       const { gone } = world.launch;
-      scatter.burst(gone > 0 ? launchedFor(gone) : world.landing.since);
+      scatter.burst(gone > 0 ? launchedFor(gone) : NaN);
       drawnTarget = progress.target;
       const { black } = world.launch;
       if (black !== drawnBlack) drawnBlack = black;

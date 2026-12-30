@@ -1,7 +1,7 @@
 import { Quaternion, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import type { Vec3 } from "../src/lap/keyframes";
-import { DRIFT, float, hang, HELD, loose, PAST, steer, Swing } from "../src/lap/set/hover";
+import { DRIFT, float, hang, HELD, loose, PAST, roam, steer, Swing } from "../src/lap/set/hover";
 
 /** Where a point of the car goes. */
 const moved = (p: Vec3, face: Vec3, eye: Vec3) => {
@@ -72,6 +72,28 @@ describe("the car floating", () => {
     expect(a.shift).not.toEqual(b.shift);
     expect(Math.hypot(...a.shift)).toBeLessThan(0.07);
     expect(loose(4, 1, 0).shift.map(Math.abs)).toEqual([0, 0, 0]);
+  });
+});
+
+describe("how much room it has to float in", () => {
+  it("has all of it seen whole, and little close up, as what is shown on a part has to stay in the picture", () => {
+    for (const far of [4.8, 6, 9]) expect(roam(far, 0, 0)).toBe(1);
+    // But it is never nailed down.
+    for (const near of [0.5, 1.6, 2.6]) {
+      expect(roam(near, 0, 0)).toBeLessThan(0.25);
+      expect(roam(near, 0, 0)).toBeGreaterThan(0.1);
+    }
+  });
+  it("holds still while the camera goes through it, and while it falls or flies", () => {
+    expect(roam(0.5, 0, 1)).toBe(0);
+    expect(roam(6.8, 1, 0)).toBe(0);
+    let last = Infinity;
+    for (let d = 8; d > 0; d -= 0.1) {
+      const k = roam(d, 0, 0);
+      expect(k).toBeLessThanOrEqual(last);
+      if (last < Infinity) expect(last - k).toBeLessThan(0.08);
+      last = k;
+    }
   });
 });
 

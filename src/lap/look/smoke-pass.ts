@@ -36,8 +36,8 @@ const FIND = (light: boolean) => /* glsl */ `
     float mid = textureLod(tBillows, q * ${n1(3 / PERIOD)} + big * 0.35, 0.0).r;
     float lumps = big * 0.4 + mid * 0.6;
     ${light ? "" : `lumps += (textureLod(tBillows, q * ${n1(9 / PERIOD)} + mid * 0.3, 0.0).r - 0.5) * 0.22;`}
-    // Clear air between the lumps; more of it, and lower, on the ground.
-    float low = exp(-max(p.y, 0.0) * 0.55);
+    // Clear air between the lumps; most of it about as high as the car's wheels, and less over and under it.
+    float low = exp(-abs(p.y) * 0.55);
     float d = smoothstep(0.47 - 0.1 * low, 0.8, lumps);
     d = d * d * (0.8 + 1.1 * low);
     float r = length(p * vec3(1.0, 1.25, 1.0));
@@ -93,13 +93,15 @@ const FIND = (light: boolean) => /* glsl */ `
       float s = from + (float(i) + first) * step_;
       vec3 v = ray * s;
       vec3 p = (uOut * vec4(v - vec3(push, 0.0) * s, 1.0)).xyz;
-      // The ring of air that goes out from a landing has the smoke before it.
+      // The ring of air that goes out as the car is launched has the smoke before it.
       float r = max(length(p.xz), 0.3);
       if (uBlast.y > 0.0) p.xz -= p.xz / r * uBlast.y * 2.2 * smoothstep(0.0, 2.5, uBlast.x - r);
       float d = thick(p) * mix(0.12, 1.0, smoothstep(car - 1.6, car + 1.8, s)) * smoothstep(from, from + 1.2, s);
       if (d > 0.003) sum += d * lightAt(p);
     }
     float keep = (1.0 - uKeep.x * (1.0 - smoothstep(0.24, 0.5, vUv.x))) * (1.0 - uKeep.y * (1.0 - smoothstep(0.28, 0.54, vUv.y)));
+    // Over the strip along the foot of the page there is none to end at its edge.
+    keep *= smoothstep(0.03, 0.3, vUv.y);
     // As much of it as the way through it is long: how many steps that took makes no difference.
     gl_FragColor = vec4(sum * step_ * length(ray) * uAmount * keep / (1.0 + 1.6 * gone), far);
   }`;

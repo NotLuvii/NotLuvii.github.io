@@ -13,14 +13,14 @@ const at = (id: StopId, screens: number) => chapterStart(ids.indexOf(id)) + scre
 const line = (id: StopId, b: number) => globalT(ids.indexOf(id), beatAt(id, b));
 const sub = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
-describe("the car stays where it landed, through the sectors", () => {
+describe("the car stays where its fall ended, through the sectors", () => {
   it("drops into the first of them only; the next two change round it", () => {
     expect(ids.filter(isDrop)).toEqual(["f1-simulator", "paddock"]);
     expect(ids.filter(isStay)).toEqual(["lap-delta", "vehicle-counter"]);
     for (const id of ["lap-delta", "vehicle-counter"] as const)
       for (let x = -0.9; x < 0.9; x += 0.01) {
         const p = passageAt(at(id, x));
-        expect([p.flood, p.push, p.air, p.floor, p.ground, p.hole, p.lag], `${id} ${x}`).toEqual([0, 0, 0, 0, 1, 0, 0]);
+        expect([p.flood, p.push, p.air, p.free, p.ground, p.hole, p.lag], `${id} ${x}`).toEqual([0, 0, 1, 1, 0, 0, 0]);
         // One set at a time, about the same car.
         expect(p.sets).toEqual([{ id: x < 0 ? ids[ids.indexOf(id) - 1] : id, y: 0, z: 0 }]);
       }
@@ -122,7 +122,7 @@ describe("the camera's swings", () => {
     expect(s.zone).toBe(3);
   });
 
-  it("waits for the car to land, however far ahead the scroll is", () => {
+  it("waits for the car to stop falling, however far ahead the scroll is", () => {
     const s = createSwings();
     s.step(0, 0, 0, true);
     s.step(at("f1-simulator", 2), at("f1-simulator", 0.2), 0.016, false);

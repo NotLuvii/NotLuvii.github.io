@@ -20,9 +20,8 @@ export type Floor = {
   /** The asphalt's grain, when its maps are in. */
   dress(maps: { normal: Texture; rough: Texture }): void;
   /** `run`: metres of road that have gone by under the car. `over`: how it goes as the car falls (how much of
-      it there is, how wide it has opened, and how far down it is), the light at the opening's edge, and the
-      ring a landing sends out over it. */
-  set(l: FloorLook, run?: number, over?: { ground: number; hole: number; y: number; rim: Vec3; ring: [radius: number, power: number] }): void;
+      it there is, how wide it has opened, and how far down it is), and the light at the opening's edge. */
+  set(l: FloorLook, run?: number, over?: { ground: number; hole: number; y: number; rim: Vec3 }): void;
   /** Draws the mirror for this camera. `hide`: what must not be in it. */
   reflect(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, hide: { visible: boolean }[]): void;
   resize(width: number, height: number): void;
@@ -56,7 +55,6 @@ export function buildFloor(tier: Tier): Floor {
     uGround: { value: 1 },
     uHole: { value: 0 },
     uRim: { value: new Color() },
-    uRing: { value: [0, 0] },
   };
   const material = new MeshStandardMaterial({ color: new Color(0.02, 0.02, 0.022), roughness: 1, metalness: 0, transparent: true, normalMap: texel(128, 128, 255), roughnessMap: texel(255, 191, 255) });
   material.normalScale.set(0.9, 0.9);
@@ -72,7 +70,7 @@ export function buildFloor(tier: Tier): Floor {
         /* glsl */ `#include <common>
         uniform sampler2D tMirror, tShadow;
         uniform float uWet, uShine, uRun;
-        uniform vec2 uFade, uRing;
+        uniform vec2 uFade;
         uniform float uGround, uHole;
         uniform vec3 uRim;
         uniform vec4 uCar;
@@ -111,9 +109,6 @@ export function buildFloor(tier: Tier): Floor {
           float torn = uHole - out_ + (n2(vAt.xz * 1.3) - 0.5) * 1.6;
           float open = uHole <= 0.0 ? 0.0 : smoothstep(0.0, 0.5, torn);
           outgoingLight += uRim * (uHole <= 0.0 ? 0.0 : exp(-pow((torn + 0.25) * 1.6, 2.0)) * 1.6 + exp(-abs(torn) * 0.55) * 0.12);
-          // A landing's ring, brightest where the road is wet.
-          float ring = (out_ - uRing.x) / (0.16 + 0.12 * uRing.x);
-          outgoingLight += uRim * uRing.y * exp(-ring * ring) * mix(0.55, 1.4, pool);
         diffuseColor.a = (1.0 - smoothstep(uFade.x, uFade.y, length(vAt.xz - cameraPosition.xz))) * uGround * (1.0 - open);
         #include <opaque_fragment>`,
       );
@@ -150,7 +145,6 @@ export function buildFloor(tier: Tier): Floor {
       material.depthWrite = there === 1;
       uniforms.uHole.value = over?.hole ?? 0;
       if (over) uniforms.uRim.value.setRGB(...over.rim);
-      uniforms.uRing.value = over?.ring ?? [0, 0];
       uniforms.uRun.value = run;
       // The grain goes by with the road: v runs from the far edge (0 at +z) to the near one.
       for (const map of new Set([material.normalMap, material.roughnessMap])) if (map) map.offset.y = (-(run / SIDE) * map.repeat.y) % 1;

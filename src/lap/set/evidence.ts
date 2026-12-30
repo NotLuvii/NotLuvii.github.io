@@ -1,4 +1,4 @@
-import { type Mesh, Vector3 } from "three";
+import { type Mesh, type Quaternion, Vector3 } from "three";
 import type { Vec3 } from "../keyframes";
 import { FIRST, LAPS, placeAt, samples, speedAt, STEP } from "./braking";
 import { buildWires, type Wire } from "./wires";
@@ -6,8 +6,9 @@ import { buildWires, type Wire } from "./wires";
 /* What each project does, drawn in light on the part of the car that does the same. The parts stay where they belong;
    it is the light that comes to them. */
 
-/** One drawing: `head` is how much of it is drawn, 0–1. */
-export type Drawing = { meshes: Mesh[]; set(o: { head: number; power: number; close: number }): void };
+/** One drawing: `head` is how much of it is drawn, 0–1. `carry`: for one that is not only on the car, what it does as the
+    car floats to `at`, turned to `facing`; the others go with it whole. */
+export type Drawing = { meshes: Mesh[]; carry?(at: Vector3, facing: Quaternion): void; set(o: { head: number; power: number; close: number }): void };
 
 const quiet = (c: Vec3, k: number): Vec3 => [c[0] * k, c[1] * k, c[2] * k];
 
@@ -53,6 +54,9 @@ export function braking(hue: Vec3): Drawing & { heat(head: number): number } {
   };
 }
 
+/** The vehicle counter's box round what it found, the car: its middle and its size, in metres. */
+export const FOUND: { at: Vec3; size: Vec3 } = { at: [0, 0.515, 0.243], size: [1.81, 1.2, 4.63] };
+
 /** The vehicle counter, from the camera on the car: what it takes in, out to the picture of the junction. `corners`: the
     screen's, round its edge from the top left. */
 export function view(corners: Vec3[], color: Vec3): Drawing {
@@ -66,7 +70,22 @@ export function view(corners: Vec3[], color: Vec3): Drawing {
     wires.push({ line: [...e, e[0]], color: quiet(color, 0.7), r: 0.0028, from: k, to: k + 0.12 });
   }
   const w = buildWires("drawing:view", wires, 1.3);
-  return { meshes: [w.mesh], set: ({ head, power }) => w.set(head, power) };
+  w.mesh.matrixAutoUpdate = false;
+  // Each point goes along with the lens by its share of the way from the screen to it: `near` · point + `rest`.
+  const [eye, corner, moved] = [new Vector3(...lens), new Vector3(...corners[0]), new Vector3()];
+  const near = new Vector3(...corners[1]).sub(corner).cross(new Vector3(...corners[2]).sub(corner));
+  near.divideScalar(near.dot(eye.clone().sub(corner)));
+  const rest = -near.dot(corner);
+  return {
+    meshes: [w.mesh],
+    carry(at, facing) {
+      const { x, y, z } = moved.copy(eye).applyQuaternion(facing).add(at).sub(eye);
+      const { x: a, y: b, z: c } = near;
+      w.mesh.matrix.set(1 + x * a, x * b, x * c, x * rest, y * a, 1 + y * b, y * c, y * rest, z * a, z * b, 1 + z * c, z * rest, 0, 0, 0, 1);
+      w.mesh.matrixWorldNeedsUpdate = true;
+    },
+    set: ({ head, power }) => w.set(head, power),
+  };
 }
 
 /** The scam detector, on the front wing: a light where each warning sign of the sample it reads was found, five of them. */

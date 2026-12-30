@@ -34,7 +34,7 @@ describe("the light along the car's bodywork", () => {
   });
   it("flows: every line goes back along the car, with no kink in it", () => {
     for (const name of FLOW_LINES)
-      for (const strand of name === "crown" ? [0] : [0, 1, 2]) {
+      for (const strand of name === "crown" ? [0] : [0, 1]) {
         const way = wayOf(name, strand);
         for (let i = 2; i < way.length; i++) {
           expect(way[i][2], `${name} ${strand} ${i}`).toBeLessThan(way[i - 1][2]);

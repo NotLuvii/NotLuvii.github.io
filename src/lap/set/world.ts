@@ -154,9 +154,9 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
   const floor = buildFloor(tier);
   const rig = buildRig();
   const dust = buildDust(isLight(tier));
-  const stream = buildStream(isLight(tier) ? 120 : 260);
-  const spray = buildSpray(isLight(tier) ? 160 : 420);
-  const sparks = buildSparks(isLight(tier) ? 140 : 420);
+  const stream = buildStream(isLight(tier) ? 60 : 110);
+  const spray = buildSpray(isLight(tier) ? 90 : 200);
+  const sparks = buildSparks(isLight(tier) ? 80 : 200);
   const racing = buildRacingLine(isLight(tier));
   const gate = buildGate(isLight(tier));
   void document.fonts?.load(`800 40px "Archivo Variable"`).then(gate.paint);

@@ -26,10 +26,10 @@ const MEETS = new Set<BodyLine>(["crease", "flank"]);
 const BEHIND = 5;
 const ENDS = new Set<BodyLine>(["crown"]);
 /** Where in its tail's fan each strand goes: across, up, and how strong it is. The first is the line itself. */
-const STRANDS: [across: number, up: number, power: number][] = [[0, 0, 1], [0.13, 0.06, 0.5], [-0.05, 0.12, 0.35]];
+const STRANDS: [across: number, up: number, power: number][] = [[0, 0, 1], [0.13, 0.06, 0.5]];
 /** Where along the body, as a share of it, more of each tears off as the car falls; how far that goes, and how strong
     it is. */
-const TEARS = [0.12, 0.4, 0.7];
+const TEARS = [0.2, 0.6];
 const TORN = { long: 4.2, power: 0.8 };
 /** A point every so many metres. */
 const EVERY = 0.055;
@@ -131,7 +131,7 @@ function geometry(light: boolean): BufferGeometry {
       const body = BODYLINES[name] as Vec3[];
       const o = { line: 2 * n + r, family: FAMILY[name], torn: 0 };
       const last = mirror(body[body.length - 1]);
-      (ENDS.has(name) ? [0] : [0, 1, 2]).forEach((strand) =>
+      (ENDS.has(name) ? [0] : STRANDS.map((_, i) => i)).forEach((strand) =>
         ribbon(even(wayOf(name, strand), every).map(mirror), last, { ...o, power: STRANDS[strand][2], thick: THICK[name] * (strand ? 0.7 : 1), s: start(name, strand), comes: strand || !MEETS.has(name) ? (strand ? 5 : 9) : 0 }),
       );
       // What tears off it as the car falls, built straight back, as all that is loose is.

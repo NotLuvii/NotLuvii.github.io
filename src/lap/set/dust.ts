@@ -9,9 +9,9 @@ import { SCATTER, SCATTERS } from "./scatter";
 
 /** The boxes: how wide each is (m), how large its points are (m), and how many it has. */
 export const MOTES = [
-  { box: 6, size: [0.03, 0.075], full: 30, light: 10 },
-  { box: 9, size: [0.004, 0.014], full: 220, light: 64 },
-  { box: 26, size: [0.014, 0.05], full: 1900, light: 220 },
+  { box: 6, size: [0.03, 0.075], full: 12, light: 4 },
+  { box: 9, size: [0.004, 0.014], full: 90, light: 32 },
+  { box: 26, size: [0.014, 0.05], full: 800, light: 110 },
 ] as const;
 
 export type Air = {

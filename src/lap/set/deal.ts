@@ -1,8 +1,8 @@
 /* Which of the car's lines are lit: a random number of them, and not the same ones for long. Each has a while of its
    own, then gives way to another; every section deals them afresh. Lines come in pairs, one for each side of the car. */
 
-/** The fewest, one on each side of the car, and the most: few enough that the bodywork is what is seen. */
-export const [FEWEST, MOST] = [2, 5];
+/** The fewest, and the most: few enough that the bodywork is what is seen. Two or more are on both sides of the car. */
+export const [FEWEST, MOST] = [1, 3];
 /** How long one stays lit, in seconds: at least, and up to so much more. */
 const [STAYS, LONGER] = [2.2, 5];
 /** How long one takes to come or go, in seconds. */
@@ -50,7 +50,7 @@ export function createDeal(lines: number, random: () => number = Math.random) {
         choose();
         count = Math.max(was - 1, Math.min(was + 1, count));
         while (wanted().length < count) light();
-        for (const i of wanted().slice(0, Math.max(0, wanted().length - count))) if (wanted().filter((k) => k % 2 === i % 2).length > 1) left[i] = 0;
+        for (const i of wanted().slice(0, Math.max(0, wanted().length - count))) if (count < 2 || wanted().filter((k) => k % 2 === i % 2).length > 1) left[i] = 0;
         count = wanted().length;
       }
       const by = dt / FADES;

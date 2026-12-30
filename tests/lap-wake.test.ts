@@ -55,15 +55,16 @@ describe("how many lines there are", () => {
       expect(d.count).toBeGreaterThanOrEqual(FEWEST);
       expect(d.count).toBeLessThanOrEqual(MOST);
       counts.add(d.count);
-      // On either side of the car.
+      // On either side of the car, if there are two.
       const on = d.wanted();
-      for (const side of [0, 1]) expect(on.filter((i) => i % 2 === side).length).toBeGreaterThanOrEqual(1);
+      if (on.length > 1) for (const side of [0, 1]) expect(on.filter((i) => i % 2 === side).length).toBeGreaterThanOrEqual(1);
       expect(on).toHaveLength(d.count);
     }
     // Every number there can be comes up, and even the most leaves the bodywork to be seen.
     expect(counts.size).toBe(MOST - FEWEST + 1);
     expect(counts.size).toBeGreaterThan(2);
-    expect(MOST).toBeLessThanOrEqual(LINES / 2 - 2);
+    expect(MOST).toBeLessThanOrEqual(3);
+    expect(FEWEST).toBeGreaterThan(0);
   });
   it("changes by itself as well, one line coming as another goes, none of them at once", () => {
     const d = createDeal(LINES, rng(3));

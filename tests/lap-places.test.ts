@@ -45,7 +45,7 @@ describe("the projects' places", () => {
 
   it("are each another shape, one draw, and light enough for a phone", () => {
     const seen = new Set<string>();
-    for (const [light, most] of [[false, 5000], [true, 1700]] as const)
+    for (const [light, most] of [[false, 2400], [true, 1000]] as const)
       for (const { id } of PLACES) {
         const { position: p, tint } = shape(id, light);
         expect(p.length / 3, id).toBeLessThanOrEqual(most);

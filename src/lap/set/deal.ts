@@ -1,8 +1,8 @@
 /* Which of the car's lines are lit: a random number of them, and not the same ones for long. Each has a while of its
    own, then gives way to another; every section deals them afresh. Lines come in pairs, one for each side of the car. */
 
-/** The fewest that still show the car's shape, and the most: never all of them. */
-export const [FEWEST, MOST] = [4, 12];
+/** The fewest, and the most: few enough that the bodywork is what is seen. Two or more are on both sides of the car. */
+export const [FEWEST, MOST] = [1, 3];
 /** How long one stays lit, in seconds: at least, and up to so much more. */
 const [STAYS, LONGER] = [2.2, 5];
 /** How long one takes to come or go, in seconds. */
@@ -19,7 +19,7 @@ export function createDeal(lines: number, random: () => number = Math.random) {
   /** Lights one more of those that are out: on the side of the car that has too few, if one has. */
   const light = () => {
     const on = wanted();
-    const few = [0, 1].find((side) => on.filter((i) => i % 2 === side).length < 2);
+    const few = [0, 1].find((side) => on.filter((i) => i % 2 === side).length < 1);
     const out = [...left.keys()].filter((i) => left[i] <= 0 && (few === undefined || i % 2 === few));
     if (out.length) left[out[whole(out.length)]] = life();
   };
@@ -48,9 +48,9 @@ export function createDeal(lines: number, random: () => number = Math.random) {
       if (gone) {
         const was = count;
         choose();
-        count = Math.max(was - 2, Math.min(was + 2, count));
+        count = Math.max(was - 1, Math.min(was + 1, count));
         while (wanted().length < count) light();
-        for (const i of wanted().slice(0, Math.max(0, wanted().length - count))) if (wanted().filter((k) => k % 2 === i % 2).length > 2) left[i] = 0;
+        for (const i of wanted().slice(0, Math.max(0, wanted().length - count))) if (count < 2 || wanted().filter((k) => k % 2 === i % 2).length > 1) left[i] = 0;
         count = wanted().length;
       }
       const by = dt / FADES;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { lap } from "../src/content";
-import { BEATS, chapterStart, globalT, screensAt, SPANS, TOTAL_SPAN, type StopId } from "../src/lap/chapters";
-import { APART, DEPTH, dropAt, FLOATS, isDrop, isStay, kmh, LAND, passageAt, REACH, runAt } from "../src/lap/look/passage";
+import { BEATS, chapterStart, globalT, screensAt, TOTAL_SPAN, type StopId } from "../src/lap/chapters";
+import { APART, DEPTH, isAfloat, isDrop, isStay, kmh, passageAt, REACH, runAt, touchAt } from "../src/lap/look/passage";
 import { LOOKS, mixLook } from "../src/lap/set/sets";
 import { standsAt } from "./lap-stands";
 
@@ -10,9 +10,6 @@ const drives = ids.flatMap((id, i) => (i > 0 && !isDrop(id) && !isStay(id) ? [i]
 const drops = ids.flatMap((id, i) => (i > 0 && isDrop(id) ? [i] : []));
 /** The lines the car moves over; it stays where it is at the others (lap-swings.test.ts). */
 const moves = ids.flatMap((id, i) => (i > 0 && !isStay(id) ? [i] : []));
-/** Those that end on the ground, and the one that ends in the air. */
-const lands = drops.filter((i) => ids[i] !== FLOATS);
-const floats = ids.indexOf(FLOATS);
 /** Lap progress `x` screens past chapter line i. */
 const past = (i: number, x: number) => chapterStart(i) + x / (TOTAL_SPAN - 1);
 const ts = Array.from({ length: 20_001 }, (_, s) => s / 20_000);
@@ -42,7 +39,7 @@ describe("the drive from one section to the next", () => {
       for (let b = 0; b < BEATS[id]; b++) {
         const p = passageAt(globalT(i, standsAt(id, b)));
         expect([p.flood, p.push, p.gate], `${id} ${b}`).toEqual([0, 0, undefined]);
-        const up = id === FLOATS;
+        const up = isAfloat(id);
         expect(p.sets).toEqual([{ id, y: 0, z: 0 }]);
         expect([p.ground, p.hole, p.air, p.free]).toEqual(up ? [0, 0, 1, 1] : [1, 0, 0, 0]);
         if (!up) expect(p.floor).toBe(0);
@@ -109,35 +106,25 @@ describe("the drive from one section to the next", () => {
   });
 
   describe("a drop", () => {
-    it("opens the floor before it lets go, and is on the next one when it lands", () => {
-      for (const i of lands) {
-        // Still on the ground: the floor may only go once nothing has moved, or the car would sink through it.
-        for (let x = -REACH; x < LAND; x += 0.002) {
-          const p = passageAt(past(i, x));
-          const [from, to] = p.sets.length === 2 ? p.sets : [p.sets[0], undefined];
-          if (from.id === ids[i - 1] && from.y > 0.05 && x < 0) expect(p.ground, `${ids[i]} ${x.toFixed(3)}`).toBe(0);
-          // The next floor is where the next set is, below the car, and never through it.
-          if (to && x > 0) expect(p.floor).toBeCloseTo(to.y, 9);
-          expect(p.floor).toBeLessThanOrEqual(0);
-        }
-        const p = passageAt(past(i, LAND));
-        expect(p.sets[1]).toMatchObject({ id: ids[i], z: 0 });
-        expect(p.sets[1].y).toBeCloseTo(0, 6);
-        expect(p.ground).toBe(1);
-        expect(p.air).toBeCloseTo(0, 9);
+    it("opens the floor of the grid before it lets go, and has none under it from then on", () => {
+      const first = drops[0];
+      expect(ids[first - 1]).toBe("grid");
+      for (let x = -REACH; x < 1; x += 0.002) {
+        const p = passageAt(past(first, x));
+        // The floor may only go once nothing has moved, or the car would sink through it.
+        if (x >= 0 || p.sets[0].y > 0.05) expect(p.ground, x.toFixed(3)).toBe(0);
+        expect(p.floor).toBeLessThanOrEqual(0);
       }
+      expect(passageAt(past(first, -0.65)).ground).toBeGreaterThan(0.9);
     });
 
-    it("gathers speed as it falls, and lands at full tilt", () => {
-      for (const i of lands) {
-        let last = 0;
-        for (let x = -0.7; x < LAND; x += 0.005) {
-          const { flood } = passageAt(past(i, x));
-          expect(flood).toBeGreaterThanOrEqual(last - 1e-9);
-          last = flood;
-        }
-        expect(last).toBe(1);
-        expect(passageAt(past(i, LAND + 0.15)).flood).toBe(0);
+    it("gathers speed as it falls, and loses all of it in the air", () => {
+      for (const i of drops) {
+        const floods = Array.from({ length: 241 }, (_, k) => passageAt(past(i, -0.7 + k * 0.005)).flood);
+        const top = floods.indexOf(Math.max(...floods));
+        expect(floods[top]).toBeCloseTo(1, 3);
+        floods.slice(1).forEach((f, k) => (k < top ? expect(f).toBeGreaterThanOrEqual(floods[k] - 1e-6) : expect(f).toBeLessThanOrEqual(floods[k] + 1e-6)));
+        expect(floods.at(-1)).toBe(0);
       }
     });
 
@@ -167,31 +154,39 @@ describe("the drive from one section to the next", () => {
     });
   });
 
-  describe("the paddock, where the car floats", () => {
-    const at = (x: number) => passageAt(past(floats, x));
+  describe("the car afloat", () => {
+    const [first, line] = [1, ids.length - 1];
 
-    it("slows in the air until it floats, with no ground under it all the while", () => {
-      expect(ids[floats]).toBe("paddock");
-      let was = at(0);
-      for (let x = 0.005; x <= SPANS.paddock - 0.88; x += 0.005) {
-        const p = at(x);
-        expect(p.ground, x.toFixed(3)).toBe(0);
-        // It slows all the way down to it.
-        expect(p.flood).toBeLessThanOrEqual(was.flood + 1e-9);
-        expect(p.free).toBeGreaterThanOrEqual(was.free - 1e-9);
-        expect(p.air).toBeCloseTo(1, 9);
-        was = p;
-      }
-      expect(was).toMatchObject({ flood: 0, free: 1 });
+    it("has the ground under it at the start and at the finish, and nowhere else", () => {
+      expect(ids.filter((id) => !isAfloat(id))).toEqual(["grid", "contact"]);
+      const wrong = ts.filter((t) => {
+        const p = passageAt(t);
+        return t >= globalT(first, 0) && screensAt(t, line) <= -0.87 && (p.ground > 0 || p.hole > 0 || p.air < 0.99);
+      });
+      expect(wrong).toEqual([]);
     });
 
-    it("lands nowhere there: no bounce, no spray and no thud", () => {
-      for (const i of lands) expect(dropAt(past(i, 0.1)).line).toBe(i);
-      expect(dropAt(past(floats, 0.1)).line).toBeUndefined();
+    it("is let go of as it stops falling, and stays so from section to section", () => {
+      const p = passageAt(past(first, 0.5));
+      expect(p).toMatchObject({ flood: 0, free: 1, air: 1 });
+      for (let i = first + 1; i < line; i++)
+        for (let x = -1; x < 1; x += 0.01) {
+          const q = passageAt(past(i, x));
+          // Only a fall takes hold of it again: it noses down with it.
+          if (!isDrop(ids[i])) expect(q.free, `${ids[i]} ${x.toFixed(2)}`).toBe(1);
+          expect(q.air).toBe(1);
+        }
+      const paddock = ids.indexOf("paddock");
+      expect(passageAt(past(paddock, 0)).free).toBe(0);
+      for (const x of [-0.7, 0.5]) expect(passageAt(past(paddock, x)).free).toBeCloseTo(1, 6);
     });
 
-    it("has the ground come up softly to its wheels as it pulls away", () => {
-      const line = floats + 1;
+    it("never lurches as it is let go of, or taken hold of", () => {
+      const all = ts.map(passageAt);
+      for (const key of ["free", "air", "ground", "lift"] as const) expect(Math.max(...all.slice(1).map((p, i) => Math.abs(p[key] - all[i][key]))), key).toBeLessThan(0.05);
+    });
+
+    it("has the ground come up softly to its wheels as it pulls away to the finish", () => {
       let was = passageAt(past(line, -1));
       expect(was.ground).toBe(0);
       for (let x = -1; x < -0.45; x += 0.002) {
@@ -206,6 +201,13 @@ describe("the drive from one section to the next", () => {
       // Still at a crawl for a car like this, and not yet under the gantry.
       expect(kmh(was)).toBeLessThan(110);
       expect(was.solid).toBeLessThan(0.02);
+    });
+
+    it("touches down once in the lap: there, as the ground has all of its weight", () => {
+      for (let i = 1; i < line; i++) for (const x of [-0.5, 0, 0.3, 0.6]) expect(touchAt(past(i, x)).line, `${ids[i]} ${x}`).toBeUndefined();
+      const down = ts.find((t) => touchAt(t).line === line && touchAt(t).x >= 0)!;
+      expect(passageAt(down)).toMatchObject({ ground: 1, floor: 0, free: 0 });
+      expect(passageAt(down - 0.0006).ground).toBeLessThan(1);
     });
   });
 

@@ -33,15 +33,14 @@ describe("the light along the car's bodywork", () => {
     expect(Math.min(...all)).toBeLessThan(-1.8);
   });
   it("flows: every line goes back along the car, with no kink in it", () => {
-    for (const name of FLOW_LINES)
-      for (const strand of name === "crown" ? [0] : [0, 1, 2]) {
-        const way = wayOf(name, strand);
-        for (let i = 2; i < way.length; i++) {
-          expect(way[i][2], `${name} ${strand} ${i}`).toBeLessThan(way[i - 1][2]);
-          expect(bend(way[i - 2], way[i - 1], way[i]), `${name} ${strand} at z ${way[i - 1][2]}`).toBeLessThan(20);
-          expect(way[i][1]).toBeGreaterThan(0.03);
-        }
+    for (const name of FLOW_LINES) {
+      const way = wayOf(name);
+      for (let i = 2; i < way.length; i++) {
+        expect(way[i][2], `${name} ${i}`).toBeLessThan(way[i - 1][2]);
+        expect(bend(way[i - 2], way[i - 1], way[i]), `${name} at z ${way[i - 1][2]}`).toBeLessThan(20);
+        expect(way[i][1]).toBeGreaterThan(0.03);
       }
+    }
   });
   it("goes out where a set has none of it", () => {
     const flow = buildFlow();

@@ -15,7 +15,7 @@ describe("the director", () => {
   it("starts without a sound of its own: no beeps at the grid", () => {
     const { sound, director } = make();
     director.begin(0);
-    director.update({ t: 0, velocity: 0, launch: still, since: NaN });
+    director.update({ t: 0, velocity: 0, launch: still });
     expect(sound.play).not.toHaveBeenCalled();
   });
 
@@ -24,7 +24,7 @@ describe("the director", () => {
       for (const local of [0.02, 0.5, 0.98]) {
         const { sound, director } = make();
         director.begin(at(id, local));
-        director.update({ t: at(id, local), velocity: 0, launch: still, since: NaN });
+        director.update({ t: at(id, local), velocity: 0, launch: still });
         expect(sound.paddock, `${id} ${local}`).toHaveBeenLastCalledWith(id === "paddock");
       }
   });
@@ -32,9 +32,9 @@ describe("the director", () => {
   it("turns the launch down as the picture goes to black, and lets it go if it is undone", () => {
     const { sound, director } = make();
     const t = at("contact", 0.95);
-    const go = (gone: number, black: number) => director.update({ t, velocity: 0, launch: { lit: 0, gone, black }, since: NaN });
+    const go = (gone: number, black: number) => director.update({ t, velocity: 0, launch: { lit: 0, gone, black } });
     director.begin(t);
-    director.update({ t, velocity: 0, launch: { ...still, lit: 5 }, since: NaN });
+    director.update({ t, velocity: 0, launch: { ...still, lit: 5 } });
     sound.hush.mockClear();
     go(0.1, 0);
     expect(sound.play).toHaveBeenLastCalledWith("launch");

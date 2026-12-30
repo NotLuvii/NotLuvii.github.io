@@ -3,10 +3,10 @@ import type { Vec3 } from "../keyframes";
 import { AIR, KEEP, VEIL } from "./air";
 import { SCATTER, SCATTERS } from "./scatter";
 
-/* The racing line: one bold line through the whole lap, from the grid to the flag, that the car is always on. It lies on
-   the road, and comes round out of the dark to the car and on ahead of it. Where the car falls it goes down with it,
-   and trails above it; as the car lands it comes down after it. In the paddock, where there is no road, it winds
-   through the air round the car, and gives way to the pointer. It is drawn as the car stands: what moves along it is its light. */
+/* The racing line: one bold line through the whole lap, from the grid to the flag, that the car is always on. At the grid
+   and the finish it lies on the road, and comes round out of the dark to the car and on ahead of it. Where the car falls
+   it goes down with it, and trails above it. From the drop to the finish, where there is no road, it winds through the
+   air round the car, and gives way to the pointer; as the car comes down it comes down after it. It is drawn as the car stands: what moves along it is its light. */
 
 /** How far it goes behind the car, and ahead of it, in metres. */
 export const [BACK, ON] = [30, 24];
@@ -25,6 +25,8 @@ export type Course = {
   up: number;
   /** How far the car floats, 0–1. */
   free: number;
+  /** How far the car is over its place as it bounces, in metres (less than 0: under it). The line gives with it. */
+  dip?: number;
   time: number;
 };
 
@@ -54,7 +56,7 @@ export function lineAt(s: number, o: Course): Vec3 {
   const slow = o.time * 0.22;
   const air: Vec3 = [
     1.9 * Math.sin(s * 0.27 + 0.3) * (1 - Math.exp(-(far * far) / 9)) + 0.2 * Math.sin(s * 0.4 + slow),
-    -0.45 + (s < 0 ? 0.017 : 0.01) * (far * far) / (1 + 0.03 * far) + 0.1 * Math.sin(s * 0.4 - slow * 1.3),
+    -0.45 + (s < 0 ? 0.017 : 0.01) * (far * far) / (1 + 0.03 * far) + 0.1 * Math.sin(s * 0.4 - slow * 1.3) + (o.dip ?? 0) * Math.exp(-(far * far) / 12),
     s,
   ];
   return road.map((v, a) => v + (air[a] - v) * o.free) as unknown as Vec3;
@@ -70,7 +72,7 @@ export type RacingLine = {
 
 /** `light`: whether it is for a light tier (tier.ts). */
 export function buildRacingLine(light = false): RacingLine {
-  const POINTS = light ? 90 : 190;
+  const POINTS = light ? 110 : 280;
   const at = new Float32Array(POINTS * 6);
   const on = new Float32Array(POINTS * 6);
   const way = new Float32Array(POINTS * 4);
@@ -116,6 +118,9 @@ export function buildRacingLine(light = false): RacingLine {
         vFar = length(eye);
         // A core, and a glow round it as wide again. Never thinner than a line can be seen.
         float wide = max(${WIDE.toFixed(3)}, vFar * 0.0022);
+        // In the air it turns towards the eye and away again: seen along itself it is narrow, or it would fold over there.
+        float side = length(cross(normalize(along), eye / vFar));
+        wide *= mix(1.0, mix(0.22, 1.0, smoothstep(0.04, 0.5, side)), uFree);
         vGlow = 2.6;
         vec3 p = position + normalize(cross(along, eye) + vec3(1e-6, 0.0, 0.0)) * way.y * wide * vGlow;
         vAcross = way.y * vGlow;
@@ -178,7 +183,7 @@ export function buildRacingLine(light = false): RacingLine {
       u.uGone.value = o.gone;
       u.uAhead.value = o.ahead;
       u.uKeep.value.set(...o.keep);
-      const course = `${o.bends} ${o.fallen} ${o.up} ${o.free} ${o.free > 0 ? o.time : 0}`;
+      const course = `${o.bends} ${o.fallen} ${o.up} ${o.free} ${o.dip ?? 0} ${o.free > 0 ? o.time : 0}`;
       if (course === laid) return;
       laid = course;
       const all = place.map((s) => lineAt(s, o));

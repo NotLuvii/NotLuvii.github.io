@@ -17,6 +17,10 @@ describe("what is in the air", () => {
     expect(LOOKS["vehicle-counter"].dust.fall).toBeGreaterThan(2);
     expect(LOOKS.grid.dust.fall).toBeLessThan(0);
   });
+  it("is a scatter to look through, not a blizzard", () => {
+    expect(MOTES.reduce((n, m) => n + m.full, 0)).toBeLessThanOrEqual(1000);
+    expect(MOTES.reduce((n, m) => n + m.light, 0)).toBeLessThanOrEqual(160);
+  });
   it("phones get far fewer", () => {
     for (const layer of MOTES) expect(layer.light).toBeLessThanOrEqual(layer.full / 2.5);
   });

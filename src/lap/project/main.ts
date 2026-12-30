@@ -358,7 +358,7 @@ function boot() {
       current = here;
       links.forEach((a, i) => (i === current ? a.setAttribute("aria-current", "step") : a.removeAttribute("aria-current")));
     }
-    sound.update({ t, velocity: at.velocity / 27, chapter: chapterAt(t).index, launch: world.launch, since: world.landing.since });
+    sound.update({ t, velocity: at.velocity / 27, chapter: chapterAt(t).index, launch: world.launch });
     if (screens?.update(t)) stage.stale = true;
     warpStrength = fx.includes("warp") ? warp.step(t, 0, dt, jumped || first) : 0;
     if (jumped) {
@@ -375,13 +375,13 @@ function boot() {
 
     const raised = lift(dt);
     const moved = u !== drawnU || jumped;
-    const busy = moved || stage.stale || warpStrength > 0 || world.landing.busy || world.pushed || raised?.moving || scatter.alive || (wet && liquid.alive) || (!flags.still && swing.busy(pointer.x, pointer.y));
+    const busy = moved || stage.stale || warpStrength > 0 || world.landing.busy || world.bounces || world.pushed || raised?.moving || scatter.alive || (wet && liquid.alive) || (!flags.still && swing.busy(pointer.x, pointer.y));
     const want = busy ? "motion" : flags.still || !settledIn ? undefined : document.hasFocus() ? "ambient" : "away";
     const hidden = covered === 1 && !first;
     if (!stage.lost && !document.hidden && want && !hidden && gate(now, want)) {
       swapTier?.();
       swapTier = undefined;
-      world.set(t, flags.still ? time + 10 : time, pose.pos, { still: flags.still, scroll: t, there: settledIn && html.dataset.scene === "ready", cut, raised: raised?.parts, face: swing.face, shift: pose.shift, pointer: { at: calm.matches ? null : (pointer.finger ?? pointer.at), by: stage.camera } });
+      world.set(t, flags.still ? time + 10 : time, pose.pos, { still: flags.still, scroll: t, there: settledIn && html.dataset.scene === "ready", cut, raised: raised?.parts, face: swing.face, shift: pose.shift, focus: pose.focus, pointer: { at: calm.matches ? null : (pointer.finger ?? pointer.at), by: stage.camera } });
       cut = false;
       const b = flags.still ? { x: 0, y: 0 } : breath(time);
       const began = performance.now();

@@ -1,7 +1,7 @@
 import { BufferAttribute, Color, Euler, Group, Matrix4, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, type Object3D, Quaternion, Vector2, Vector3 } from "three";
 import type { Vec3 } from "../keyframes";
 import { buildFlow, type FlowLook } from "./flow";
-import { float, type Hang, HELD, LEAN, loose, MIDDLE, NOSE } from "./hover";
+import { DROOP, float, type Hang, HELD, LEAN, loose, MIDDLE, NOSE } from "./hover";
 
 /* The car, in an original livery painted here (the model comes with no textures): bone white over black,
    split by a line of the chapter's colour. Its parts come away from it along the lines it really comes
@@ -196,9 +196,6 @@ export const SPOTS: Record<string, { part: string; at: Vec3 }> = {
   /** The rim of the cockpit, by the driver's hands. */
   cockpit: { part: "tub", at: [-0.2, 0.56, 0.62] },
 };
-
-/** In the air: how far the wheels hang down, in metres. */
-const DROOP = 0.055;
 
 /** How far something is off its place, in the world: metres, and turned about its own middle. */
 export type Nudged = { at: Vector3; turn: Quaternion };

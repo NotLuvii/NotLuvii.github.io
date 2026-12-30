@@ -87,6 +87,8 @@ type LapDebug = {
   /** The labels with a line to the car, in the panels on show: each one's part, and where its line ends on
       screen (CSS pixels). None on phones, where they stand in the words. */
   pins(): { name: string; x: number; y: number }[];
+  /** Where a part of the car is, in metres, as it floats. */
+  part(name: string): Vec3 | null;
   /** Whether anything the pointer has pushed in the paddock is still off its place. */
   pushed(): boolean;
   /** The timing tower's rows, top down, and how many are lit (null until they're painted). */
@@ -299,6 +301,7 @@ function boot() {
     screens: () => screens?.state() ?? null,
     pins: () => pinState(),
     pushed: () => world.pushed,
+    part: (name) => world.part(name),
     tower: () => screens?.tower() ?? null,
     jump,
     to: (t) => {
@@ -542,7 +545,7 @@ function boot() {
     panels.update(scrollFromT(swings.seen, bounds), !jumped && !first);
     const turned = pages.step(scrollFromT(swings.seen, bounds) / innerHeight, flags.still ? 0 : sway.x, flags.still ? 0 : sway.y, jumped || first ? 0 : dt);
     acts(progress.value, !jumped && !first);
-    sound.update({ t: progress.value, velocity: progress.velocity, chapter: debug.chapter, launch: world.launch, since: world.landing.since });
+    sound.update({ t: progress.value, velocity: progress.velocity, chapter: debug.chapter, launch: world.launch });
     // A screen whose frame changed (the lap moved, or a frame came in) draws the lap.
     if (screens?.update(progress.value)) stage.stale = true;
     // Once the finish is black, the pointer sways nothing that can be seen.
@@ -555,7 +558,7 @@ function boot() {
       stage.stale = true;
     }
     // The finish counts its lights and launches the car in its own time, and a landing settles in its.
-    if (world.launch.busy || world.landing.busy || (!flags.still && drawnBlack < 1 && swing.busy(pointer.x, pointer.y)) || world.pushed || progress.target !== drawnTarget) stage.stale = true;
+    if (world.launch.busy || world.landing.busy || world.bounces || (!flags.still && drawnBlack < 1 && swing.busy(pointer.x, pointer.y)) || world.pushed || progress.target !== drawnTarget) stage.stale = true;
     const raised = lift(dt);
     if (raised?.moving) stage.stale = true;
     const way = passageAt(progress.value);
@@ -579,11 +582,11 @@ function boot() {
     } else if (!stage.lost && !document.hidden && (want || over) && gate(now, over || !want ? "motion" : want)) {
       swapTier?.();
       swapTier = undefined;
-      world.set(progress.value, flags.still ? time + 10 : time, pose.pos, { still: flags.still, scroll: progress.target, there: loaded() && html.dataset.scene === "ready", cut, raised: raised?.parts, face: swing.face, shift: pose.shift, pointer: { at: free && !calm.matches ? (pointer.finger ?? pointer.at) : null, by: stage.camera } });
+      world.set(progress.value, flags.still ? time + 10 : time, pose.pos, { still: flags.still, scroll: progress.target, there: loaded() && html.dataset.scene === "ready", cut, raised: raised?.parts, face: swing.face, shift: pose.shift, focus: pose.focus, pointer: { at: free && !calm.matches ? (pointer.finger ?? pointer.at) : null, by: stage.camera } });
       cut = false;
-      // The car throws them outward as it comes down, and as it is launched.
+      // The car throws them outward as it is launched.
       const { gone } = world.launch;
-      scatter.burst(gone > 0 ? launchedFor(gone) : world.landing.since);
+      scatter.burst(gone > 0 ? launchedFor(gone) : NaN);
       drawnTarget = progress.target;
       const { black } = world.launch;
       if (black !== drawnBlack) drawnBlack = black;

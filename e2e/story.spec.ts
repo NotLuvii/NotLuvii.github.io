@@ -443,7 +443,11 @@ test.describe("the greeting and the field of dots", () => {
           const range = document.createRange();
           range.selectNodeContents(now);
           const r = range.getBoundingClientRect();
-          return { below: r.bottom > box.bottom + 1, off: r.right > innerWidth || r.left < 0 };
+          // A letter is measured with the empty room its font keeps over and under it, which can be more than the line is high.
+          const line = parseFloat(getComputedStyle(now).lineHeight);
+          const tall = Math.max(...[...range.getClientRects()].map((l) => l.height));
+          const room = Math.max(0, (tall - line) / 2) + 1;
+          return { below: r.bottom > box.bottom + room, off: r.right > innerWidth || r.left < 0 };
         });
         expect(spill).toEqual({ below: false, off: false });
       }

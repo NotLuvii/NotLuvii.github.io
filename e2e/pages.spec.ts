@@ -199,7 +199,8 @@ test.describe("where the browser can draw a page into a canvas", () => {
             });
           });
         }, sel);
-      expect(await light(".title")).toBeGreaterThan(0.12);
+      // (Read in a frame the lap didn't draw, the canvas is empty.)
+      await expect.poll(() => light(".title"), { timeout: 15_000 }).toBeGreaterThan(0.12);
       // Its button is pressed where it is seen, and by the keyboard.
       await goTo(page, at("paddock", 0));
       await revealed(page);

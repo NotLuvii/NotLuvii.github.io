@@ -16,7 +16,7 @@ function random(seed: number) {
   return () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
 }
 
-export type Stream = { mesh: Mesh; set(o: { from: Vec3; to: Vec3; turn: number; speed: number; run: number; fall?: number; floor?: [y: number, there: number] }): void };
+export type Stream = { mesh: Mesh; set(o: { from: Vec3; to: Vec3; turn: number; speed: number; run: number; fall?: number }): void };
 
 export function buildStream(count: number): Stream {
   const next = random(23);
@@ -46,13 +46,11 @@ export function buildStream(count: number): Stream {
     blendDst: OneFactor,
     blendSrcAlpha: ZeroFactor,
     blendDstAlpha: OneFactor,
-    uniforms: { ...AIR, uFrom: { value: new Color() }, uTo: { value: new Color() }, uTurn: { value: 0 }, uSpeed: { value: 0 }, uRun: { value: 0 }, uFalls: { value: 0 }, uFloor: { value: [0, 0] } },
+    uniforms: { ...AIR, uFrom: { value: new Color() }, uTo: { value: new Color() }, uTurn: { value: 0 }, uSpeed: { value: 0 }, uRun: { value: 0 }, uFalls: { value: 0 } },
     vertexShader: /* glsl */ `
       attribute vec3 at;
       attribute vec2 kind;
       uniform float uSpeed, uRun, uFalls;
-      uniform vec2 uFloor;
-      varying float vOver;
       varying vec2 vAcross;
       varying float vFar;
       varying float vKind;
@@ -77,8 +75,6 @@ export function buildStream(count: number): Stream {
         p += side * position.y * max(thick, d * 0.0016);
         vAcross = position.xy * 2.0;
         vFar = d;
-        // They end softly on the floor that is coming up.
-        vOver = mix(1.0, smoothstep(uFloor.x, uFloor.x + 2.5, p.y), uFloor.y);
         vKind = kind.y;
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`,
@@ -88,7 +84,6 @@ export function buildStream(count: number): Stream {
       varying vec2 vAcross;
       varying float vFar;
       varying float vKind;
-      varying float vOver;
       ${VEIL}
       void main() {
         // Never under nothing: past its edge a line would take light away.
@@ -96,7 +91,7 @@ export function buildStream(count: number): Stream {
         // Each turns to the new section's colour at its own moment, as the gantry goes by.
         vec3 hue = mix(uFrom, uTo, smoothstep(vKind * 0.5, vKind * 0.5 + 0.5, uTurn));
         vec3 c = hue + vec3(dot(hue, vec3(0.333))) * pow(max(body, 0.0), 3.0);
-        gl_FragColor = vec4(c * (1.1 + 1.5 * vKind), body * smoothstep(0.02, 0.45, uSpeed) * vOver * smoothstep(0.4, 1.6, vFar) * (1.0 - veil(vFar)));
+        gl_FragColor = vec4(c * (1.1 + 1.5 * vKind), body * smoothstep(0.02, 0.45, uSpeed) * smoothstep(0.4, 1.6, vFar) * (1.0 - veil(vFar)));
         #include <colorspace_fragment>
       }`,
   });
@@ -115,7 +110,6 @@ export function buildStream(count: number): Stream {
       u.uTurn.value = o.turn;
       u.uSpeed.value = o.speed;
       u.uRun.value = o.fall ?? o.run;
-      u.uFloor.value = o.floor ?? [0, 0];
       u.uFalls.value = o.fall === undefined ? 0 : 1;
     },
   };

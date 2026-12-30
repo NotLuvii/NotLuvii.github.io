@@ -179,7 +179,7 @@ test.describe("the look", () => {
     }
   });
 
-  test("the car drives from each chapter to the next: flat out on every line it moves over, standing for every panel", async ({ page }) => {
+  test("the car drives from each chapter to the next: flat out on every line it moves over, still for every panel", async ({ page }) => {
     test.slow();
     await open(page, "&q=low");
     for (let i = 1; i < lap.stops.length; i++) {
@@ -192,7 +192,7 @@ test.describe("the look", () => {
         continue;
       }
       expect(l.flood, lap.stops[i].id).toBeGreaterThan(0.99);
-      // Something to see on the way: the road, the gantry and the lights going by, never a black gap.
+      // Something to see on the way: the gantry and the lights going by, never a black gap.
       expect((await canvasStats(page)).mean / 765, lap.stops[i].id).toBeGreaterThan(0.012);
     }
     for (const p of PANELS) {
@@ -521,8 +521,8 @@ test.describe("the look", () => {
     // Well inside the screen, with nothing before it.
     const by = await changes(page, 0.148, "smoke", isMobile ? [0.2, 0.2, 0.8, 0.36] : [0.48, 0.18, 0.86, 0.5], "f1-simulator");
     const seen = JSON.stringify(by);
-    // Beside it there is a little, where it leaves any room (on a phone it doesn't); over it none at all.
-    if (!isMobile) expect(by.gives, seen).toBeGreaterThan(0.0001);
+    // Beside it there is a trace, where it leaves any room (on a phone it doesn't), and no floor to mirror it; over it none at all.
+    if (!isMobile) expect(by.gives, seen).toBeGreaterThan(0.00003);
     expect(by.within, seen).toBeLessThan(0.0001);
   });
 

@@ -25,11 +25,9 @@ const MEETS = new Set<BodyLine>(["crease", "flank"]);
 /** How far they go on behind the car; the one down the middle of the nose ends at the cockpit. */
 const BEHIND = 5;
 const ENDS = new Set<BodyLine>(["crown"]);
-/** Where in its tail's fan each strand goes: across, up, and how strong it is. The first is the line itself. */
-const STRANDS: [across: number, up: number, power: number][] = [[0, 0, 1], [0.13, 0.06, 0.5], [-0.05, 0.12, 0.35]];
 /** Where along the body, as a share of it, more of each tears off as the car falls; how far that goes, and how strong
     it is. */
-const TEARS = [0.12, 0.4, 0.7];
+const TEARS = [0.2, 0.6];
 const TORN = { long: 4.2, power: 0.8 };
 /** A point every so many metres. */
 const EVERY = 0.055;
@@ -41,15 +39,13 @@ const LIGHT = { every: 0.12, tears: [0.4] };
 export const BURSTS = { long: { apart: 2.7, speed: 3.4 }, quick: { apart: 1.9, speed: 5.2 } };
 const glsl = (v: number) => v.toFixed(3);
 
-/** One line's whole way, front to back, on the car's left side, in still air. `strand`: which of its tail's. */
-export function wayOf(name: BodyLine, strand = 0): Vec3[] {
+/** One line's whole way, front to back, on the car's left side, in still air. */
+export function wayOf(name: BodyLine): Vec3[] {
   const body: Vec3[] = BODYLINES[name];
   const [first, last] = [body[0], body[body.length - 1]];
-  const [across, up] = STRANDS[strand];
   const out: Vec3[] = [];
-  if (strand === 0 && MEETS.has(name)) for (let s = AHEAD; s > 0.05; s -= 0.25) out.push([first[0] * (1 - 0.1 * s), first[1] - 0.05 * s * s, first[2] + s]);
-  // A tail's strand leaves the line where the body begins to end.
-  out.push(...(strand === 0 ? body : body.slice(Math.floor(body.length * 0.8))));
+  if (MEETS.has(name)) for (let s = AHEAD; s > 0.05; s -= 0.25) out.push([first[0] * (1 - 0.1 * s), first[1] - 0.05 * s * s, first[2] + s]);
+  out.push(...body);
   if (ENDS.has(name)) return out;
   // On from where the body points, then slowly outward and up, as a wake goes.
   const before = body[body.length - 6];
@@ -57,18 +53,12 @@ export function wayOf(name: BodyLine, strand = 0): Vec3[] {
   for (let s = 0.25; s <= BEHIND; s += 0.25) {
     const turn = 0.35 * (1 - Math.exp(-s / 0.35));
     const open = s * s * 0.045;
-    out.push([Math.max(0.012, last[0] + slope[0] * turn + open * (0.6 + 4 * across) + across * s * 0.5), Math.max(0.05, last[1] + slope[1] * turn + open * 0.25 + up * s), last[2] - s]);
+    out.push([Math.max(0.012, last[0] + slope[0] * turn + open * 0.6), Math.max(0.05, last[1] + slope[1] * turn + open * 0.25), last[2] - s]);
   }
   return out;
 }
 
 const length = (way: Vec3[]) => way.reduce((s, p, i) => (i ? s + Math.hypot(...p.map((v, a) => v - way[i - 1][a])) : 0), 0);
-/** How far along its line a strand leaves it, in metres: a burst goes on into all of them. */
-function start(name: BodyLine, strand: number): number {
-  if (strand === 0) return 0;
-  const from = wayOf(name, strand)[0][2];
-  return length(wayOf(name).filter(([, , z]) => z >= from - 1e-6));
-}
 
 /** The same way in even steps, smoothed through its points. */
 function even(way: Vec3[], every: number): Vec3[] {
@@ -131,9 +121,7 @@ function geometry(light: boolean): BufferGeometry {
       const body = BODYLINES[name] as Vec3[];
       const o = { line: 2 * n + r, family: FAMILY[name], torn: 0 };
       const last = mirror(body[body.length - 1]);
-      (ENDS.has(name) ? [0] : [0, 1, 2]).forEach((strand) =>
-        ribbon(even(wayOf(name, strand), every).map(mirror), last, { ...o, power: STRANDS[strand][2], thick: THICK[name] * (strand ? 0.7 : 1), s: start(name, strand), comes: strand || !MEETS.has(name) ? (strand ? 5 : 9) : 0 }),
-      );
+      ribbon(even(wayOf(name), every).map(mirror), last, { ...o, power: 1, thick: THICK[name], s: 0, comes: MEETS.has(name) ? 0 : 9 });
       // What tears off it as the car falls, built straight back, as all that is loose is.
       for (const share of tears) {
         const i = Math.floor(share * (body.length - 1));

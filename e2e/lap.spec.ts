@@ -325,7 +325,7 @@ test.describe("the running lap", () => {
     expect(errors).toEqual([]);
   });
 
-  test("with the textures blocked, the floor stays smooth and the lap keeps drawing", async ({ page }) => {
+  test("with the textures blocked, the lap keeps drawing", async ({ page }) => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.route("**/textures/**", (r) => r.abort());
@@ -448,7 +448,7 @@ test.describe("the running lap", () => {
     const w = READING["f1-simulator"];
     await toLocal(page, "f1-simulator", w[0] + ((w[1] - w[0]) * 21) / 95);
     await expect.poll(async () => { const s = await screen(page, "f1-simulator"); return s ? s.loaded : 0; }, { timeout: 90_000 }).toBe(64);
-    await expect.poll(() => page.evaluate(() => window.__lap!.t === window.__lap!.target && window.__lap!.velocity === 0), { timeout: 90_000 }).toBe(true);
+    await atRest(page);
     const s = (await screen(page, "f1-simulator"))!;
     const want = frameAt(chapterAt(await page.evaluate(() => window.__lap!.t)).local, w, 96);
     expect(s.drawn).toBeGreaterThan(0);
@@ -1272,6 +1272,47 @@ test.describe("the skills on the open car", () => {
     expect(xs[1] - xs[0]).toBeGreaterThan(20);
   });
 
+  test("the car bounces as its fall ends, and hovers on", async ({ page }) => {
+    test.slow();
+    if (!isPhone(page)) await smaller(page);
+    await page.goto(LAP.replace("&still", ""));
+    await running(page);
+    await settled(page);
+    const track = (ms: number) =>
+      page.evaluate(
+        (ms) =>
+          new Promise<number[]>((done) => {
+            const ys: number[] = [];
+            const from = performance.now();
+            const read = () => {
+              ys.push(window.__lap!.part("cockpit")![1]);
+              if (performance.now() - from < ms) requestAnimationFrame(read);
+              else done(ys);
+            };
+            read();
+          }),
+        ms,
+      );
+    // Scrolled through the fall, not put past it.
+    const [from, to] = await page.evaluate(() => {
+      const y = document.getElementById("f1-simulator")!.offsetTop;
+      return [y - 0.6 * innerHeight, y + 0.7 * innerHeight];
+    });
+    await page.evaluate((y) => scrollTo({ top: y, behavior: "instant" }), from);
+    await expect.poll(() => page.evaluate(() => window.__lap!.velocity), { timeout: 60_000 }).toBe(0);
+    // Watched from before it lets go: a slow computer is still falling when the scroll is done.
+    const bouncing = track(10_000);
+    for (let i = 1; i <= 12; i++) {
+      await page.evaluate((y) => scrollTo({ top: y, behavior: "instant" }), from + ((to - from) * i) / 12);
+      await page.waitForTimeout(60);
+    }
+    const bounce = await bouncing;
+    expect(Math.max(...bounce) - Math.min(...bounce)).toBeGreaterThan(0.22);
+    await page.waitForTimeout(8_000);
+    const hover = await track(9_000);
+    expect(Math.max(...hover) - Math.min(...hover)).toBeGreaterThan(0.05);
+  });
+
   test("in the paddock the pointer pushes a floating part as it goes by, which drifts back", async ({ page }) => {
     test.skip(isPhone(page), "a mouse");
     test.slow();
@@ -1288,8 +1329,8 @@ test.describe("the skills on the open car", () => {
     await expect.poll(pushed).toBe(true);
     // On its own clock, a quarter of a second a frame at most: back in its place, and nothing left to draw for.
     await expect.poll(pushed, { timeout: 120_000 }).toBe(false);
-    // On the road, where it stands, the car is not.
-    await goTo(page, 0.1);
+    // On the grid, where it stands, the car is not.
+    await goTo(page, 0.01);
     await page.mouse.move(400, 300);
     await page.mouse.move(900, 400, { steps: 6 });
     expect(await pushed()).toBe(false);

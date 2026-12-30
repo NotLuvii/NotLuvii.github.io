@@ -268,9 +268,8 @@ const lowWidth = (page: Page) =>
 
 test.describe("the watchdog", () => {
   const AUTO = "/?force3d&still&watchdog";
-  // Every moving frame taken as this slow (ms): so slow that ten of them are enough for each step down, as on a
-  // device that really is. At 40 ms a step takes sixty, and a machine drawing two a second never gets through both.
-  const CRAWL = 450;
+  // How long a drive may take to use its frames (s): sixty for each step down, on a machine that draws one or two a second.
+  const DRIVE = 240;
   const onDesktop = () => test.skip(test.info().project.name !== "desktop", "the desktop starts at the med tier");
   // It judges 60 moving frames at a time, so these run in the small window.
   test.beforeEach(() => test.slow());
@@ -278,10 +277,10 @@ test.describe("the watchdog", () => {
   test("a struggling device drops to the low tier", async ({ page }) => {
     onDesktop();
     await page.setViewportSize(SMALL);
-    await page.goto(`${AUTO}=${CRAWL}`);
+    await page.goto(`${AUTO}=40`);
     await running(page);
     await sceneIn(page);
-    expect(await driveUntil(page, '__lap.tier === "low"', 60)).toBe(true);
+    expect(await driveUntil(page, '__lap.tier === "low"', DRIVE)).toBe(true);
     const now = await passes(page);
     for (const off of ["dof", "streaks", "dirt"] as const) expect(now).not.toContain(off);
     expect(now).toContain("bloom");
@@ -300,13 +299,13 @@ test.describe("the watchdog", () => {
     await sceneIn(page);
     expect(await page.evaluate(() => window.__lap!.tier)).toBe("med");
     // Nothing is pretended here: the software renderer really is this slow.
-    expect(await driveUntil(page, '__lap.tier === "low"', 60)).toBe(true);
+    expect(await driveUntil(page, '__lap.tier === "low"', DRIVE)).toBe(true);
   });
 
   test("a drop never shows an empty canvas", async ({ page }) => {
     onDesktop();
     await page.setViewportSize(SMALL);
-    await page.goto(`${AUTO}=${CRAWL}`);
+    await page.goto(`${AUTO}=40`);
     await running(page);
     await sceneIn(page);
     // Read after the lap's own callback, in the frame its tier changes: what the visitor is about to see.
@@ -321,29 +320,29 @@ test.describe("the watchdog", () => {
       };
       requestAnimationFrame(step);
     });
-    expect(await driveUntil(page, "window.__atDrop !== undefined", 60, 0.4)).toBe(true);
+    expect(await driveUntil(page, "window.__atDrop !== undefined", DRIVE, 0.4)).toBe(true);
     expect(await page.evaluate(() => (window as unknown as { __atDrop: number }).__atDrop)).toBeGreaterThan(40);
   });
 
   test("a drop from high keeps the depth of field", async ({ page }) => {
     onDesktop();
     await page.setViewportSize(SMALL);
-    await page.goto(`${AUTO}=${CRAWL}&q=high`);
+    await page.goto(`${AUTO}=30&q=high`);
     await running(page);
     await expect.poll(() => passes(page), { timeout: 90_000 }).toContain("streaks");
-    expect(await driveUntil(page, '__lap.tier === "med"', 60)).toBe(true);
+    expect(await driveUntil(page, '__lap.tier === "med"', DRIVE)).toBe(true);
     await expect.poll(() => passes(page), { timeout: 90_000 }).toEqual(expect.arrayContaining(["dof", "streaks", "dirt"]));
   });
 
   test("the lightest tier failing offers the basic page, once a visit", async ({ page }) => {
     const size = page.viewportSize()!;
     await page.setViewportSize(SMALL);
-    await page.goto(`${AUTO}=${CRAWL}&q=min`);
+    await page.goto(`${AUTO}=60&q=min`);
     await running(page);
     await sceneIn(page);
     const notice = page.locator("[data-slow]");
     await expect(notice).toBeHidden();
-    expect(await driveUntil(page, '!document.querySelector("[data-slow]").hidden', 60)).toBe(true);
+    expect(await driveUntil(page, '!document.querySelector("[data-slow]").hidden', DRIVE)).toBe(true);
     await page.setViewportSize(size);
     await expect(notice).toBeVisible();
     expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
@@ -404,7 +403,7 @@ test.describe("the watchdog", () => {
     await driveUntil(page, "scrollY > innerHeight / 3", 20, 0.4);
     const before = await atGrid();
     expect(before.tier).toBe("med");
-    expect(await driveUntil(page, '__lap.tier === "low"', 60, 0.4)).toBe(true);
+    expect(await driveUntil(page, '__lap.tier === "low"', DRIVE, 0.4)).toBe(true);
     const after = await atGrid();
     expect(after.textures).toBeLessThan(before.textures);
     expect(after.geometries).toBeLessThanOrEqual(before.geometries);

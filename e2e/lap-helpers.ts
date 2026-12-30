@@ -39,7 +39,17 @@ export const smaller = async (page: Page) => {
 /** Waits until the camera has come to rest where the scroll put it: some 35 frames, so on a small CI machine,
     at a frame every two seconds, over a minute. */
 export const atRest = (page: Page) =>
-  expect.poll(() => page.evaluate(() => window.__lap!.t === window.__lap!.target && window.__lap!.velocity === 0), { timeout: 120_000 }).toBe(true);
+  expect
+    .poll(
+      () =>
+        page.evaluate(async () => {
+          // The lap reads the scroll as it draws: on a slow computer it would still be at rest where it was before.
+          for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
+          return window.__lap!.t === window.__lap!.target && window.__lap!.velocity === 0;
+        }),
+      { timeout: 120_000 },
+    )
+    .toBe(true);
 /** Scrolls to the middle of a chapter: halfway between its section's top and the next one's (or the end). */
 export const toMiddle = (page: Page, id: string) =>
   page.evaluate((id) => {

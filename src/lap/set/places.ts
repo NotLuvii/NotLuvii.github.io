@@ -68,8 +68,8 @@ const many = (n: number, one: (i: number) => Particle) => Array.from({ length: n
     as comets, no two at the same speed. */
 const races: Make = (n, next) => {
   const hue = HUES["f1-simulator"];
-  const runs = 11;
-  const cars = Array.from({ length: runs * 4 }, (_, i) => {
+  const runs = 4;
+  const cars = Array.from({ length: runs * 3 }, (_, i) => {
     const run = i % runs;
     return { run, turn: next() * TURN, speed: 0.34 + 0.2 * next(), light: next() < 0.3 ? WHITE : hue };
   });
@@ -78,7 +78,7 @@ const races: Make = (n, next) => {
     const far = 6.6 + (run % 4) * 1.35;
     // Close behind the car there are many, and fewer further back.
     const back = next() ** 2.2;
-    const lift = 0.18 + 0.42 * run + 0.05 * (next() - 0.5) * (1 + 6 * back);
+    const lift = 0.18 + 1.1 * run + 0.05 * (next() - 0.5) * (1 + 6 * back);
     return { at: ring(turn - back * 1.5, far + 0.22 * back * (next() - 0.5), lift), tint: times(light, 1.15 * (1 - back) ** 2 + 0.07), size: 0.045 * (1 - back) + 0.016, goes: { round: speed } };
   });
 };
@@ -86,7 +86,7 @@ const races: Make = (n, next) => {
 /** Lap Delta: a wind tunnel, where a tenth of a second is looked for. Its smoke goes by in lines, and parts round the car. */
 const smoke: Make = (n, next) => {
   const hue = HUES["lap-delta"];
-  const lines = Array.from({ length: 74 }, (_, i) => ({ x: ((i % 19) - 9) * 0.68 + 0.2 * (next() - 0.5), y: 0.28 + Math.floor(i / 19) * 0.95 + 0.25 * next(), light: next() < 0.22 ? times(COOL, 1.5) : hue, puff: next() * 30, speed: 6 + 1.6 * next() }));
+  const lines = Array.from({ length: 18 }, (_, i) => ({ x: ((i % 6) - 2.5) * 2.1 + 0.4 * (next() - 0.5), y: 0.28 + Math.floor(i / 6) * 1.25 + 0.25 * next(), light: next() < 0.22 ? times(COOL, 1.5) : hue, puff: next() * 30, speed: 6 + 1.6 * next() }));
   return many(n, (i) => {
     const l = lines[i % lines.length];
     // Each line in puffs, thick at the front.
@@ -103,13 +103,13 @@ const traffic: Make = (n, next) => {
     ...[8.2, 9.6, 13.2, 14.6, -8.4, -9.8, -13.4, -14.8].map((far) => ({ along: "x" as const, far })),
     ...[5.7, 7, 12.4, -5.7, -7, -12.4].map((far) => ({ along: "z" as const, far })),
   ];
-  const cars = Array.from({ length: roads.length * 4 }, (_, i) => {
+  const cars = Array.from({ length: roads.length }, (_, i) => {
     const road = roads[i % roads.length];
     const way = i % roads.length % 2 ? 1 : -1;
-    return { ...road, way, from: (Math.floor(i / roads.length) + 0.7 * next()) * 10, speed: 4.2 + (i % roads.length) * 0.24, high: next() < 0.2 ? 1.1 : 0.62 };
+    return { ...road, way, from: 40 * next(), speed: 4.2 + (i % roads.length) * 0.24, high: next() < 0.2 ? 1.1 : 0.62 };
   });
   return many(n, (i) => {
-    if (i % 5 === 0) {
+    if (i % 8 === 0) {
       const far = 14 + 7 * next();
       const lit = 0.25 + next() ** 3;
       return { at: ring(next() * TURN, far, 0.6 + 6.5 * next() ** 1.6), tint: times(next() < 0.62 ? WARM : next() < 0.5 ? COOL : HUES["vehicle-counter"], 0.5 * lit), size: 0.09 + 0.24 * next() ** 2 };
@@ -134,22 +134,22 @@ const warns = (x: number, y: number) => x > 0 && x < 4 && (y > 4 || y < 3) && !(
 const signs: Make = (n, next) => {
   const hue = PIT_HUES[0];
   const out: Particle[] = [];
-  const marks = 15;
+  const marks = 5;
   for (let m = 0; m < marks; m++)
     for (let x = 0; x < 5; x++)
       for (let y = 0; y < 11; y++) {
         if (!warns(x, y)) continue;
         const turn = ((m + 0.5) / marks) * TURN + (x - 2) * 0.021;
-        for (let k = 0; k < (n > 5000 ? 5 : 3); k++) out.push({ at: ring(turn + 0.007 * (next() - 0.5), 8.4 + 0.12 * next(), 0.8 + (m % 3) * 0.8 + y * 0.175 + 0.05 * (next() - 0.5)), tint: times(m % 5 === 2 ? [1, 0.5, 0.62] : [0.92, 0.72, 1], 1.5), size: 0.045, when: 0.14 + (m % 5) * 0.16, adrift: 2.6 });
+        for (let k = 0; k < 3; k++) out.push({ at: ring(turn + 0.007 * (next() - 0.5), 8.4 + 0.12 * next(), 0.8 + (m % 3) * 0.8 + y * 0.175 + 0.05 * (next() - 0.5)), tint: times(m % 5 === 2 ? [1, 0.5, 0.62] : [0.92, 0.72, 1], 1.5), size: 0.045, when: 0.14 + (m % 5) * 0.16, adrift: 2.6 });
       }
-  const rows = 26;
+  const rows = 8;
   const left = n - out.length;
   for (let i = 0; i < left; i++) {
     const row = i % rows;
     const turn = (Math.floor(i / rows) / Math.floor(left / rows)) * TURN;
     // Words, with gaps between them.
     if (Math.sin(turn * 61 + row * 2.4) + Math.sin(turn * 23 + row * 5.1) < -0.5) continue;
-    out.push({ at: ring(turn, 9.4 + 0.35 * Math.sin(turn * 5 + row * 0.3), 0.2 + row * 0.21), tint: times(hue, 0.8 + 0.7 * next()), size: 0.027 });
+    out.push({ at: ring(turn, 9.4 + 0.35 * Math.sin(turn * 5 + row * 0.3), 0.2 + row * 0.68), tint: times(hue, 0.8 + 0.7 * next()), size: 0.027 });
   }
   return out;
 };
@@ -158,7 +158,7 @@ const signs: Make = (n, next) => {
     red dots adrift. */
 const skills: Make = (n, next) => {
   const hue = PIT_HUES[1];
-  const pillars = 30;
+  const pillars = 12;
   const each = Math.floor(n / pillars);
   return many(each * pillars, (i) => {
     const p = i % pillars;
@@ -188,8 +188,9 @@ const guesses: Make = (n, next) => {
   };
   // Today is where the camera looks, past the rear wing.
   const [first, today, last] = [-3.4, -0.25, 1.9];
-  const ways = Array.from({ length: 46 }, () => ({ rise: (next() + next() + next() - 1.5) * 1.9, bend: 0.5 * (next() - 0.5), turn: next() * 6 }));
-  return many(n, (i) => {
+  const ways = Array.from({ length: 10 }, () => ({ rise: (next() + next() + next() - 1.5) * 1.9, bend: 0.5 * (next() - 0.5), turn: next() * 6 }));
+  // Half as many as elsewhere: they are all in one place.
+  return many(Math.floor(n / 2), (i) => {
     const far = 8 + 0.03 * (next() - 0.5);
     if (i % 5 < 2) {
       const k = next();
@@ -204,7 +205,7 @@ const guesses: Make = (n, next) => {
 
 const SHAPES: Make[] = [races, smoke, traffic, signs, skills, guesses];
 /** How many particles a place has. */
-const COUNT = { full: 11000, light: 3400 };
+const COUNT = { full: 2200, light: 900 };
 
 export type Shape = { position: Float32Array; tint: Float32Array; goes: Float32Array; does: Float32Array };
 export function shape(id: string, light: boolean): Shape {
@@ -281,7 +282,7 @@ function material(parts: number): ShaderMaterial {
         gl_PointSize = clamp(2.0 * size * scale, 1.5, 64.0);
         gl_Position = scattered(projectionMatrix * mv, does.w);
         vSoft = blur / size;
-        float there = smoothstep(uNear.x, uNear.y, d) * (1.0 - veil(length(mv.xyz))) * step(0.0, p.y);
+        float there = smoothstep(uNear.x, uNear.y, d) * (1.0 - veil(length(mv.xyz)));
         // What would be under a pixel and a half gives as much less light.
         float small = min(1.0, 2.0 * size * scale / 1.5);
         vLight = tint * mix(does.y > 0.0 ? 0.45 : 1.0, 1.0, lit) * there * small * uSolid * uShade * mix(1.0, 0.3, vSoft) * mix(1.0, keep(gl_Position), 0.9);

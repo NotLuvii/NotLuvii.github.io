@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { pit } from "../src/content";
-import { globalT } from "../src/lap/chapters";
+import { chapterAt, globalT } from "../src/lap/chapters";
 import { screenFrame } from "../src/lap/screens";
-import { cuesBetween, finishCues, landingCue, VERDICT_LOCAL, type Cue } from "../src/lap/sound/cues";
+import { STOP_IDS } from "../src/lap/sound/mix";
+import { catchCue, cuesBetween, finishCues, VERDICT_LOCAL, type Cue } from "../src/lap/sound/cues";
 
 const PROJECTS = pit.length;
 /** The cues heard on a steady drive from `a` to `b` in `steps` frames, counted by name. */
@@ -46,11 +47,20 @@ describe("the lap's moments, between two points of it", () => {
     for (const [a, b] of [[at(0, 0.4), at(0, 0.1)], [at(0, 0.1), at(3)], [at(3), at(1)], [at(2), at(2)]]) expect(finishCues(a, b)).toEqual([]);
   });
 
-  it("the car's landing sounds once, and only on the way forward", () => {
-    expect(landingCue({ t: 0.1, since: NaN }, { t: 0.101, since: 0.02 })).toEqual(["drop"]);
-    expect(landingCue({ t: 0.101, since: 0.02 }, { t: 0.102, since: 0.04 })).toEqual([]);
-    expect(landingCue({ t: 0.102, since: 1.49 }, { t: 0.102, since: NaN })).toEqual([]);
-    expect(landingCue({ t: 0.12, since: NaN }, { t: 0.11, since: 1.4 })).toEqual([]);
+  it("the car sounds as it is caught in the air: from the drop into the first sector and the leap into the pit lane, on the way forward only", () => {
+    const caught = (a: number, b: number, steps = 4000) => {
+      const at: string[] = [];
+      for (let k = 1; k <= steps; k++) {
+        const [from, to] = [a + ((b - a) * (k - 1)) / steps, a + ((b - a) * k) / steps];
+        if (catchCue(from, to).length) at.push(STOP_IDS[chapterAt(to).index]);
+      }
+      return at;
+    };
+    // The paddock has only its music, and the road that comes up to the car at the finish is no fall.
+    expect(caught(0, 1)).toEqual(["f1-simulator", "pit-lane"]);
+    expect(caught(1, 0)).toEqual([]);
+    // Put past it at once, it didn't fall.
+    expect(catchCue(0, globalT(1, 0.5))).toEqual([]);
   });
 
   it("the verdict sounds where the recording shows it", () => {

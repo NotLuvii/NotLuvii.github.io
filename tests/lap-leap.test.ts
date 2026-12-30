@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { lap } from "../src/content";
 import { chapterStart, TOTAL_SPAN, type StopId } from "../src/lap/chapters";
-import { dropAt, LAND, LEAP, passageAt } from "../src/lap/look/passage";
+import { LEAP, passageAt, touchAt } from "../src/lap/look/passage";
 import { PATH } from "../src/lap/path";
 
 const ids = lap.stops.map((s) => s.id) as StopId[];
@@ -14,7 +14,7 @@ describe("the leap, half way round the lap", () => {
     expect(chapterStart(LINE)).toBeGreaterThan(0.38);
     expect(chapterStart(LINE)).toBeLessThan(0.62);
   });
-  it("takes the car off the road at full speed, and puts it down again, only there", () => {
+  it("takes the car up at full speed, and lets it down again, only there", () => {
     for (let x = -0.7; x < 0.7; x += 0.004) {
       const p = passageAt(past(x));
       expect(p.lift, x.toFixed(3)).toBeGreaterThanOrEqual(0);
@@ -22,8 +22,11 @@ describe("the leap, half way round the lap", () => {
       else expect(p.flood).toBeGreaterThan(0.5);
     }
     expect(passageAt(past(LEAP.at)).lift).toBeCloseTo(LEAP.high, 6);
-    expect(passageAt(past(UP + 0.01)).climb).toBeGreaterThan(0.8);
-    expect(passageAt(past(DOWN - 0.01)).climb).toBeLessThan(-0.8);
+    const climbs = Array.from({ length: 101 }, (_, i) => passageAt(past(UP + (i / 100) * (DOWN - UP))).climb);
+    expect(Math.max(...climbs)).toBeGreaterThan(0.95);
+    expect(Math.min(...climbs)).toBeLessThan(-0.95);
+    // There is no road to jump off or to come down on: it eases up, and back into its place.
+    for (const at of [0, 1, -2, -1]) expect(Math.abs(climbs.at(at)!)).toBeLessThan(0.2);
     for (const id of ids) if (id !== LEAP.to) expect(passageAt(chapterStart(ids.indexOf(id)) + LEAP.at / (TOTAL_SPAN - 1)).lift).toBe(0);
   });
   it("goes over the camera, which it never touches", () => {
@@ -42,10 +45,10 @@ describe("the leap, half way round the lap", () => {
     }
     expect([ahead, behind, over]).toEqual([true, true, true]);
   });
-  it("lands as a drop does, with everything that comes of it", () => {
-    const at = (x: number) => dropAt(past(x));
-    expect(at(DOWN).line).toBe(LINE);
-    expect(at(DOWN).x).toBeCloseTo(LAND, 9);
-    expect(at(DOWN - 0.05).x).toBeLessThan(LAND);
+  it("lands nowhere: there is no road under it", () => {
+    for (let x = -0.7; x < 0.9; x += 0.01) {
+      expect(passageAt(past(x)).ground).toBe(0);
+      expect(touchAt(past(x)).line).toBeUndefined();
+    }
   });
 });

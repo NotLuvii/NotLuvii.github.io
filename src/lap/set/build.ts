@@ -8,8 +8,9 @@ import { projectAt } from "../projects";
 import { rng } from "../random";
 import { pitRead, READING, type ToolStop } from "../screens";
 import { buildDots, type Dot, inked, startLamps } from "./dots";
-import { braking, type Drawing, signs, template, view, ways } from "./evidence";
+import { braking, type Drawing, FOUND, signs, template, view, ways } from "./evidence";
 import { ledPanel } from "./led";
+import { DROOP } from "./hover";
 import { beside, during, HUES, lightsLit, lowered, PIT_HUES } from "./sets";
 import { SHAPE, type Wall, wallAt, type WallOf } from "./wall";
 
@@ -22,8 +23,9 @@ import { SHAPE, type Wall, wallAt, type WallOf } from "./wall";
 export type Moment = { local: number; into: number; left: number; time: number; started: number; lit: number; aspect: number };
 /** `heat`: how hot the front brakes are there, 0–1. `hush`: how far the light along the car gives way to what is drawn
     on it, 0–1. `quiet`: how far the particles round the car, and in the air, give way to what is read among them, 0–1.
-    `head`: how much of the project's drawing is drawn, 0–1. */
-export type SetProps = { group: Group; head?(m: Moment): number; heat?(m: Moment): number; hush?(m: Moment): number; quiet?(m: Moment): number; update(m: Moment): void };
+    `head`: how much of the project's drawing is drawn, 0–1. `carry`: the car floats: it is `at` there now, turned to
+    `facing`, and what is drawn on it goes with it. */
+export type SetProps = { group: Group; carry?(at: Vector3, facing: Quaternion): void; head?(m: Moment): number; heat?(m: Moment): number; hush?(m: Moment): number; quiet?(m: Moment): number; update(m: Moment): void };
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const color = (stop: StopId) => new Color(...HUES[stop]);
@@ -62,7 +64,20 @@ function grid(few: boolean): SetProps {
   return { group, update: ({ local, started, time }) => light(lightsLit(local, started), time) };
 }
 
-/** How far up what hangs over the road waits: out of the frame. */
+/** What is drawn on the car, which goes with it as it floats. */
+function onCar(...drawn: Object3D[]) {
+  const group = new Group();
+  group.add(...drawn);
+  return {
+    group,
+    carry(at: Vector3, facing: Quaternion) {
+      group.position.copy(at);
+      group.quaternion.copy(facing);
+    },
+  };
+}
+
+/** How far up what hangs over the car waits: out of the frame. */
 const LIFT = 4.8;
 /** A place beyond what one of the camera's shots looks at: `far` metres past it, `aside` to the right of it and `high`
     over the ground, facing the camera. */
@@ -120,12 +135,18 @@ function delta(): SetProps {
   put(tower, by.at, by.turn);
   group.add(tower);
   const laps = braking(HUES["lap-delta"]);
-  group.add(...laps.meshes);
+  // On the tyre, which hangs down a little from the car.
+  const wheel = new Group();
+  wheel.position.y = -DROOP;
+  wheel.add(...laps.meshes);
+  const on = onCar(wheel);
+  group.add(on.group);
   const head = ({ local }: Moment) => played(local, "lap-delta");
   /** The third panel: the lines from close to, and the tower. */
   const close = (m: Moment) => during(m.into, 2 * PANEL, m.left);
   return {
     group,
+    carry: on.carry,
     head,
     heat: (m) => laps.heat(head(m)) * during(m.into, PANEL, m.left),
     // The rows are small letters of light: the smoke would run through them; and what passes before the recording, over it.
@@ -181,9 +202,8 @@ function traffic(few: boolean): SetProps {
   // The box round the car: twelve bars.
   const mark = new Group();
   mark.name = "mark";
-  const [w, h, l] = [2.05, 1.24, 4.85];
   const bar = new MeshBasicMaterial({ name: "set:mark", color: new Color(...HUES["vehicle-counter"]).multiplyScalar(3) });
-  const edges = new EdgesGeometry(new BoxGeometry(w, h, l)).getAttribute("position");
+  const edges = new EdgesGeometry(new BoxGeometry(...FOUND.size)).getAttribute("position");
   const bars = new InstancedMesh(new BoxGeometry(1, 1, 1), bar, edges.count / 2);
   const m = new Matrix4();
   for (let i = 0; i < edges.count; i += 2) {
@@ -193,12 +213,17 @@ function traffic(few: boolean): SetProps {
     const s = new Vector3(Math.abs(d.x) + 0.01, Math.abs(d.y) + 0.01, Math.abs(d.z) + 0.01);
     bars.setMatrixAt(i / 2, m.compose(a.add(b).multiplyScalar(0.5), new Quaternion(), s));
   }
-  bars.position.y = h / 2 + 0.01;
+  bars.position.set(...FOUND.at);
   bars.frustumCulled = false;
   mark.add(bars);
-  group.add(mark);
+  const on = onCar(mark);
+  group.add(on.group);
   return {
     group,
+    carry(at, facing) {
+      on.carry(at, facing);
+      cone?.carry!(at, facing);
+    },
     head: ({ local }) => played(local, "vehicle-counter"),
     quiet: reads,
     update({ into, left, aspect }) {
@@ -214,7 +239,6 @@ function traffic(few: boolean): SetProps {
         seen = corners;
       }
       cone!.set({ head: clamp01((into - PANEL + 0.05) / 0.4) * (1 - 0.95 * during(into, 2 * PANEL, left)), power: during(into, PANEL, left), close: 0 });
-      mark.position.z = -0.12;
       // It takes the tool a moment to find it: the box closes on the car, and goes as the
       // camera swings in close.
       const found = clamp01((into - 0.5) / 0.34) * clamp01((PANEL + 0.05 - into) / 0.1);
@@ -230,7 +254,8 @@ function pits(): SetProps {
   const panel = hung("pit-lane", color("pit-lane"), 0.62);
   group.add(panel.group);
   const drawings: Drawing[] = [signs, template, ways].map((d, k) => d(PIT_HUES[k]));
-  for (const d of drawings) group.add(...d.meshes);
+  const on = onCar(...drawings.flatMap((d) => d.meshes));
+  group.add(on.group);
   /** Where the air leaves the rear wing many ways, the light behind the car would be a second answer. */
   const last = pit.length - 1;
   /** Drawn a moment before the recording gets there. */
@@ -240,6 +265,7 @@ function pits(): SetProps {
   };
   return {
     group,
+    carry: on.carry,
     head,
     quiet({ local, into }) {
       const k = projectAt(local);

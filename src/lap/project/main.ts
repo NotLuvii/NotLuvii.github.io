@@ -375,7 +375,7 @@ function boot() {
 
     const raised = lift(dt);
     const moved = u !== drawnU || jumped;
-    const busy = moved || stage.stale || warpStrength > 0 || world.landing.busy || world.pushed || raised?.moving || scatter.alive || (wet && liquid.alive) || (!flags.still && swing.busy(pointer.x, pointer.y));
+    const busy = moved || stage.stale || warpStrength > 0 || world.landing.busy || world.bounces || world.pushed || raised?.moving || scatter.alive || (wet && liquid.alive) || (!flags.still && swing.busy(pointer.x, pointer.y));
     const want = busy ? "motion" : flags.still || !settledIn ? undefined : document.hasFocus() ? "ambient" : "away";
     const hidden = covered === 1 && !first;
     if (!stage.lost && !document.hidden && want && !hidden && gate(now, want)) {

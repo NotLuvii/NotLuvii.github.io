@@ -1272,6 +1272,47 @@ test.describe("the skills on the open car", () => {
     expect(xs[1] - xs[0]).toBeGreaterThan(20);
   });
 
+  test("the car bounces as its fall ends, and hovers on", async ({ page }) => {
+    test.slow();
+    if (!isPhone(page)) await smaller(page);
+    await page.goto(LAP.replace("&still", ""));
+    await running(page);
+    await settled(page);
+    const track = (ms: number) =>
+      page.evaluate(
+        (ms) =>
+          new Promise<number[]>((done) => {
+            const ys: number[] = [];
+            const from = performance.now();
+            const read = () => {
+              ys.push(window.__lap!.part("cockpit")![1]);
+              if (performance.now() - from < ms) requestAnimationFrame(read);
+              else done(ys);
+            };
+            read();
+          }),
+        ms,
+      );
+    // Scrolled through the fall, not put past it.
+    const [from, to] = await page.evaluate(() => {
+      const y = document.getElementById("f1-simulator")!.offsetTop;
+      return [y - 0.6 * innerHeight, y + 0.7 * innerHeight];
+    });
+    await page.evaluate((y) => scrollTo({ top: y, behavior: "instant" }), from);
+    await expect.poll(() => page.evaluate(() => window.__lap!.velocity), { timeout: 60_000 }).toBe(0);
+    // Watched from before it lets go: a slow computer is still falling when the scroll is done.
+    const bouncing = track(10_000);
+    for (let i = 1; i <= 12; i++) {
+      await page.evaluate((y) => scrollTo({ top: y, behavior: "instant" }), from + ((to - from) * i) / 12);
+      await page.waitForTimeout(60);
+    }
+    const bounce = await bouncing;
+    expect(Math.max(...bounce) - Math.min(...bounce)).toBeGreaterThan(0.35);
+    await page.waitForTimeout(8_000);
+    const hover = await track(9_000);
+    expect(Math.max(...hover) - Math.min(...hover)).toBeGreaterThan(0.08);
+  });
+
   test("in the paddock the pointer pushes a floating part as it goes by, which drifts back", async ({ page }) => {
     test.skip(isPhone(page), "a mouse");
     test.slow();

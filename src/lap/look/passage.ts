@@ -1,9 +1,10 @@
 import { chapterAt, screensAt, type StopId } from "../chapters";
 import { lap } from "../../content";
+import type { Catch } from "../set/bounce";
 
 /* How one section becomes the next. The car stands on the ground at the start and at the finish, and floats between
    them, with nothing under it. Into the first sector and the paddock it drops: it falls through the dark, the lights
-   going up past it in the next colour, and slows until it hangs there; the grid's floor opens under it first. Through
+   going up past it in the next colour, and is caught there, and bounces (set/bounce.ts); the grid's floor opens under it first. Through
    the three sectors it stays where its fall ended: the camera goes into it, and comes out of it in the next one's
    colour. Into the pit lane and out to the finish it goes on ahead, through a gate on the chapter line, where the
    colour changes. Half way round the lap, as it comes to the pit lane, it goes up over the camera, and into its place
@@ -96,8 +97,10 @@ const smooth = (x: number) => x * x * (3 - 2 * x);
 const driven = (u: number) => u * u * u * (u * (6 * u - 15) + 10);
 
 /** The share fallen, `v` of the way through the fall: it gathers speed until GAINS of the way, and loses it again from
-    BRAKES on. */
-const [GAINS, BRAKES] = [0.45, 0.55];
+    BRAKES on, late, as it is caught. */
+const [GAINS, BRAKES] = [0.45, 0.62];
+/** Where it is caught, in screens past the line: in a fall, and in the leap, which is a smaller one. */
+const CAUGHT = 0.28;
 const fallen = (v: number) => {
   const part = (w: number) => w * w * w * (1 - w / 2);
   const end = 1 - BRAKES;
@@ -238,6 +241,14 @@ export function touchAt(t: number): { line: number | undefined; x: number } {
   const { line, x } = nearest(t);
   const down = line > 0 && isAfloat(ids[line - 1]) && !isAfloat(ids[line]);
   return down ? { line, x: x - DOWN[1] } : { line: undefined, x };
+}
+
+/** How far past the place where it is caught in the air the car is, and how hard it is caught there. */
+export function catchAt(t: number): Catch {
+  const { line, x } = nearest(t);
+  if (line > 0 && isDrop(ids[line])) return { line, x: x - CAUGHT, size: 1 };
+  if (line > 0 && ids[line] === LEAP.to) return { line, x: x - LEAP.at - 0.6 * LEAP.half, size: 0.6 };
+  return { line: undefined, x, size: 0 };
 }
 
 /** How far lap progress t is past the chapter line nearest to it, in screens. */

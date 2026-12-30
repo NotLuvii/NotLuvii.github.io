@@ -38,8 +38,8 @@ There are two pages, and each links to the other:
 - **Projects, then experience.** The lap has two halves, and says which it is in: each one's name fills the screen as
   the car falls into it, then goes up beside the wordmark (`src/lap/acts.ts`), and the strip along the foot groups its
   bars the same way. Every project opens with its number, its name and what kind of thing it is.
-- **The car floats.** From the drop to the finish there is no ground: the car hangs weightless in the dark, drifts, and
-  turns to the mouse (`src/lap/set/hover.ts`). Seen whole it has all its room; over a project's name it tips less, so as
+- **The car floats.** From the drop to the finish there is no ground: the car hangs weightless in the dark, bobs,
+  sways and rolls, and turns to the mouse (`src/lap/set/hover.ts`). Seen whole it has all its room; over a project's name it tips less, so as
   to stay off the words; close up it is almost still, so that a part stays under what is drawn on it
   (`tests/lap-clear.test.ts`). What is drawn on it goes with it. It stands on its wheels twice: on the grid, and at the
   finish, where it comes down, sinks on its suspension and launches.
@@ -81,7 +81,8 @@ There are two pages, and each links to the other:
   and settles in front of it (`LEAP` in `src/lap/look/passage.ts`).
 - **Few words.** Beside the car each project has about fifteen words; all of what it does, and its limits, are a button away.
 - **The car drops, or drives, between chapters.** Into the first sector the floor opens and the car falls, light streaming
-  up past it, until it slows and hangs in the air; into the paddock it falls again. A pointer going by pushes it, or in
+  up past it, until it is caught in the air as by a trampoline: it goes on down past its place, comes back up over it,
+  and bounces until it hangs there (`src/lap/set/bounce.ts`); into the paddock it falls again. A pointer going by pushes it, or in
   the paddock the loose part it passes, which floats back (`src/lap/set/nudge.ts`). Into the pit lane and out to the
   finish it drives, with streaks of light beside it, under a gate of light that names the next stop. At the finish the
   ground comes up to its wheels (`src/lap/set/landing.ts`), and where it stands its front wheels steer to the mouse. All of

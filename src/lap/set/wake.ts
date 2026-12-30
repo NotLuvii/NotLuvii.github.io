@@ -8,7 +8,7 @@ export type Motion = {
   /** Whether it falls, and how fast it falls or drives, 0–1 (look/passage.ts). */
   falls: boolean;
   flood: number;
-  /** How fast it rises in a leap (1) or comes down from it (-1). */
+  /** How fast it rises in a leap (1) or comes down from it (-1), or bounces. */
   climb: number;
   /** How far its front wheels are turned, in radians. */
   steer: number;
@@ -19,7 +19,7 @@ export type Motion = {
 /** Where the air goes, and how strongly: 1 is the draught it stands in. */
 export function windFor(m: Motion): Vec3 {
   const side = -1.3 * m.steer;
-  if (m.falls) return [side, m.flood, 1 - 0.9 * m.flood];
+  if (m.falls) return [side, m.flood - 0.62 * m.climb, 1 - 0.9 * m.flood];
   return [side, -0.62 * m.climb || 0, 1 + 0.75 * m.flood + 0.9 * Math.min(1, m.speed / 160)];
 }
 

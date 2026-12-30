@@ -87,6 +87,8 @@ type LapDebug = {
   /** The labels with a line to the car, in the panels on show: each one's part, and where its line ends on
       screen (CSS pixels). None on phones, where they stand in the words. */
   pins(): { name: string; x: number; y: number }[];
+  /** Where a part of the car is, in metres, as it floats. */
+  part(name: string): Vec3 | null;
   /** Whether anything the pointer has pushed in the paddock is still off its place. */
   pushed(): boolean;
   /** The timing tower's rows, top down, and how many are lit (null until they're painted). */
@@ -299,6 +301,7 @@ function boot() {
     screens: () => screens?.state() ?? null,
     pins: () => pinState(),
     pushed: () => world.pushed,
+    part: (name) => world.part(name),
     tower: () => screens?.tower() ?? null,
     jump,
     to: (t) => {
@@ -555,7 +558,7 @@ function boot() {
       stage.stale = true;
     }
     // The finish counts its lights and launches the car in its own time, and a landing settles in its.
-    if (world.launch.busy || world.landing.busy || (!flags.still && drawnBlack < 1 && swing.busy(pointer.x, pointer.y)) || world.pushed || progress.target !== drawnTarget) stage.stale = true;
+    if (world.launch.busy || world.landing.busy || world.bounces || (!flags.still && drawnBlack < 1 && swing.busy(pointer.x, pointer.y)) || world.pushed || progress.target !== drawnTarget) stage.stale = true;
     const raised = lift(dt);
     if (raised?.moving) stage.stale = true;
     const way = passageAt(progress.value);

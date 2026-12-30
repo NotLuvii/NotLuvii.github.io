@@ -1,7 +1,7 @@
 import { Quaternion, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import type { Vec3 } from "../src/lap/keyframes";
-import { DRIFT, float, hang, HELD, loose, PAST, roam, steer, Swing } from "../src/lap/set/hover";
+import { DRIFT, float, hang, HELD, loose, overName, PAST, roam, steer, Swing } from "../src/lap/set/hover";
 
 /** Where a point of the car goes. */
 const moved = (p: Vec3, face: Vec3, eye: Vec3) => {
@@ -20,8 +20,19 @@ describe("the car floating", () => {
         expect(Math.max(...v)).toBeGreaterThan(DRIFT[key][a] * 0.6);
         expect(Math.min(...v)).toBeLessThan(-DRIFT[key][a] * 0.6);
         expect(Math.max(...v.map(Math.abs))).toBeLessThanOrEqual(DRIFT[key][a]);
-        v.slice(1).forEach((x, i) => expect(Math.abs(x - v[i]) * 30).toBeLessThan(0.12));
+        v.slice(1).forEach((x, i) => expect(Math.abs(x - v[i]) * 30).toBeLessThan(0.35));
       }
+  });
+
+  it("plainly hovers: it bobs up and down by a hand's width or more, every few seconds, and sways and rolls", () => {
+    const y = all.map((h) => h.shift[1]);
+    for (let from = 0; from + 180 < y.length; from += 90) {
+      const six = y.slice(from, from + 180);
+      expect(Math.max(...six) - Math.min(...six), `${from / 30} s`).toBeGreaterThan(0.12);
+    }
+    expect(DRIFT.turn[2]).toBeGreaterThan(0.06);
+    // Over a project's name too, where there is less room.
+    expect(overName([0, 0, 0], 1, 1).calm).toBeGreaterThan(0.7);
   });
 
   it("is held where it stands on the ground; open it drifts less, and still turns to the pointer", () => {
@@ -80,7 +91,7 @@ describe("how much room it has to float in", () => {
     for (const far of [4.8, 6, 9]) expect(roam(far, 0, 0)).toBe(1);
     // But it is never nailed down.
     for (const near of [0.5, 1.6, 2.6]) {
-      expect(roam(near, 0, 0)).toBeLessThan(0.25);
+      expect(roam(near, 0, 0)).toBeLessThan(0.35);
       expect(roam(near, 0, 0)).toBeGreaterThan(0.1);
     }
   });

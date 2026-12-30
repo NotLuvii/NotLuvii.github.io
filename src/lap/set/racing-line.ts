@@ -25,6 +25,8 @@ export type Course = {
   up: number;
   /** How far the car floats, 0–1. */
   free: number;
+  /** How far the car is over its place as it bounces, in metres (less than 0: under it). The line gives with it. */
+  dip?: number;
   time: number;
 };
 
@@ -54,7 +56,7 @@ export function lineAt(s: number, o: Course): Vec3 {
   const slow = o.time * 0.22;
   const air: Vec3 = [
     1.9 * Math.sin(s * 0.27 + 0.3) * (1 - Math.exp(-(far * far) / 9)) + 0.2 * Math.sin(s * 0.4 + slow),
-    -0.45 + (s < 0 ? 0.017 : 0.01) * (far * far) / (1 + 0.03 * far) + 0.1 * Math.sin(s * 0.4 - slow * 1.3),
+    -0.45 + (s < 0 ? 0.017 : 0.01) * (far * far) / (1 + 0.03 * far) + 0.1 * Math.sin(s * 0.4 - slow * 1.3) + (o.dip ?? 0) * Math.exp(-(far * far) / 12),
     s,
   ];
   return road.map((v, a) => v + (air[a] - v) * o.free) as unknown as Vec3;
@@ -181,7 +183,7 @@ export function buildRacingLine(light = false): RacingLine {
       u.uGone.value = o.gone;
       u.uAhead.value = o.ahead;
       u.uKeep.value.set(...o.keep);
-      const course = `${o.bends} ${o.fallen} ${o.up} ${o.free} ${o.free > 0 ? o.time : 0}`;
+      const course = `${o.bends} ${o.fallen} ${o.up} ${o.free} ${o.dip ?? 0} ${o.free > 0 ? o.time : 0}`;
       if (course === laid) return;
       laid = course;
       const all = place.map((s) => lineAt(s, o));

@@ -1,12 +1,12 @@
 import { Euler, Quaternion, Vector3 } from "three";
 import type { Vec3 } from "../keyframes";
 
-/* How the car floats wherever there is no ground: as a thing does in space. It drifts about its
-   middle, slowly and never quite the same way twice; it turns to face the pointer, late, a little too far, and
+/* How the car floats wherever there is no ground: lightly, as a thing does in space. It bobs up and down, sways and rolls
+   about its middle, never quite the same way twice; it turns to face the pointer, late, a little too far, and
    back; and once it is in pieces each piece has a drift of its own. All in its own time, as nothing holds it. */
 
 /** The most it drifts by itself: metres each way, and radians of nose, heading and roll. */
-export const DRIFT = { shift: [0.03, 0.08, 0.03] as Vec3, turn: [0.04, 0.06, 0.05] as Vec3 };
+export const DRIFT = { shift: [0.07, 0.17, 0.08] as Vec3, turn: [0.055, 0.085, 0.075] as Vec3 };
 /** The most it turns to the pointer, in radians: sideways, up and down, and over as it swings. */
 export const FACE = { side: 0.34, up: 0.17, bank: 0.1 };
 /** How much of its drift is left when it is wide open, as the skills' lines go to its parts then; and of its turn. */
@@ -37,20 +37,20 @@ export function hang(time: number, free: number, open: number, face: Vec3, calm 
   const k = free * (1 - (1 - OPEN_SHARE) * open);
   const f1 = free * (1 - (1 - OPEN_FACE) * open);
   const drift = (most: Vec3, periods: Vec3, off: number) => most.map((m, i) => m * k * calm * wave(time, periods[i], off + i * 1.7)) as unknown as Vec3;
-  return { free, shift: drift(DRIFT.shift, [11.3, 7.9, 13.1], 0), turn: drift(DRIFT.turn, [12.7, 17.3, 10.1], 1.1), face: face.map((f) => f * f1) as unknown as Vec3 };
+  return { free, shift: drift(DRIFT.shift, [7.1, 4.4, 8.3], 0), turn: drift(DRIFT.turn, [6.1, 9.7, 7.3], 1.1), face: face.map((f) => f * f1) as unknown as Vec3 };
 }
 
 /** How much of all that there is room for, 0–1, with what the camera looks at `far` metres off: all of it where the car
     is seen whole; little close up, where the part that is shown has to stay in the picture; none while it falls or flies
     (`flood`: how fast), or the camera goes through it (`inside`). */
 const [CLOSE, WHOLE] = [2.6, 4.6];
-const LEAST = 0.22;
+const LEAST = 0.21;
 const soft = (x: number) => ((k) => k * k * (3 - 2 * k))(Math.min(1, Math.max(0, x)));
 export const roam = (far: number, flood: number, inside: number) => (LEAST + (1 - LEAST) * soft((far - CLOSE) / (WHOLE - CLOSE))) * (1 - soft(1.6 * flood)) * (1 - inside);
 
 /** Over a project's name (`over`, 0–1) it has the menu above it and the name under it: it turns from side to side there,
-    and tips and drifts only a little. */
-const OVER = { side: 0.55, up: 0.25, drift: 0.5 };
+    and tips to the pointer only a little. */
+const OVER = { side: 0.55, up: 0.25, drift: 0.8 };
 export function overName(face: Vec3, calm: number, over: number): { face: Vec3; calm: number } {
   const share = (k: number) => 1 - (1 - k) * over;
   return { face: [face[0] * share(OVER.side), face[1] * share(OVER.up), face[2] * share(OVER.side)], calm: calm * share(OVER.drift) };
@@ -92,7 +92,7 @@ export function float(h: Hang, eye: Vec3, pos: Vector3, facing: Quaternion): voi
 }
 
 /** The swing of a thing with weight and nothing to rub against: a loose spring after the pointer. */
-const [RATE, DRAG] = [2.5, 0.42];
+const [RATE, DRAG] = [3.1, 0.34];
 /** The furthest past the pointer it swings, as a share of the way there. */
 export const PAST = Math.exp((-Math.PI * DRAG) / Math.sqrt(1 - DRAG * DRAG));
 const STEP = 1 / 240;

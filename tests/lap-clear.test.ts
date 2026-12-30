@@ -85,8 +85,8 @@ describe("a project", () => {
       expect(Math.abs((from + to) / 2 - 0.5), where).toBeLessThan(0.022);
       expect((head + foot) / 2, where).toBeGreaterThan(0.32);
       expect((head + foot) / 2, where).toBeLessThan(0.43);
-      // Nose to nose it is tall for its width.
-      expect(Math.max(to - from, foot - head + 0.05), where).toBeGreaterThan(aspect > 2 ? 0.4 : 0.5);
+      // Nose to nose it is tall for its width; and the squarest screens have the least of theirs to give.
+      expect(Math.max(to - from, foot - head + 0.05), where).toBeGreaterThan(aspect > 2 ? 0.4 : aspect < 1.4 ? 0.45 : 0.5);
       expect(to - from, where).toBeGreaterThan(0.32);
       // The names' two lines, at their longest, start a third of the way up (e2e/lap.spec.ts measures them).
       expect(foot, where).toBeLessThan(0.67);

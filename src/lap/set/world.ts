@@ -3,7 +3,7 @@ import { lap } from "../../content";
 import { chapterAt, screensAt, SPANS, type StopId } from "../chapters";
 import type { Vec3 } from "../keyframes";
 import { type Plume, plumesOf } from "../look/haze";
-import { isAfloat, isStay, LEAP, passageAt, pastLine, plotAt, runAt, touchAt } from "../look/passage";
+import { catchAt, isAfloat, isStay, LEAP, passageAt, pastLine, plotAt, runAt, touchAt } from "../look/passage";
 import { createSmokeDrift, type SmokeFrame } from "../look/smoke";
 import { rng } from "../random";
 import { isLight, type Tier } from "../tier";
@@ -16,6 +16,7 @@ import { buildFloor, type Floor } from "./floor";
 import { type FlowLook, LINES } from "./flow";
 import { createLaunch, heard, type Launch } from "./launch";
 import { hang, MIDDLE, overName, roam, roomFor, steer } from "./hover";
+import { bounced, createBounce } from "./bounce";
 import { createLanding, type Landing } from "./landing";
 import { createNudges, TO_SKILLS, TO_WORDS } from "./nudge";
 import type { Places } from "./places";
@@ -46,6 +47,8 @@ export type World = {
   readonly launch: Launch;
   /** The car coming down on the road to the finish. */
   readonly landing: Landing;
+  /** The car still bounces from a fall, without any more scrolling. */
+  readonly bounces: boolean;
   /** Something the pointer has pushed is still on its way back. */
   readonly pushed: boolean;
   /** The hot air behind the car, as it was last set. */
@@ -182,6 +185,8 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
   let apart: string[] = [];
   const finish = createLaunch();
   let launch = REST;
+  const bounces = createBounce();
+  let bounce = bounces.still();
   const landings = createLanding();
   let landing = landings.still(undefined, 0);
   // How many lines the car has is another number on every visit, and in every section.
@@ -235,6 +240,9 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
     get landing() {
       return landing;
     },
+    get bounces() {
+      return bounce.busy;
+    },
     get pushed() {
       return nudges.busy;
     },
@@ -265,6 +273,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       // On the way there and back the light goes with the colour, so that nothing jumps on the line.
       const touch = touchAt(t);
       landing = still ? landings.still(touch.line, touch.x) : landings.step(touch.line, touch.x, dt, cut);
+      bounce = still ? bounces.still() : bounces.step(catchAt(t), dt, cut);
       const past = pastLine(t);
       const finishing = way.from !== way.to && way.to === ids[FINISH] ? way.turn : index === FINISH ? 1 : 0;
       const lit = 1 + (0.16 + 0.168 * launch.lit - 1) * finishing;
@@ -313,7 +322,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       gate.set({ z: way.gate, solid: way.solid, to: way.to, turn: way.turn, from: hues[0], hue: hues[1], time });
       // The air round the car, which its lines go by.
       const turned = steer(face[0], camera) * (1 - way.flood) * Math.max(0, 1 - launch.gone);
-      const air = windFor({ falls: way.falls, flood: way.flood, climb: way.climb, steer: turned, speed: launch.speed });
+      const air = windFor({ falls: way.falls, flood: way.flood, climb: way.climb + bounce.v / 3, steer: turned, speed: launch.speed });
       const wind = still || cut ? wake.put(air) : wake.step(air, dt);
       deal.step(dt);
       const hueOf = (stop: StopId) => lookOf(stop === "paddock" ? "grid" : stop).hue;
@@ -349,12 +358,13 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
         fallen: falling ? way.sets[0].y : way.falls || way.free > 0 ? Infinity : 0,
         up: Math.max(0, Math.min(1, wind[1])),
         free: way.free,
+        dip: bounce.y,
         time,
         run,
         gone: launch.gone,
         // While the car floats it stays back, behind the car, the words and the skills' lines; as it drives it leads on.
-        // Before the leap it is most of what there is to see.
-        power: look.line * (0.4 + 0.6 * seen) * lit * (1 - 0.86 * way.free * (1 - Math.min(1, Math.max(way.flood, Math.abs(shift) / 0.8)))) * (way.to === LEAP.to ? 1 + 0.9 * way.flood : 1),
+        // Before the leap it is most of what there is to see, and doesn't go dark with the rest.
+        power: look.line * (0.4 + 0.6 * Math.max(seen, way.to === LEAP.to ? way.flood : 0)) * lit * (1 - 0.86 * way.free * (1 - Math.min(1, Math.max(way.flood, Math.abs(shift) / 0.8)))) * (way.to === LEAP.to ? 1 + 0.9 * way.flood : 1),
         solid: look.white,
         ahead: 1 - Math.min(1, 1.6 * (way.falls ? way.flood : 0)),
         lift: way.lift,
@@ -373,7 +383,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
         const { face: turnedTo, calm } = overName(face.map((f) => f * room) as unknown as Vec3, room, (1 - beside) * (1 - look.white));
         push(still ? 0 : way.free * calm, pointer, cut ? 0 : dt);
         apart = Object.keys(moved);
-        car.set({ at: [p.at[0], p.at[1] + way.lift, p.at[2]], turn: p.turn, open: p.open, apart: moved, squat: p.squat + way.push, sink: landing.sink, air: way.air, hang: hang(time, way.free, p.open, wide ? roomFor(turnedTo, p.open, guards) : turnedTo, calm * (wide ? 1 : 0.5)), eye: camera, time, nudged, steer: turned, scan: p.scan, roll: (p.drive + run) / WHEEL, hue: line, heat, lamp: p.lamp, seep: 1 - 0.7 * look.white, flow: look.flow.map((v) => v * (1 - hush)) as unknown as FlowLook, lit: still ? stillLines(id) : deal.lit, tail: look.tail + (5 - look.tail) * Math.min(1, way.flood * 1.5), wind, keep: [0, foot] });
+        car.set({ at: [p.at[0], p.at[1] + way.lift, p.at[2]], turn: p.turn, open: p.open, apart: moved, squat: p.squat + way.push, sink: landing.sink, air: way.air, hang: bounced(hang(time, way.free, p.open, wide ? roomFor(turnedTo, p.open, guards) : turnedTo, calm * (wide ? 1 : 0.75)), bounce, roam(focus, 0, way.inside) * (1 - p.open)), eye: camera, time, nudged, steer: turned, scan: p.scan, roll: (p.drive + run) / WHEEL, hue: line, heat, lamp: p.lamp, seep: 1 - 0.7 * look.white, flow: look.flow.map((v) => v * (1 - hush)) as unknown as FlowLook, lit: still ? stillLines(id) : deal.lit, tail: look.tail + (5 - look.tail) * Math.min(1, way.flood * 1.5), wind, keep: [0, foot] });
         // What is drawn on it goes with it.
         for (const { id: which } of way.sets) sets.get(which)!.carry?.(car.group.position, car.group.quaternion);
         // Its engine runs, harder as it goes; not in the paddock, where it hangs in still, cool air.

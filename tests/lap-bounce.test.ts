@@ -16,11 +16,12 @@ describe("the car caught in the air", () => {
     b.step(before, 1 / 60);
     const ys = run(b, after, 6).map((s) => s.y);
     const turns = ys.slice(1, -1).flatMap((y, i) => ((y - ys[i]) * (ys[i + 2] - y) < 0 ? [{ y, at: (i + 1) / 60 }] : []));
-    expect(turns[0].y).toBeLessThan(-0.5);
-    expect(turns[0].y).toBeGreaterThan(-0.65);
-    expect(turns[1].y).toBeGreaterThan(0.32);
-    expect(turns[2].y).toBeLessThan(-0.18);
-    expect(turns[3].y).toBeGreaterThan(0.1);
+    expect(turns[0].y).toBeLessThan(-0.24);
+    expect(turns[0].y).toBeGreaterThan(-0.36);
+    expect(turns[1].y).toBeGreaterThan(0.12);
+    expect(turns[1].y).toBeLessThan(0.2);
+    expect(turns[2].y).toBeLessThan(-0.05);
+    expect(turns[3].y).toBeGreaterThan(0.02);
     // Slowly enough to be seen: a second and a bit there and back.
     expect(turns[2].at - turns[0].at).toBeGreaterThan(0.95);
     expect(turns[2].at - turns[0].at).toBeLessThan(1.6);

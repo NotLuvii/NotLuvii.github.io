@@ -13,9 +13,9 @@ export type Sway = { y: number; v: number; nose: number; roll: number; busy: boo
 
 /** Each on a spring of its own: how fast it swings, how much of each swing is lost, and how fast it is sent off. */
 const SPRINGS = [
-  { rate: 5.2, drag: 0.14, kick: -3.8 },
-  { rate: 4.3, drag: 0.14, kick: 0.55 },
-  { rate: 3.4, drag: 0.13, kick: -0.36 },
+  { rate: 5.2, drag: 0.2, kick: -2.1 },
+  { rate: 4.3, drag: 0.2, kick: 0.28 },
+  { rate: 3.4, drag: 0.2, kick: -0.17 },
 ];
 /** The furthest the lap may move in one frame and still have fallen there, in screens: more is a jump. */
 const NEAR = 0.7;

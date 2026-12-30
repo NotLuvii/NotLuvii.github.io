@@ -20,17 +20,18 @@ describe("the car floating", () => {
         expect(Math.max(...v)).toBeGreaterThan(DRIFT[key][a] * 0.6);
         expect(Math.min(...v)).toBeLessThan(-DRIFT[key][a] * 0.6);
         expect(Math.max(...v.map(Math.abs))).toBeLessThanOrEqual(DRIFT[key][a]);
-        v.slice(1).forEach((x, i) => expect(Math.abs(x - v[i]) * 30).toBeLessThan(0.35));
+        v.slice(1).forEach((x, i) => expect(Math.abs(x - v[i]) * 30).toBeLessThan(0.15));
       }
   });
 
-  it("plainly hovers: it bobs up and down by a hand's width or more, every few seconds, and sways and rolls", () => {
+  it("plainly hovers: it bobs up and down by about a hand's width, every few seconds, but calmly", () => {
     const y = all.map((h) => h.shift[1]);
     for (let from = 0; from + 180 < y.length; from += 90) {
       const six = y.slice(from, from + 180);
-      expect(Math.max(...six) - Math.min(...six), `${from / 30} s`).toBeGreaterThan(0.12);
+      expect(Math.max(...six) - Math.min(...six), `${from / 30} s`).toBeGreaterThan(0.07);
     }
-    expect(DRIFT.turn[2]).toBeGreaterThan(0.06);
+    expect(Math.max(...y) - Math.min(...y)).toBeLessThan(0.21);
+    expect(Math.max(...DRIFT.turn)).toBeLessThan(0.06);
     // Over a project's name too, where there is less room.
     expect(overName([0, 0, 0], 1, 1).calm).toBeGreaterThan(0.7);
   });

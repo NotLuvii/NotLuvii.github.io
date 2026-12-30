@@ -1307,10 +1307,10 @@ test.describe("the skills on the open car", () => {
       await page.waitForTimeout(60);
     }
     const bounce = await bouncing;
-    expect(Math.max(...bounce) - Math.min(...bounce)).toBeGreaterThan(0.35);
+    expect(Math.max(...bounce) - Math.min(...bounce)).toBeGreaterThan(0.22);
     await page.waitForTimeout(8_000);
     const hover = await track(9_000);
-    expect(Math.max(...hover) - Math.min(...hover)).toBeGreaterThan(0.08);
+    expect(Math.max(...hover) - Math.min(...hover)).toBeGreaterThan(0.05);
   });
 
   test("in the paddock the pointer pushes a floating part as it goes by, which drifts back", async ({ page }) => {

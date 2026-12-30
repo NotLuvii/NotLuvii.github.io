@@ -6,7 +6,7 @@ import type { Vec3 } from "../keyframes";
    back; and once it is in pieces each piece has a drift of its own. All in its own time, as nothing holds it. */
 
 /** The most it drifts by itself: metres each way, and radians of nose, heading and roll. */
-export const DRIFT = { shift: [0.07, 0.17, 0.08] as Vec3, turn: [0.055, 0.085, 0.075] as Vec3 };
+export const DRIFT = { shift: [0.04, 0.095, 0.045] as Vec3, turn: [0.035, 0.05, 0.042] as Vec3 };
 /** The most it turns to the pointer, in radians: sideways, up and down, and over as it swings. */
 export const FACE = { side: 0.34, up: 0.17, bank: 0.1 };
 /** How much of its drift is left when it is wide open, as the skills' lines go to its parts then; and of its turn. */
@@ -37,7 +37,7 @@ export function hang(time: number, free: number, open: number, face: Vec3, calm 
   const k = free * (1 - (1 - OPEN_SHARE) * open);
   const f1 = free * (1 - (1 - OPEN_FACE) * open);
   const drift = (most: Vec3, periods: Vec3, off: number) => most.map((m, i) => m * k * calm * wave(time, periods[i], off + i * 1.7)) as unknown as Vec3;
-  return { free, shift: drift(DRIFT.shift, [7.1, 4.4, 8.3], 0), turn: drift(DRIFT.turn, [6.1, 9.7, 7.3], 1.1), face: face.map((f) => f * f1) as unknown as Vec3 };
+  return { free, shift: drift(DRIFT.shift, [8.9, 5.6, 10.3], 0), turn: drift(DRIFT.turn, [7.7, 12.1, 9.1], 1.1), face: face.map((f) => f * f1) as unknown as Vec3 };
 }
 
 /** How much of all that there is room for, 0–1, with what the camera looks at `far` metres off: all of it where the car
@@ -92,7 +92,7 @@ export function float(h: Hang, eye: Vec3, pos: Vector3, facing: Quaternion): voi
 }
 
 /** The swing of a thing with weight and nothing to rub against: a loose spring after the pointer. */
-const [RATE, DRAG] = [3.1, 0.34];
+const [RATE, DRAG] = [2.7, 0.42];
 /** The furthest past the pointer it swings, as a share of the way there. */
 export const PAST = Math.exp((-Math.PI * DRAG) / Math.sqrt(1 - DRAG * DRAG));
 const STEP = 1 / 240;

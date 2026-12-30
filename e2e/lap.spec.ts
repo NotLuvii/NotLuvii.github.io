@@ -448,7 +448,7 @@ test.describe("the running lap", () => {
     const w = READING["f1-simulator"];
     await toLocal(page, "f1-simulator", w[0] + ((w[1] - w[0]) * 21) / 95);
     await expect.poll(async () => { const s = await screen(page, "f1-simulator"); return s ? s.loaded : 0; }, { timeout: 90_000 }).toBe(64);
-    await expect.poll(() => page.evaluate(() => window.__lap!.t === window.__lap!.target && window.__lap!.velocity === 0), { timeout: 90_000 }).toBe(true);
+    await atRest(page);
     const s = (await screen(page, "f1-simulator"))!;
     const want = frameAt(chapterAt(await page.evaluate(() => window.__lap!.t)).local, w, 96);
     expect(s.drawn).toBeGreaterThan(0);

@@ -1,5 +1,5 @@
 import { chapterStart, TOTAL_SPAN } from "./chapters";
-import type { Pose, Vec3 } from "./keyframes";
+import { LONG, type Pose, type Vec3 } from "./keyframes";
 import { LINES, PATH, zoneAt } from "./path";
 
 /* In the sectors the car stays where it landed, and the camera moves in quick swings: as the scroll passes a line
@@ -26,6 +26,10 @@ const off = (p: Vec3) => Math.hypot(p[0], p[2]);
 /** How far round the car a swing from one place to another goes, in degrees: not at all into its middle, or out of it. */
 export const swungBetween = (a: Vec3, b: Vec3) => (Math.min(off(a), off(b)) < MIDST ? 0 : turnBetween(a, b));
 
+const away = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+/** Half the height of what a shot shows, where it looks, in metres. */
+const shows = ({ pos, look, fov }: Pose) => away(pos, look) * Math.tan((fov * Math.PI) / 360);
+
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 const between = (x: number, a: number, b: number) => {
   const k = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -51,11 +55,16 @@ export function blend(a: Pose, b: Pose, k: number): Pose {
   // The nearer end is a little to one side of the straight way: that much is made up as it goes.
   const aside = (p: Vec3, far: number, share: number, i: 0 | 2) => (straight ? (p[i] - far * (i ? Math.cos(to) : Math.sin(to))) * share : 0);
   const [x, z] = ([0, 2] as const).map((i) => aside(a.pos, ra, 1 - look, i) + aside(b.pos, rb, look, i));
+  // To the whole car, far off through a long lens, and back: the car grows or shrinks all the way there, as if the lens and
+  // the camera were one.
+  const pos: Vec3 = [r * Math.sin(to) + x, lerp(a.pos[1], b.pos[1], look) + over, r * Math.cos(to) + z];
   const mix = (x: Vec3, y: Vec3): Vec3 => [lerp(x[0], y[0], look), lerp(x[1], y[1], look), lerp(x[2], y[2], look)];
+  const aim = mix(a.look, b.look);
+  const lens = Math.max(ra, rb) > LONG ? 2 * degrees(Math.atan(Math.exp(lerp(Math.log(shows(a)), Math.log(shows(b)), look)) / away(pos, aim))) : lerp(a.fov, b.fov, look);
   return {
-    pos: [r * Math.sin(to) + x, lerp(a.pos[1], b.pos[1], look) + over, r * Math.cos(to) + z],
-    look: mix(a.look, b.look),
-    fov: lerp(a.fov, b.fov, look),
+    pos,
+    look: aim,
+    fov: lens,
     roll: lerp(a.roll, b.roll, look),
     focus: lerp(a.focus, b.focus, look),
     deep: lerp(a.deep, b.deep, look),

@@ -101,6 +101,7 @@ export function billows(): Uint8Array {
 /** `smokeAt(uv, far)`: the light in the smoke before what stands `far` metres off there. It is found in a small picture,
     and of the four points about this one those count that saw as far as it does: else it would run over the car's edges. */
 export const SMOKE_GLSL = /* glsl */ `
+  #define SMOKE_FAR ${SMOKE.far.toFixed(1)}
   uniform sampler2D tSmoke;
   uniform float uSmoke;
   vec3 smokeAt(vec2 uv, float far) {
@@ -119,4 +120,14 @@ export const SMOKE_GLSL = /* glsl */ `
       weight += w;
     }
     return sum / weight * uSmoke;
+  }
+  // Each point of the picture has one distance, and the car's edge would be a stair against the light behind it: there the
+  // points round it have a say too. Needs farAt (shaders.ts).
+  vec3 smokeOn(vec2 uv, vec2 texel) {
+    float mine = farAt(uv);
+    vec4 by = vec4(farAt(uv + texel * vec2(0.75, 0.25)), farAt(uv + texel * vec2(-0.25, 0.75)), farAt(uv + texel * vec2(-0.75, -0.25)), farAt(uv + texel * vec2(0.25, -0.75)));
+    vec3 c = smokeAt(uv, mine);
+    vec4 apart = abs(min(by, vec4(SMOKE_FAR)) - min(mine, SMOKE_FAR));
+    if (max(max(apart.x, apart.y), max(apart.z, apart.w)) < 0.12 * min(mine, SMOKE_FAR)) return c;
+    return (c * 2.0 + smokeAt(uv, by.x) + smokeAt(uv, by.y) + smokeAt(uv, by.z) + smokeAt(uv, by.w)) / 6.0;
   }`;

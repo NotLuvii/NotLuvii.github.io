@@ -165,6 +165,15 @@ function light(g: BufferGeometry): void {
   lots.forEach((a, k) => g.setAttribute(`lit${"AB"[k]}`, a!).deleteAttribute(`_lit_${"ab"[k]}`));
 }
 
+/** A glint is as bright as this and no brighter: a pixel that catches a lamp head on would flare, and flicker as the car
+    turns. */
+const GLINTS = /* glsl */ `
+reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(4.0));
+#ifdef USE_CLEARCOAT
+clearcoatSpecularDirect = min(clearcoatSpecularDirect, vec3(5.0));
+#endif
+`;
+
 type Std = MeshStandardMaterial;
 function patch(m: Std, o: { body?: string; pars?: string; emissive?: string; place?: boolean; scan?: boolean; seeps?: boolean; wheel?: boolean }) {
   m.vertexColors = true;
@@ -187,7 +196,7 @@ function patch(m: Std, o: { body?: string; pars?: string; emissive?: string; pla
       .replace("#include <lights_fragment_begin>", o.wheel ? "#include <lights_fragment_begin>" : LIT_BEGIN)
       .replace("#include <lights_fragment_maps>", o.wheel ? "#include <lights_fragment_maps>" : LIT_MAPS)
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\n${o.emissive ?? ""}\n${o.scan ? SWEEP : ""}`)
-      .replace("#include <aomap_fragment>", (o.wheel ? SHADE : LIT_SHADE) + SHADE_COAT.replace("COMES", o.wheel ? "seenSky" : "comes") + (o.seeps ? SEEPING : ""));
+      .replace("#include <aomap_fragment>", (o.wheel ? SHADE : LIT_SHADE) + SHADE_COAT.replace("COMES", o.wheel ? "seenSky" : "comes") + (o.seeps ? SEEPING : "") + GLINTS);
     if (o.seeps) s.fragmentShader = s.fragmentShader.replace("#include <lights_physical_pars_fragment>", `#include <lights_physical_pars_fragment>\n${SEEPS}`);
   };
   m.customProgramCacheKey = () => m.name;
@@ -305,8 +314,9 @@ export function buildCar(model: Object3D): Car {
     const kind = o instanceof Mesh ? (String(o.userData.name ?? "").split(":")[1] ?? "").split(".")[0] : "";
     if (!(o instanceof Mesh) || !mats[kind]) return;
     o.material = mats[kind];
-    // Shadows fall from it, on itself, where the lamps throw any (rig.ts).
-    o.castShadow = o.receiveShadow = true;
+    // Shadows fall from it, on itself, where the lamps throw any (rig.ts): from all of it but what is small, or inside.
+    o.castShadow = kind === "paint" || kind === "carbon" || kind === "tyre";
+    o.receiveShadow = true;
     if (kind !== "tyre" && kind !== "rim") light(o.geometry);
     let part: Object3D = o;
     while (part.parent && part.parent !== model && !(part.name in OPEN || part.name === "tub" || part.name === "suspension")) part = part.parent;

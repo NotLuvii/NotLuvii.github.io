@@ -181,3 +181,20 @@ describe("the camera's swings", () => {
         }
   });
 });
+
+describe("in from the whole car to its part", () => {
+  it("only ever comes closer: the car grows all the way, though the lens widens as the camera nears it", () => {
+    const shows = ({ pos, look, fov }: ReturnType<typeof PATH>) => sub(pos, look) * Math.tan((fov * Math.PI) / 360);
+    const ins = LINES.filter((l) => Math.hypot(...PATH(l.at - 1e-5).pos) > 9 && Math.hypot(...PATH(l.at).pos) < 6);
+    expect(ins).toHaveLength(3 + pit.length);
+    for (const { at } of ins) {
+      const [a, b] = [PATH(at - 1e-5), PATH(at)];
+      let was = shows(a);
+      for (let k = 0.02; k <= 1; k += 0.02) {
+        const now = shows(blend(a, b, k));
+        expect(now, `${at.toFixed(3)}, ${k.toFixed(2)} of the way`).toBeLessThanOrEqual(was + 1e-6);
+        was = now;
+      }
+    }
+  });
+});

@@ -3,7 +3,7 @@ import type { Vec3 } from "../keyframes";
 import { cloth } from "./lit";
 
 /* The lighting, the same lamps in every set and only moved and coloured, so no shader is ever made twice:
-   a key, a rim from behind, a low fill, and the glow of the trails. The key and the rim throw the car's shadows on
+   a key, a rim from behind, a low fill, and the glow of the trails. The key throws the car's shadows on
    itself, on all but the light tiers; its shadow on the floor is baked (floor.ts), and so is what of the studio's light
    reaches each point of it (lit.ts). What the paintwork reflects is that small studio, of soft lamps, built for each
    set. */
@@ -23,7 +23,7 @@ export function buildRig(shadows = false): Rig {
   const rim = new SpotLight(0xffffff, 1, 0, 0.8, 0.9, 1.6);
   const fill = new PointLight(0xffffff, 1, 0, 1.8);
   const trail = new PointLight(0xffffff, 1, 0, 1.8);
-  for (const l of shadows ? [key, rim] : []) {
+  for (const l of shadows ? [key] : []) {
     l.castShadow = true;
     l.shadow.mapSize.set(1024, 1024);
     l.shadow.camera.near = 2;

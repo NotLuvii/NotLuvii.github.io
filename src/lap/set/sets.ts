@@ -173,6 +173,10 @@ export const lowered = (into: number, left: number) => smooth(0.56, 0.94, into) 
     out of the way while the whole car is shown. */
 export const beside = (into: number, left: number, share: number) => smooth(share - 0.32, share + 0.05, into) * smooth(0.5, 0.86, left);
 
+/** How far the camera has come in to the car, 0–1, from `far` metres off: while the whole car is seen no recording hangs in
+    the picture, and it comes down as the camera swings in. */
+export const cameIn = (far: number) => 1 - smooth(6, 9.5, far);
+
 /** How much of what is drawn on a part is there: from the camera's swing to it, `from` screens in, until it leaves. */
 export const during = (into: number, from: number, left: number) => smooth(from - 0.06, from + 0.06, into) * smooth(0.62, 0.8, left);
 

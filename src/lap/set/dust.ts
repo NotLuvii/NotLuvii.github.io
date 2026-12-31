@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, Color, CustomBlending, Group, OneFactor, Points, ShaderMaterial, SrcAlphaFactor, Vector2, Vector3, ZeroFactor } from "three";
 import type { Vec3 } from "../keyframes";
-import { KEEP } from "./air";
+import { AIR, KEEP } from "./air";
 import { SCATTER, SCATTERS } from "./scatter";
 
 /* What is in the air of a section, each its own: embers over the grid, brake dust, the smoke lines of a wind tunnel,
@@ -64,7 +64,7 @@ export function buildDust(light: boolean): Dust {
   const drift = createDrift();
   const uniforms = {
     uColor: { value: new Color() }, uAmount: { value: 0.5 }, uGone: { value: new Vector2() }, uSpeed: { value: new Vector2() }, uSway: { value: 0 }, uFlicker: { value: 0 },
-    uGround: { value: 1 }, uRun: { value: 0 }, uTime: { value: 0 }, uEye: { value: new Vector3() }, uHeight: { value: 900 }, uKeep: { value: new Vector2() },
+    uGround: { value: 1 }, uBack: AIR.uBack, uRun: { value: 0 }, uTime: { value: 0 }, uEye: { value: new Vector3() }, uHeight: { value: 900 }, uKeep: { value: new Vector2() },
   };
   for (const { box, size, ...count } of MOTES) {
     const n = light ? count.light : count.full;
@@ -93,7 +93,7 @@ export function buildDust(light: boolean): Dust {
       uniforms: { ...uniforms, ...SCATTER, uBox: { value: box }, uSize: { value: new Vector2(...size) }, uGlow: { value: far ? 2.2 : by ? 2.4 : 1 }, uDisc: { value: by ? 1 : 0 }, uSeen: { value: far ? new Vector2(2.2, 4.5) : by ? new Vector2(0.7, 1.4) : new Vector2(0.12, 0.5) } },
       vertexShader: /* glsl */ `
         attribute float kind;
-        uniform float uTime, uHeight, uRun, uGround, uSway, uFlicker, uBox, uGlow, uDisc;
+        uniform float uTime, uHeight, uRun, uGround, uSway, uFlicker, uBox, uGlow, uDisc, uBack;
         uniform vec2 uGone, uSpeed, uSize, uSeen;
         uniform vec3 uEye;
         varying float vLight, vSoft, vWhite;
@@ -110,8 +110,9 @@ export function buildDust(light: boolean): Dust {
           p = mod(p - uEye + 0.5 * uBox, uBox) - 0.5 * uBox + uEye;
           p = blasted(p, kind);
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
-          float d = max(-mv.z, 0.01);
-          float scale = projectionMatrix[1][1] * uHeight * 0.5 / d;
+          float scale = projectionMatrix[1][1] * uHeight * 0.5 / max(-mv.z, 0.01);
+          // From where the camera would usually be (air.ts).
+          float d = max(-mv.z - uBack, 0.01);
           float size = mix(uSize.x, uSize.y, kind * kind * kind);
           // Out of focus near the lens: bigger and thinner.
           float blur = mix(clamp(0.5 / d, 0.0, 1.2) * 0.022, size, uDisc);

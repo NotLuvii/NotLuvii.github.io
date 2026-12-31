@@ -176,7 +176,7 @@ describe("the camera and the car behind the words", () => {
         const v = viewOf(p.id, u);
         // The one cut is behind the recording, which covers it all.
         if (was && u - 0.01 < CUT(p.id) && u >= CUT(p.id)) was = v;
-        expect(Math.hypot(...v.pos.map((x, k) => x - was.pos[k])), `${p.id} at ${u.toFixed(2)}`).toBeLessThan(0.75);
+        expect(Math.hypot(...v.pos.map((x, k) => x - was.pos[k])), `${p.id} at ${u.toFixed(2)}`).toBeLessThan(Math.max(0.75, 0.08 * Math.hypot(...v.pos)));
         const [x, y, z] = v.pos;
         // The driver's own eyes are in the car, on purpose.
         if (!(p.id === "f1-simulator" && u > 0.6 && u < CUT(p.id))) expect(Math.abs(x) < 0.85 && y < 0.95 && Math.abs(z) < 2.3, `${p.id} at ${u.toFixed(2)}: ${v.pos}`).toBe(false);

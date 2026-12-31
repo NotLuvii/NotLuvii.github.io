@@ -184,7 +184,7 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
         }
         c = min(c / taps, vec3(1000.0));
         #ifdef FX_SMOKE
-          if (uSmoke > 0.0) c += smokeAt(from, farAt(from));
+          if (uSmoke > 0.0) c += smokeOn(from, 1.0 / uResolution);
         #endif
         // What the lens adds: bloom and streaks, brighter where the dirt on the glass catches them.
         vec3 lens = vec3(0.0);

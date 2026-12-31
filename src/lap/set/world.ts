@@ -6,7 +6,7 @@ import { type Plume, plumesOf, type Recording } from "../look/haze";
 import { catchAt, isStay, passageAt, pastLine, plotAt, runAt, touchAt } from "../look/passage";
 import { createSmokeDrift, type SmokeFrame } from "../look/smoke";
 import { isLight, type Tier } from "../tier";
-import { AIR, dissolve } from "./air";
+import { AIR, dissolve, standsBack } from "./air";
 import { buildGate, buildSet, CCTV, type SetProps } from "./build";
 import { buildCar, type Car, type Nudged, type Place } from "./car";
 import { buildDust } from "./dust";
@@ -294,8 +294,12 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       rig.set(under > 0 ? { ...look.rig, trail: { ...look.rig.trail, at: [0, 0.12, 0.9], power: look.rig.trail.power + 13 * under } } : look.rig, Math.max(seen, 0.6 * under), lit);
       scene.environment = studios.of(look.studio);
       scene.environmentIntensity = look.shine * seen;
-      [fog.near, fog.far] = look.fog;
-      AIR.uAir.value.set(...look.fog);
+      // The dark sets in as far behind the car, wherever the camera stands.
+      const off = Math.hypot(...camera);
+      const back = standsBack(off);
+      [fog.near, fog.far] = look.fog.map((v) => v + back);
+      AIR.uAir.value.set(fog.near, fog.far);
+      AIR.uBack.value = back;
       // The paddock's white comes up from below as the car falls into it, all of it by the line, where the dark
       // words come in; and it goes all at once as it drives out.
       const rising = way.falls && LOOKS[way.to].white > 0;
@@ -315,7 +319,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
         const into = screensAt(t, ids.indexOf(which));
         const left = SPANS[which] - into;
         const at = Math.min(1, Math.max(0, into / SPANS[which]));
-        const moment = { local: at, into, left, time, started: time - started, lit: launch.lit, aspect };
+        const moment = { local: at, into, left, time, started: time - started, lit: launch.lit, aspect, far: off };
         set.update(moment);
         if (which === id) [head, heat, quiet] = [set.head?.(moment) ?? 0, set.heat?.(moment) ?? 0, set.quiet?.(moment) ?? 0];
       }
@@ -336,7 +340,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       const keep: [number, number] = wide ? [beside * words, foot] : [0, words];
       places?.set({ t, time, dt: still || cut ? undefined : dt, head, keep, shade: seen * (1 - quiet) });
       // It blows the way the light on the car runs, harder behind a car that is launched.
-      dust.set({ ...look.dust, amount: look.dust.amount * (1 - 0.9 * quiet), gust: launch.speed / 45, ground: way.ground, time, dt: still ? undefined : cut ? 0 : dt, camera, height: renderer.domElement.height, run, keep });
+      dust.set({ ...look.dust, amount: look.dust.amount * (1 - 0.9 * quiet), gust: launch.speed / 45, ground: way.ground, time, dt: still ? undefined : cut ? 0 : dt, camera: camera.map((v) => v * (1 - back / off)) as unknown as Vec3, height: renderer.domElement.height, run, keep });
       // It goes by as the car drives or falls, and thins out there, where the streaks of light are what is seen. By the
       // finish it is as bright as the start lights make it.
       const { wind: draught, beams, amount } = look.smoke;

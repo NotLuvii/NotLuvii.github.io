@@ -69,7 +69,7 @@ export function buildDots(name: string, dots: Dot[], { dim = 1, loose = 0, near 
         gl_Position = scattered(projectionMatrix * mv, kind);
         // What would be under a pixel and a half gives as much less light.
         float small = min(1.0, wide * wide / 2.25);
-        vLight = tint * uColor * mix(uDim, 1.0, lit) * uSolid * small * smoothstep(uNear.x, uNear.y, d) * (1.0 - veil(length(mv.xyz)));
+        vLight = tint * uColor * mix(uDim, 1.0, lit) * uSolid * small * smoothstep(uNear.x, uNear.y, d - uBack) * (1.0 - veil(length(mv.xyz)));
         if (max(vLight.r, max(vLight.g, vLight.b)) < 0.002) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       }`,
     fragmentShader: /* glsl */ `

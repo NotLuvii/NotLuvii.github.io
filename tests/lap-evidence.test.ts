@@ -57,7 +57,7 @@ describe("what is drawn on a car that floats", () => {
   it("goes with the car, for every project that has any", () => {
     for (const stop of ["lap-delta", "vehicle-counter", "pit-lane"] as const) {
       const set = buildSet(stop, true);
-      const moment: Moment = { local: 0.5, into: 2, left: 2, time: 0, started: 9, lit: 0, aspect: 1.6 };
+      const moment: Moment = { local: 0.5, into: 2, left: 2, time: 0, started: 9, lit: 0, aspect: 1.6, far: 4 };
       set.update(moment);
       const drawn: Object3D[] = [];
       set.group.traverse((o) => (o.name.startsWith("drawing:") && o.name !== "drawing:view") || o.name === "mark" ? drawn.push(o) : 0);
@@ -102,7 +102,7 @@ describe("what is drawn on the pit lane's parts", () => {
 });
 
 describe("a project's drawing in its set", () => {
-  const moment = (stop: StopId, into: number): Moment => ({ local: into / SPANS[stop], into, left: SPANS[stop] - into, time: 0, started: 0, lit: 0, aspect: 1.6 });
+  const moment = (stop: StopId, into: number): Moment => ({ local: into / SPANS[stop], into, left: SPANS[stop] - into, time: 0, started: 0, lit: 0, aspect: 1.6, far: 4 });
   const drawn = (stop: StopId, into: number) => {
     const set = buildSet(stop);
     set.update(moment(stop, into));

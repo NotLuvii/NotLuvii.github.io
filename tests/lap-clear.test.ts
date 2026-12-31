@@ -13,7 +13,7 @@ import { away, SPOTS } from "../src/lap/set/car";
 import { float, hang, overName, roam, roomFor } from "../src/lap/set/hover";
 import { FOUND } from "../src/lap/set/evidence";
 import { NUDGE, TO_WORDS } from "../src/lap/set/nudge";
-import { beside, carAt } from "../src/lap/set/sets";
+import { beside, cameIn, carAt } from "../src/lap/set/sets";
 
 /* What the paddock gets right, held to in the sectors too (docs/superpowers/specs/2026-12-23-drop-and-paddock-
    treatment-design.md). The words have the smaller golden share of a wide screen (--words in lap.css) and all of
@@ -90,6 +90,22 @@ describe("a project", () => {
       expect(to - from, where).toBeGreaterThan(0.32);
       // The names' two lines, at their longest, start a third of the way up (e2e/lap.spec.ts measures them).
       expect(foot, where).toBeLessThan(0.67);
+    }
+  });
+
+  // As a car is photographed: up close the wheel by the lens is twice the size of the one across from it.
+  it.each(PROJECTS.map((p) => [`${p.stop} at ${p.from.toFixed(1)}`, p] as const))("%s: the whole car is taken from far off, through a long lens", (_, { stop, from: start, name, opens }) => {
+    for (let s = opens; s < name; s += 0.05) {
+      const { pos, look, fov } = PATH(globalT(order.indexOf(stop), (start + s) / SPANS[stop]));
+      const eye = new Vector3(...pos);
+      const way = new Vector3(...look).sub(eye).normalize();
+      const deep = boxes.map((b) => b.middle.clone().sub(eye).dot(way));
+      const where = `${s.toFixed(2)} screens in: ${eye.length().toFixed(1)} m off, ${fov.toFixed(1)} degrees`;
+      expect(Math.max(...deep) / Math.min(...deep), where).toBeLessThan(1.5);
+      expect(eye.length(), where).toBeGreaterThan(11);
+      expect(fov, where).toBeLessThan(26);
+      // And no recording hangs in that picture.
+      expect(cameIn(eye.length()), where).toBe(0);
     }
   });
 

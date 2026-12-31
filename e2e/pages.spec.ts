@@ -61,9 +61,12 @@ test("while it is scrolled a page is turned towards the car, and it settles flat
   const seen = await page.evaluate(async () => {
     const all: string[] = [];
     const panel = document.querySelector<HTMLElement>(".panel[data-on]")!;
-    for (let i = 0; i < 24; i++) {
-      scrollBy({ top: i < 12 ? 12 : 0, behavior: "instant" });
-      await new Promise(requestAnimationFrame);
+    // By the clock, not so much a frame, and for ten frames at the least: a slow computer draws few. None counts for
+    // more than a tenth of a second, as in the lap.
+    const from = performance.now();
+    for (let now = from, was = from, n = 0; now - from < 500 || n < 10; was = now, n++) {
+      now = await new Promise<number>((r) => requestAnimationFrame(() => r(performance.now())));
+      scrollBy({ top: (0.6 * innerHeight * Math.min(100, now - was)) / 1000, behavior: "instant" });
       all.push(getComputedStyle(panel.querySelector<HTMLElement>(".pane") ?? panel.querySelector<HTMLElement>(".page")!).transform);
     }
     return all;
@@ -95,7 +98,8 @@ test("the browser puts a turned page where the numbers say it is", async ({ page
   const put = (x: number, y: number) => project(pose, x, y, seen.w, seen.h);
   expect(put(seen.flat.left, seen.flat.top)[0]).toBeCloseTo(seen.there.left, 0);
   expect(put(seen.flat.right, seen.flat.top)[0]).toBeCloseTo(seen.there.right, 0);
-  expect(put(seen.flat.left, seen.flat.top)[1]).toBeCloseTo(seen.there.top, 0);
+  // Turned, one end of it stands higher than the other: which one, depends on whether it is over the middle of the screen.
+  expect(Math.min(put(seen.flat.left, seen.flat.top)[1], put(seen.flat.right, seen.flat.top)[1])).toBeCloseTo(seen.there.top, 0);
 });
 
 test("for someone who asks for less motion during their visit no page is turned, and there is no liquid", async ({ page }) => {

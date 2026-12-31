@@ -133,13 +133,13 @@ const shots: Record<StopId, Shot[]> = {
     { at: sector(3.65), pos: [-1.8, 1.25, 1.3], look: [0.5, 0.8, 1.7], fov: 44, shift: 0 },
     { at: sector(3.86), pos: [-1.9, 1.0, 3.5], look: [0.2, 0.6, 6.4], fov: 50, shift: 0 },
     { at: sector(4.02), pos: [-1.1, 0.42, 5.3], look: [0, 0.85, 12], fov: 58, shift: 0 },
-    { at: sector(4.15), pos: [-0.3, 0.32, 4.1], look: [0.05, 0.95, 10.5], fov: 62, shift: 0 },
+    { at: sector(4.15), pos: [-0.2, 0.28, 2.5], look: [0.03, 1.05, 8.2], fov: 62, shift: 0 },
   ],
   "pit-lane": [
     // Under the car, and out behind it as it comes down again; on round its right side, then to its nose in one swing.
-    { at: 0, pos: [-0.12, 0.28, 3.1], look: [0.05, 1.05, 9], fov: 62, shift: 0 },
-    { at: lane(0.09), pos: [0, 0.28, 0.1], look: [0, 1.15, 5.5], fov: 62, shift: 0 },
-    { at: lane(0.16), pos: [0.05, 0.3, -3.0], look: [0, 1.0, 2], fov: 60, shift: 0 },
+    { at: 0, pos: [-0.02, 0.27, 0.3], look: [0, 1.15, 5.6], fov: 62, shift: 0 },
+    { at: lane(0.09), pos: [0.04, 0.29, -2.8], look: [0, 1.0, 2.2], fov: 61, shift: 0 },
+    { at: lane(0.16), pos: [0, 0.33, -4.3], look: [0, 0.85, 1], fov: 57, shift: 0 },
     { at: lane(0.3), pos: [-0.5, 0.42, -6.0], look: [0, 0.6, 0], fov: 50, shift: 0 },
     { at: lane(0.55), pos: round(-142, 6.8, 0.9), look: [0, 0.4, 0], fov: 44, shift: 0 },
     ...PIT.flatMap(({ whole, part }, i): Shot[] => {

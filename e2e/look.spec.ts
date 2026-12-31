@@ -289,7 +289,7 @@ test.describe("the look", () => {
     expect(await restingChange(page, 500)).toBe(0);
   });
 
-  test("the light runs along the car while nobody scrolls", async ({ page }) => {
+  test("the smoke and the lights round the car move while nobody scrolls", async ({ page }) => {
     test.slow();
     /** The picture's brightness at each project's name, by the lap's clock. The camera holds still: only what runs by
         that clock can differ. No passes, so no grain. */
@@ -316,7 +316,7 @@ test.describe("the look", () => {
       }
       return seen;
     };
-    const [a, b] = [await at(10), await at(10.25)];
+    const [a, b] = [await at(10), await at(11)];
     for (const stop of Object.keys(a)) {
       // By more than a tenth of the scale, where it can't be missed.
       const share = a[stop].filter((v, i) => Math.abs(v - b[stop][i]) > 25).length / a[stop].length;

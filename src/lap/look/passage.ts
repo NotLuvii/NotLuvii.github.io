@@ -47,7 +47,7 @@ export const DEPTH = 60;
 const GO = -0.5;
 /** The leap over the camera, over the line into this stop: how high, in metres, and where, in screens past that line: its
     middle, and how far either side of it. */
-export const LEAP = { to: "pit-lane" as StopId, high: 0.95, at: 0.1, half: 0.2 };
+export const LEAP = { to: "pit-lane" as StopId, high: 0.95, at: 0.05, half: 0.2 };
 
 /** How far the car gets ahead of the camera as it lets go, in metres. */
 const LAG = 1.7;

@@ -1,6 +1,6 @@
 import { chapters, checkerCopy, details, found, labels, lap, pit, pitRecorded, site, type Found } from "../../content";
 import { checkerCard, esc, headOf, link, pitStill, stillSize, totals } from "../../render";
-import { long, sizesTag } from "../render";
+import { leaders, long, sizesTag } from "../render";
 import { type Beat, beatsOf, indexOf, nextOf, type PartKey, placeOf, PROJECTS } from "./beats";
 
 /* A project's own page, written from src/content.ts at build time: real text, in order, that reads without JavaScript.
@@ -169,7 +169,7 @@ ${sizesTag()}
     </div></section>`
         : `
     <div class="stick" data-beat="${i}"${anchor(b)} style="--len:${b.length}"><div class="panel is-${b.kind}" data-side="${b.side}"${b.kind === "next" ? ` data-project="${nextOf(id).id}"` : ""}><div class="page"><div class="words">${words(id, b)}
-    </div></div>${b.kind === "what" ? '<svg class="leaders" data-leaders aria-hidden="true"><path/><circle r="4"/></svg>' : ""}</div></div>`
+    </div></div>${b.kind === "what" ? leaders() : ""}</div></div>`
     )
     .join("")}
 </article></main>`;

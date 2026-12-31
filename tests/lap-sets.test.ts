@@ -71,10 +71,9 @@ describe("the sets", () => {
   it("each stands on black, its colour only in its lights, but for the paddock, which is white", () => {
     expect(Object.keys(LOOKS).sort()).toEqual([...ids].sort());
     for (const id of ids) {
-      const { floor, studio, white, flow } = LOOKS[id];
+      const { floor, studio, white } = LOOKS[id];
       expect(white, id).toBe(id === "paddock" ? 1 : 0);
       // The light along the car is added to the picture: on white there would be nothing to see.
-      expect(flow.some((v) => v > 0), id).toBe(id !== "paddock");
       if (id === "paddock") continue;
       // What is behind and under the car has no colour of its own, and next to no light.
       for (const c of [floor.color, studio.wall]) {

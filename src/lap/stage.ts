@@ -45,7 +45,7 @@ export type Stage = {
 
 const BG = 0x050505;
 /** The most the pointer parallax turns the camera, each way. */
-const SWAY = MathUtils.degToRad(1.5);
+const SWAY = MathUtils.degToRad(0.8);
 /** The longest a change of tier waits for its shaders. */
 const PREPARE_MS = 3000;
 

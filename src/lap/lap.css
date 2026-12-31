@@ -137,7 +137,7 @@ html[data-scene="ready"] .veil {
   inset: 0 0 -2.5rem;
   z-index: -1;
   opacity: var(--dim);
-  background: linear-gradient(rgba(var(--shade), 0.74), rgba(var(--shade), 0.62) 25%, rgba(var(--shade), 0.36) 48%, rgba(var(--shade), 0.12) 74%, rgba(var(--shade), 0));
+  background: linear-gradient(rgba(var(--shade), 0.82), rgba(var(--shade), 0.76) 30%, rgba(var(--shade), 0.5) 52%, rgba(var(--shade), 0.16) 77%, rgba(var(--shade), 0));
 }
 /* It holds a word that stands elsewhere (.slow): no room is kept for it, so the links end on the margin. */
 .hud > [role="status"] {
@@ -223,7 +223,7 @@ html[data-scene="ready"] .veil {
   inset: -3rem 0 0;
   z-index: -1;
   opacity: var(--dim);
-  background: linear-gradient(0deg, rgba(var(--shade), 0.8), rgba(var(--shade), 0.7) 25%, rgba(var(--shade), 0.4) 50%, rgba(var(--shade), 0.13) 75%, rgba(var(--shade), 0));
+  background: linear-gradient(0deg, rgba(var(--shade), 0.84), rgba(var(--shade), 0.78) 30%, rgba(var(--shade), 0.52) 54%, rgba(var(--shade), 0.16) 78%, rgba(var(--shade), 0));
 }
 .map ol {
   flex: 1;
@@ -943,7 +943,7 @@ html[data-live] .panel[data-middle]:not([data-tall]) {
 }
 
 /* ── Labels on the car: why this part is here, and at the end the skills, each on the part that does its
-   job, with a line to it (src/lap/pins.ts) ── */
+   job, marked with a dot, and with a line to each skill's (src/lap/pins.ts) ── */
 .why {
   color: var(--text-2);
 }
@@ -995,7 +995,7 @@ html[data-live] .panel[data-middle]:not([data-tall]) {
     right: var(--gutter);
     bottom: calc(var(--map-h) + 2.5rem);
     width: 15rem;
-    /* A little dark behind it, with no edge: a line of light may pass there. */
+    /* A little dark behind it, with no edge: something bright may pass there. */
     background: rgba(0, 0, 0, 0.5);
     box-shadow: 0 0 1.5rem 1rem rgba(0, 0, 0, 0.5);
   }

@@ -24,14 +24,14 @@ describe("the car floating", () => {
       }
   });
 
-  it("plainly hovers: it bobs up and down by about a hand's width, every few seconds, but calmly", () => {
+  it("hovers, but barely: it bobs up and down by a few centimetres, every few seconds", () => {
     const y = all.map((h) => h.shift[1]);
     for (let from = 0; from + 180 < y.length; from += 90) {
       const six = y.slice(from, from + 180);
-      expect(Math.max(...six) - Math.min(...six), `${from / 30} s`).toBeGreaterThan(0.07);
+      expect(Math.max(...six) - Math.min(...six), `${from / 30} s`).toBeGreaterThan(0.034);
     }
-    expect(Math.max(...y) - Math.min(...y)).toBeLessThan(0.21);
-    expect(Math.max(...DRIFT.turn)).toBeLessThan(0.06);
+    expect(Math.max(...y) - Math.min(...y)).toBeLessThan(0.1);
+    expect(Math.max(...DRIFT.turn)).toBeLessThan(0.03);
     // Over a project's name too, where there is less room.
     expect(overName([0, 0, 0], 1, 1).calm).toBeGreaterThan(0.7);
   });
@@ -51,11 +51,13 @@ describe("the car floating", () => {
       const near: Vec3 = [(1.5 * eye[0]) / flat, 0.5, (1.5 * eye[2]) / flat];
       const right = new Vector3(-eye[0], 0, -eye[2]).cross(new Vector3(0, 1, 0)).normalize();
       const by = (face: Vec3) => moved(near, face, eye).sub(new Vector3(...near));
-      expect(by([1, 0, 0]).dot(right)).toBeGreaterThan(0.3);
-      expect(by([-1, 0, 0]).dot(right)).toBeLessThan(-0.3);
+      // To be seen, but not by much.
+      expect(by([1, 0, 0]).dot(right)).toBeGreaterThan(0.15);
+      expect(by([1, 0, 0]).dot(right)).toBeLessThan(0.3);
+      expect(by([-1, 0, 0]).dot(right)).toBeLessThan(-0.15);
       // The pointer's y goes down the screen.
-      expect(by([0, 1, 0]).y).toBeLessThan(-0.15);
-      expect(by([0, -1, 0]).y).toBeGreaterThan(0.15);
+      expect(by([0, 1, 0]).y).toBeLessThan(-0.07);
+      expect(by([0, -1, 0]).y).toBeGreaterThan(0.07);
     }
   });
 
@@ -82,7 +84,7 @@ describe("the car floating", () => {
     const a = loose(4, 1, 1);
     const b = loose(4, 2, 1);
     expect(a.shift).not.toEqual(b.shift);
-    expect(Math.hypot(...a.shift)).toBeLessThan(0.07);
+    expect(Math.hypot(...a.shift)).toBeLessThan(0.035);
     expect(loose(4, 1, 0).shift.map(Math.abs)).toEqual([0, 0, 0]);
   });
 });

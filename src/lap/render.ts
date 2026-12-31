@@ -24,10 +24,11 @@ const join = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(",
 
 /** A panel's words, and the id of the place they make on the page (for links to it). */
 type Beat = { html: string; id?: string; why?: Why; lines?: number; /** The project it is about: a press on it goes to that one's page (pick.ts). */ project?: string };
-/** Why a part of the car stands in front of a panel's subject: a line of words, with a line to the part. */
+/** Why a part of the car stands in front of a panel's subject: a line of words, and a dot on the part. */
 type Why = { part: string; name: string; text: string };
-/** The lines from a panel's labels to the car (pins.ts draws them), one for each. */
-const leaders = (n: number) => `<svg class="leaders" data-leaders aria-hidden="true">${'<path/><circle r="4"/>'.repeat(n)}</svg>`;
+/** What marks the parts a panel's labels are about (pins.ts draws it): a dot on each, and a line to it where there are
+    `lines` of them; on a project's own part there is only the dot. */
+export const leaders = (lines = 0) => `<svg class="leaders" data-leaders aria-hidden="true">${lines ? '<path/><circle r="4"/>'.repeat(lines) : '<circle r="4"/>'}</svg>`;
 
 /** Marks a project's name that takes two lines, so that what darkens the picture behind it reaches the line above it. */
 export const long = (name: string) => (name.length > 20 ? " data-long" : "");
@@ -50,7 +51,7 @@ function stop(id: StopId, beats: Beat[], sheets = "", labelledBy = `${id}-title`
       (b, i) => `
     <div class="stick"${b.id ? ` id="${b.id}"` : ""}${id === "pit-lane" ? ` style="flex-grow:${+(panelFrom(id, i + 1) - panelFrom(id, i)).toFixed(3)}"` : ""}><div class="panel" data-side="${sideOf(id, i)}"${b.project ? ` data-project="${b.project}"` : ""}><div class="page"><div class="words">${b.html}${b.why ? `
       <p class="why" data-part="${b.why.part}"><strong>${esc(b.why.name)}:</strong> ${esc(b.why.text)}</p>` : ""}
-    </div></div>${b.why || b.lines ? leaders(b.lines ?? 1) : ""}</div></div>`
+    </div></div>${b.why || b.lines ? leaders(b.lines) : ""}</div></div>`
     )
     .join("")}${sheets}
   </section>`;

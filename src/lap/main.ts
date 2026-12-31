@@ -251,7 +251,7 @@ function boot() {
     trackHeight = track.offsetHeight;
   }).observe(track);
 
-  // Pointer parallax, on fine pointers only: the camera leans up to 1.5° towards the pointer.
+  // Pointer parallax, on fine pointers only: the camera leans up to 0.8° towards the pointer.
   const sway = new Spring2();
   // And the car turns to it, with a weight of its own (set/hover.ts); not while time is held still.
   const swing = new Swing();

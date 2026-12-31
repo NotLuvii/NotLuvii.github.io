@@ -4,7 +4,7 @@ import { beatAt, chapterStart, globalT, TOTAL_SPAN, type StopId } from "../src/l
 import type { Vec3 } from "../src/lap/keyframes";
 import { DUCT, isDrop, isStay, passageAt } from "../src/lap/look/passage";
 import { LINES, PATH } from "../src/lap/path";
-import { blend, createSwings, SWING, turnBetween } from "../src/lap/swings";
+import { blend, createSwings, SWING, swungBetween, turnBetween } from "../src/lap/swings";
 
 const ids = lap.stops.map((s) => s.id) as StopId[];
 const LANE = ids.indexOf("pit-lane");
@@ -83,17 +83,33 @@ describe("the camera's swings", () => {
     expect(LINES.filter((l) => l.stop === LANE)).toHaveLength(2 * pit.length);
     pit.forEach((_, k) => {
       const [a, b] = [-1e-6, 1e-6].map((d) => PATH(line("pit-lane", 2 * k + 1) + d));
-      expect(Math.abs(turnBetween(a.pos, b.pos)), pit[k].title).toBeGreaterThan(35);
+      expect(Math.abs(turnBetween(a.pos, b.pos)), pit[k].title).toBeGreaterThan(20);
       expect(sub(b.pos, b.look)).toBeLessThan(0.55 * sub(a.pos, a.look));
     });
     SECTORS.forEach((id, i) => {
       expect(LINES[2 * i].at).toBeCloseTo(line(id, 1), 9);
       expect(LINES[2 * i + 1].at).toBeCloseTo(line(id, 2), 9);
-      // The first goes a good way round the car, and comes much closer.
+      // The first goes some way round the car, or straight in to its middle, and comes much closer.
       const [a, b] = [PATH(line(id, 1) - 1e-6), PATH(line(id, 1) + 1e-6)];
-      expect(Math.abs(turnBetween(a.pos, b.pos)), id).toBeGreaterThan(55);
+      if (i > 0) expect(Math.abs(turnBetween(a.pos, b.pos)), id).toBeGreaterThan(40);
       expect(sub(b.pos, b.look)).toBeLessThan(0.55 * sub(a.pos, a.look));
     });
+  });
+
+  it("none goes far round the car: under a third of the way, and most of them much less", () => {
+    const far = LINES.map((l) => Math.abs(swungBetween(PATH(l.at - 1e-6).pos, PATH(l.at + 1e-6).pos)));
+    expect(Math.max(...far), far.map((v) => v.toFixed(0)).join()).toBeLessThan(108);
+    expect(far.reduce((a, b) => a + b) / far.length).toBeLessThan(56);
+    // Nor does the camera itself go further than that on its way.
+    for (const l of LINES) {
+      const [a, b] = [PATH(l.at - 1e-6), PATH(l.at + 1e-6)];
+      let way = 0;
+      for (let k = 0.02; k <= 1.001; k += 0.02) {
+        const [p, q] = [blend(a, b, k - 0.02).pos, blend(a, b, k).pos];
+        if (Math.min(Math.hypot(p[0], p[2]), Math.hypot(q[0], q[2])) > 0.6) way += Math.abs(turnBetween(p, q));
+      }
+      expect(way, `line ${l.at.toFixed(4)}`).toBeLessThan(109);
+    }
   });
 
   it("takes no more than half a second", () => {

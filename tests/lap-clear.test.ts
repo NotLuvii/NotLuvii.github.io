@@ -53,7 +53,7 @@ function ends(stop: StopId, local: number, aspect: number, floats?: { time: numb
   camera.lookAt(...pose.look);
   camera.rotateZ(MathUtils.degToRad(pose.roll));
   // The camera leans to the pointer too (stage.ts).
-  if (floats?.sway) camera.rotateY(-MathUtils.degToRad(1.5) * floats.sway[0]).rotateX(-MathUtils.degToRad(1.5) * floats.sway[1]);
+  if (floats?.sway) camera.rotateY(-MathUtils.degToRad(0.8) * floats.sway[0]).rotateX(-MathUtils.degToRad(0.8) * floats.sway[1]);
   camera.updateMatrixWorld();
   const [aside, up] = frameShift(pose.shift, aspect, 0);
   const [shift, turned] = [new Vector3(), new Quaternion()];
@@ -135,7 +135,7 @@ describe("a project", () => {
             far = Math.max(far, Math.abs(p.x - still.x) / 2, Math.abs(p.y - still.y) / 2);
           }
       expect(far).toBeLessThan(0.1);
-      expect(far).toBeGreaterThan(0.004);
+      expect(far).toBeGreaterThan(0.002);
     }
   });
 

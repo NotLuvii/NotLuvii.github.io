@@ -1236,7 +1236,7 @@ test.describe("the skills on the open car", () => {
     const was = await y("floor");
     await page.locator('.skills [data-part="floor"] dd').hover();
     await expect.poll(() => y("floor"), { timeout: 60_000 }).toBeLessThan(was - 4);
-    // On a tool, one line: why that part is out.
+    // On a tool only its part is marked, with no line to it.
     await goTo(page, PANELS.find((p) => p.stop === "f1-simulator" && p.beat === 1)!.t);
     expect((await page.evaluate(() => window.__lap!.pins())).map((p) => p.name)).toEqual([lap.car.why["f1-simulator"].part]);
   });
@@ -1269,7 +1269,7 @@ test.describe("the skills on the open car", () => {
       xs.push(await length());
       for (const p of await pins()) expect(boxes.some((b) => p.x > b.left && p.x < b.right && p.y > b.top && p.y < b.bottom), `${p.name}, mouse at ${x}, ${y}`).toBe(false);
     }
-    expect(xs[1] - xs[0]).toBeGreaterThan(20);
+    expect(xs[1] - xs[0]).toBeGreaterThan(10);
   });
 
   test("the car bounces as its fall ends, and hovers on", async ({ page }) => {
@@ -1307,10 +1307,12 @@ test.describe("the skills on the open car", () => {
       await page.waitForTimeout(60);
     }
     const bounce = await bouncing;
-    expect(Math.max(...bounce) - Math.min(...bounce)).toBeGreaterThan(0.22);
+    expect(Math.max(...bounce) - Math.min(...bounce)).toBeGreaterThan(0.1);
     await page.waitForTimeout(8_000);
     const hover = await track(9_000);
-    expect(Math.max(...hover) - Math.min(...hover)).toBeGreaterThan(0.05);
+    const drifts = Math.max(...hover) - Math.min(...hover);
+    expect(drifts).toBeGreaterThan(0.02);
+    expect(drifts).toBeLessThan(0.1);
   });
 
   test("in the paddock the pointer pushes a floating part as it goes by, which drifts back", async ({ page }) => {

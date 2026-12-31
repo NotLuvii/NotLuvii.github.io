@@ -60,7 +60,7 @@ export function handOver(from: HTMLElement, to: HTMLElement): void {
     name.forEach((w, i) => play(to, w, [{ transformOrigin: "0 0", transform: travel(places[i], goals[i], larger) }, { transformOrigin: "0 0", transform: "none" }], { duration: 460, easing: SLIDE, delay: 14 * i }));
   const rest = [...to.querySelectorAll<HTMLElement>(".words > *")].filter((e) => e !== b);
   rest.forEach((e, i) => play(to, e, [{ transform: `perspective(${LENS_PX}px) translate3d(${side * (5 + i)}rem, 0, ${-520 - 140 * i}px) rotateY(${-34 * side}deg)`, opacity: 0 }, { opacity: 1, offset: 0.55 }, { transform: `perspective(${LENS_PX}px)`, opacity: 1 }], { duration: 620, easing: SETTLE, delay: 270 + 45 * i }));
-  // The line to the part, once the part has stopped.
+  // The dot on the part, once the part has stopped.
   const line = to.querySelector<SVGElement>(".leaders");
   if (line) play(to, line, [{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: 520 });
   // What leaves goes by the lens; its name has gone over to the other one.

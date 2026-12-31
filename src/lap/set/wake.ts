@@ -1,6 +1,6 @@
 import type { Vec3 } from "../keyframes";
 
-/* What the air does round the car, which is what the lines of light on it go by: back along it as it stands or
+/* What the air does round the car, which is what its heat goes by: back along it as it stands or
    drives, up past it as it falls, down as it leaps, aside as it steers. What trails has a weight of its own: it follows
    late, goes a little too far, and settles. In the car's own directions: towards its left, up, and back. */
 
@@ -26,7 +26,7 @@ export function windFor(m: Motion): Vec3 {
 /** Within how far of the car what is loose has turned into the wind, in metres. */
 export const TURNS = 0.45;
 
-/** Where a point `d` metres along something loose is, from where it leaves the car. flow.ts does the same on the GPU. */
+/** Where a point `d` metres along something loose is, from where it leaves the car. */
 export function trail(wind: Vec3, d: number): Vec3 {
   const long = Math.hypot(...wind) || 1;
   const k = d / (d + TURNS);

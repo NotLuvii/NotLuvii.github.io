@@ -21,11 +21,10 @@ import { SHAPE, type Wall, wallAt, type WallOf } from "./wall";
     the car is still on its way there, or gone). `lit`: the finish's lamps, 0–5 (launch.ts). `aspect`: the
     window's shape, its width over its height. */
 export type Moment = { local: number; into: number; left: number; time: number; started: number; lit: number; aspect: number };
-/** `heat`: how hot the front brakes are there, 0–1. `hush`: how far the light along the car gives way to what is drawn
-    on it, 0–1. `quiet`: how far the particles round the car, and in the air, give way to what is read among them, 0–1.
+/** `heat`: how hot the front brakes are there, 0–1. `quiet`: how far the particles round the car, and in the air, give way to what is read among them, 0–1.
     `head`: how much of the project's drawing is drawn, 0–1. `carry`: the car floats: it is `at` there now, turned to
     `facing`, and what is drawn on it goes with it. */
-export type SetProps = { group: Group; carry?(at: Vector3, facing: Quaternion): void; head?(m: Moment): number; heat?(m: Moment): number; hush?(m: Moment): number; quiet?(m: Moment): number; update(m: Moment): void };
+export type SetProps = { group: Group; carry?(at: Vector3, facing: Quaternion): void; head?(m: Moment): number; heat?(m: Moment): number; quiet?(m: Moment): number; update(m: Moment): void };
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const color = (stop: StopId) => new Color(...HUES[stop]);
@@ -272,7 +271,6 @@ function pits(): SetProps {
       const [does, end] = [1, 2].map((b) => panelFrom("pit-lane", 2 * k + b));
       return 0.45 * during(into, does, end - into + 0.7);
     },
-    hush: (m) => 0.85 * during(m.into, panelFrom("pit-lane", 2 * last + 1), m.left),
     update(m) {
       const { local, into, left, aspect } = m;
       const k = projectAt(local);

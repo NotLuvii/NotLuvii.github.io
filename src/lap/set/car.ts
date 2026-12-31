@@ -1,6 +1,5 @@
 import { BufferAttribute, Color, Euler, Group, Matrix4, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, type Object3D, Quaternion, Vector2, Vector3 } from "three";
 import type { Vec3 } from "../keyframes";
-import { buildFlow, type FlowLook } from "./flow";
 import { DROOP, float, type Hang, HELD, LEAN, loose, MIDDLE, NOSE } from "./hover";
 
 /* The car, in an original livery painted here (the model comes with no textures): bone white over black,
@@ -207,11 +206,8 @@ export type Car = {
       `air`: how far it hangs in the air, 0–1. `hang`: how it floats, seen from `eye` at `time` (hover.ts).
       `nudged`: where the pointer has pushed one of its parts, or all of it ("car"), as the world's sides go (nudge.ts).
       `steer`: how far its front wheels are turned, in radians. `scan`: where the sheet of light stands, and how bright.
-      `seep`: how much light comes through its paint.
-      `flow`, `lit`: how bright each family of the lines of light along its body is, and each line; `tail`: how far from it
-      they go; `wind`: where the air takes them; `keep`: what they
-      leave to the words. */
-  set(o: { at: Vec3; turn: number; open: number; apart: Record<string, Place>; squat: number; sink?: number; air?: number; hang?: Hang; eye?: Vec3; time?: number; nudged?: (name: string) => Nudged | undefined; steer?: number; roll: number; hue: Vec3; heat: number; lamp: number; scan: [x: number, power: number]; flow: FlowLook; seep?: number; lit: ArrayLike<number>; tail: number; wind: Vec3; keep?: [left: number, foot: number] }): void;
+      `seep`: how much light comes through its paint. */
+  set(o: { at: Vec3; turn: number; open: number; apart: Record<string, Place>; squat: number; sink?: number; air?: number; hang?: Hang; eye?: Vec3; time?: number; nudged?: (name: string) => Nudged | undefined; steer?: number; roll: number; hue: Vec3; heat: number; lamp: number; scan: [x: number, power: number]; seep?: number }): void;
   /** The parts it is made of. */
   readonly parts: readonly string[];
   /** Where a part's middle is now, in the world. */
@@ -219,7 +215,7 @@ export type Car = {
 };
 
 /** Dresses the loaded model. */
-export function buildCar(model: Object3D, light = false): Car {
+export function buildCar(model: Object3D): Car {
   const group = new Group();
   group.name = "car";
   const mats = materials();
@@ -266,8 +262,6 @@ export function buildCar(model: Object3D, light = false): Car {
     if (name === "suspension") p.middle.set(0.42, 0.33, 1.5);
   }
   group.add(model);
-  const flow = buildFlow(light);
-  group.add(flow.mesh);
   const turn = new Quaternion();
   const spin = new Quaternion();
   const euler = new Euler();
@@ -301,8 +295,6 @@ export function buildCar(model: Object3D, light = false): Car {
       HEAT.value = o.heat;
       SEEP.value = o.seep ?? 1;
       LAMP.value = o.lamp;
-      // The lines are the whole car's: they go out as it comes apart.
-      flow.set({ color: o.hue, look: o.flow, lit: o.lit, tail: o.tail, wind: o.wind, keep: o.keep, power: 1.15 * Math.max(0, 1 - 5 * o.open), time, run: o.roll * 0.33 });
       let i = 0;
       for (const [name, p] of parts) {
         i++;

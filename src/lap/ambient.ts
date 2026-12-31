@@ -57,8 +57,8 @@ export function frameCost(cpuMs: number, intervalAfterMs: number, refreshMs: num
 
 const TAU = Math.PI * 2;
 
-/** A hand-held camera's slow drift, in the pointer sway's units (1 = 1.5°): sums of slow sines at unrelated
-    frequencies, so it never visibly repeats. Under 0.1 (0.15°) each way. */
+/** A hand-held camera's slow drift, in the pointer sway's units (1 = 0.8°): sums of slow sines at unrelated
+    frequencies, so it never visibly repeats. Under 0.1 (0.08°) each way. */
 export function breath(time: number): { x: number; y: number } {
   return {
     x: 0.05 * Math.sin(TAU * 0.11 * time + 1.3) + 0.03 * Math.sin(TAU * 0.23 * time + 0.4) + 0.015 * Math.sin(TAU * 0.57 * time + 2.1),

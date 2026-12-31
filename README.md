@@ -39,7 +39,7 @@ There are two pages, and each links to the other:
   the car falls into it, then goes up beside the wordmark (`src/lap/acts.ts`), and the strip along the foot groups its
   bars the same way. Every project opens with its number, its name and what kind of thing it is.
 - **The car floats.** From the drop to the finish there is no ground: the car hangs weightless in the dark, bobs,
-  sways and rolls, and turns to the mouse (`src/lap/set/hover.ts`). Seen whole it has all its room; over a project's name it tips less, so as
+  sways and rolls a little, and turns a little to the mouse (`src/lap/set/hover.ts`). Seen whole it has all its room; over a project's name it tips less, so as
   to stay off the words; close up it is almost still, so that a part stays under what is drawn on it
   (`tests/lap-clear.test.ts`). What is drawn on it goes with it. It stands on its wheels twice: on the grid, and at the
   finish, where it comes down, sinks on its suspension and launches.
@@ -54,8 +54,8 @@ There are two pages, and each links to the other:
   does is drawn in light on the part that stands for it (`src/lap/set/evidence.ts`): Lap Delta's two laps into turn 1
   over the front wheel, from real telemetry (`src/lap/set/braking.ts`); what the onboard camera sees, for the vehicle
   counter; a lamp on the front wing for each warning sign the scam detector found; the template a nose has to fit, for
-  the resume; the air leaving the rear wing many ways, for the price guess. A line of words says why, with a line drawn
-  to the part (`src/lap/pins.ts`).
+  the resume; the air leaving the rear wing many ways, for the price guess. A line of words says why, and a dot marks
+  the part (`src/lap/pins.ts`).
 - **Seven sets, one car, on black.** `src/lap/set/sets.ts` gives each chapter its hue, floor, lamps and what the
   car does; `src/lap/set/` builds them. Backgrounds are black, and a chapter's
   colour is only in its lights. The hues are the ones a race is read by: the start lights' red, caution's yellow, the pit
@@ -69,14 +69,8 @@ There are two pages, and each links to the other:
   lights, the gates between chapters, the timing rows and the pole the vehicle counter's camera hangs on are particles too
   (`src/lap/set/dots.ts`). Nothing is modelled in code, and tests keep it so: what particles can't show waits for a real
   model.
-- **Light along the bodywork.** The lines of light hold to the car's own lines, from the nose to the tail and off it, as
-  smoke does in a wind tunnel, in bursts that run while nobody scrolls (`src/lap/set/flow.ts`). They are traced off the model by `npm run bodylines`. What is
-  loose of them goes where the air does: back as the car drives, up as it falls, down after it as it lands
-  (`src/lap/set/wake.ts`). How many there are is random, and dealt afresh in every section (`src/lap/set/deal.ts`). The car is lit
-  as in a studio: thin strips that run its length, so that their reflections draw its shape.
-- **One racing line.** One bold line runs through the whole lap, and the car is always on it: along the road at the
-  grid, up above the car as it falls, through the air round it while it floats, and out under the lights at the finish
-  (`src/lap/set/racing-line.ts`).
+- **Lit as in a studio.** Thin strips run the car's length over it and beside it, so that their reflections draw its
+  shape; no line is drawn along it or under it.
 - **A leap, half way round.** On the way to the pit lane the camera runs on ahead and below, and the car leaps over it
   and settles in front of it (`LEAP` in `src/lap/look/passage.ts`).
 - **Few words.** Beside the car each project has about fifteen words; all of what it does, and its limits, are a button away.
@@ -302,7 +296,6 @@ node tools/record-apps.mjs traffic ../Traffic-Detection/report
 | `public/sequences/f1/` | A recording of the F1 race simulator: the odds, a race and the view on board | Luvneet Bamrah's own project | Luvneet's own |
 | `public/sequences/delta/` | A recording of Lap Delta comparing two qualifying laps; the telemetry is from [OpenF1](https://openf1.org), the corner numbers from MultiViewer | Luvneet Bamrah's own project, showing OpenF1's data | CC BY-NC-SA 4.0, as OpenF1's data is |
 | `src/lap/set/braking.ts` | Two drivers' speeds and times into one corner, resampled for the lines over the front wheel; the telemetry is from [OpenF1](https://openf1.org) | OpenF1's data | CC BY-NC-SA 4.0 |
-| `src/lap/set/bodylines.ts` | Points along the race car's bodywork, traced off its model by `npm run bodylines`, for the light that runs along it | "2004 Ferrari F2004" by Dave Love SketchFab (below) | CC BY 4.0 |
 | `public/models/`: `car.glb`, `car-light.glb` and `car-shadow.webp` | The race car: every texture, sponsor and maker's mark removed, repainted, cut into parts that come apart, and compressed by `art/car.py` | "2004 Ferrari F2004" by Dave Love SketchFab (below) | CC BY 4.0 |
 | `public/models/`: `camera.glb` | The vehicle counter's camera, "Security Camera 01", trimmed and compressed by `art/camera.py` | Alexander Otterbeck and Yann Kervran, [Poly Haven](https://polyhaven.com/a/security_camera_01) | CC0 |
 | `public/textures/` | The asphalt's grain (`asphalt_track`: normal and roughness), resized and compressed by `npm run textures` | Dimitrios Savva, [Poly Haven](https://polyhaven.com/a/asphalt_track) | CC0 |

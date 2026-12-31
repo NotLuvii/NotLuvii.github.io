@@ -118,6 +118,15 @@ describe("the lap page as written at build time", () => {
     expect(svg[1].match(/<path\/>/g)).toHaveLength(lap.car.skills.length);
   });
 
+  it("the part a project is about is only marked: no line goes from it to its words", () => {
+    const why = body.split('<div class="stick"').filter((p) => p.includes('class="why"'));
+    expect(why).toHaveLength(Object.keys(lap.car.why).length + Object.keys(lap.car.whyPit).length);
+    for (const p of why) {
+      const svg = p.match(/<svg class="leaders"[^>]*>([\s\S]*?)<\/svg>/)!;
+      expect(svg[1]).toBe('<circle r="4"/>');
+    }
+  });
+
   it("every sheet has a button that opens it, a heading that takes the focus, and a way out", () => {
     const sheets = [...body.matchAll(/<dialog class="sheet[^"]*" id="([^"]+)" aria-labelledby="([^"]+)">([\s\S]*?)<\/dialog>/g)];
     expect(sheets.map((s) => s[1]).sort()).toEqual(["history", "interests", "try"]);

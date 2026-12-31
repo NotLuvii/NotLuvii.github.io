@@ -1,19 +1,19 @@
 import { Euler, Quaternion, Vector3 } from "three";
 import type { Vec3 } from "../keyframes";
 
-/* How the car floats wherever there is no ground: lightly, as a thing does in space. It bobs up and down, sways and rolls
+/* How the car floats wherever there is no ground: barely moving, as a thing does in space. It bobs up and down, sways and rolls
    about its middle, never quite the same way twice; it turns to face the pointer, late, a little too far, and
    back; and once it is in pieces each piece has a drift of its own. All in its own time, as nothing holds it. */
 
 /** The most it drifts by itself: metres each way, and radians of nose, heading and roll. */
-export const DRIFT = { shift: [0.04, 0.095, 0.045] as Vec3, turn: [0.035, 0.05, 0.042] as Vec3 };
+export const DRIFT = { shift: [0.02, 0.046, 0.022] as Vec3, turn: [0.017, 0.024, 0.02] as Vec3 };
 /** The most it turns to the pointer, in radians: sideways, up and down, and over as it swings. */
-export const FACE = { side: 0.34, up: 0.17, bank: 0.1 };
+export const FACE = { side: 0.17, up: 0.085, bank: 0.04 };
 /** How much of its drift is left when it is wide open, as the skills' lines go to its parts then; and of its turn. */
 export const OPEN_SHARE = 0.28;
 export const OPEN_FACE = 0.62;
 /** The most a loose piece drifts, in metres and radians. */
-const LOOSE = { shift: 0.035, turn: 0.07 };
+const LOOSE = { shift: 0.018, turn: 0.036 };
 /** The point it turns about: the middle of the car, off the ground. */
 export const MIDDLE = new Vector3(0, 0.5, 0);
 
@@ -92,7 +92,7 @@ export function float(h: Hang, eye: Vec3, pos: Vector3, facing: Quaternion): voi
 }
 
 /** The swing of a thing with weight and nothing to rub against: a loose spring after the pointer. */
-const [RATE, DRAG] = [2.7, 0.42];
+const [RATE, DRAG] = [2.7, 0.55];
 /** The furthest past the pointer it swings, as a share of the way there. */
 export const PAST = Math.exp((-Math.PI * DRAG) / Math.sqrt(1 - DRAG * DRAG));
 const STEP = 1 / 240;

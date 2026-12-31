@@ -1,5 +1,5 @@
 /* The 3D lap: a fixed canvas behind a tall scroll track of real text. The tokens and links start from the
-   basic page's base.css; here the type is one family, Archivo, wide and heavy for the titles, and the one
+   basic page's base.css; here the type is one family, Archivo, in two sizes for the headings, and the one
    accent is the colour of the chapter on screen. */
 @import "@fontsource-variable/archivo/standard.css";
 @import "../styles/base.css";
@@ -16,19 +16,22 @@
   --focus: #f4f1ea;
   --signal: var(--hue);
   --shade: 0, 0, 0;
+  /* How much of it there is under the header and the strip. */
+  --dim: 1;
   --hud-h: 4rem;
   --map-h: 4.5rem;
-  /* The golden ratio, φ: type goes up by its square root, space by itself, and the words have the smaller
+  /* The golden ratio, φ: the smaller type goes up by its square root, space by itself, and the words have the smaller
      golden share of a wide screen (src/lap/framing.ts gives the picture the larger). */
   --t1: 1.272rem;
   --t2: 1.618rem;
-  --t3: 2.058rem;
   --t4: 2.618rem;
   --t5: 3.33rem;
-  --t6: 4.236rem;
-  --t7: 5.388rem;
-  --t8: 6.854rem;
   --words: clamp(21rem, 38.2vw - var(--gutter), 34rem);
+  /* The two sizes a heading may have, and the one cut both are in. */
+  --head: clamp(min(2.75rem, 10.4vw), min(1.2rem + 3.7vw, 11vh), 6rem);
+  --sub: clamp(1.875rem, min(1.2rem + 2vw, 8vh), 3.33rem);
+  --heavy: 600;
+  --broad: 108%;
 }
 /* The chapter on screen (src/lap/hud.ts). */
 html[data-at="f1-simulator"] { --hue: #dfb24c; }
@@ -41,6 +44,7 @@ html[data-at="pit-lane"][data-project="stock-predict"] { --hue: #b99ce4; }
 html[data-at="contact"] { --hue: #e39461; }
 /* The paddock is the one white set: dark words over it, in the header and the strip too. */
 html[data-at="paddock"] {
+  --dim: 0.4;
   --hue: #ab2c1c;
   --focus: #0c0c0d;
 }
@@ -125,13 +129,19 @@ html[data-scene="ready"] .veil {
   /* Only the controls catch the pointer. */
   pointer-events: none;
 }
-/* A little shade under the header, for the bright screens that pass behind it. */
+/* A little shade under the header, for the bright screens that pass behind it. It gives way slowly at both ends, or
+   there would be an edge to see. */
 .hud::before {
   content: "";
   position: absolute;
   inset: 0 0 -2.5rem;
   z-index: -1;
-  background: linear-gradient(rgba(var(--shade), 0.8), rgba(var(--shade), 0.66) 50%, rgba(var(--shade), 0));
+  opacity: var(--dim);
+  background: linear-gradient(rgba(var(--shade), 0.74), rgba(var(--shade), 0.62) 25%, rgba(var(--shade), 0.36) 48%, rgba(var(--shade), 0.12) 74%, rgba(var(--shade), 0));
+}
+/* It holds a word that stands elsewhere (.slow): no room is kept for it, so the links end on the margin. */
+.hud > [role="status"] {
+  position: absolute;
 }
 .hud a,
 .hud button,
@@ -209,9 +219,11 @@ html[data-scene="ready"] .veil {
 .map::before {
   content: "";
   position: absolute;
-  inset: -2rem 0 0;
+  /* It is gone where the words end: it lies over them. */
+  inset: -3rem 0 0;
   z-index: -1;
-  background: linear-gradient(0deg, rgba(var(--shade), 0.76), rgba(var(--shade), 0.66) 55%, rgba(var(--shade), 0));
+  opacity: var(--dim);
+  background: linear-gradient(0deg, rgba(var(--shade), 0.8), rgba(var(--shade), 0.7) 25%, rgba(var(--shade), 0.4) 50%, rgba(var(--shade), 0.13) 75%, rgba(var(--shade), 0));
 }
 .map ol {
   flex: 1;
@@ -288,8 +300,8 @@ html[data-scene="ready"] .veil {
 }
 .speed-value {
   font-size: 1.75rem;
-  font-weight: 800;
-  font-stretch: 125%;
+  font-weight: var(--heavy);
+  font-stretch: var(--broad);
   letter-spacing: -0.02em;
 }
 .speed-unit {
@@ -624,15 +636,15 @@ html[data-live] .panel[data-on] :is(a, button, .words > *) {
 .panel[data-side="right"] .words {
   margin-left: auto;
 }
-/* The set darkens a little behind the words, from their own side of the screen: as wide as they are, and gone
-   a little past them. */
+/* The set darkens a little behind the words, from the corner of the screen they stand in: as wide as they are, and
+   gone a little past them, and over them. */
 .panel::before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background: linear-gradient(90deg, rgba(var(--shade), 0.74), rgba(var(--shade), 0.6) calc(var(--gutter) + var(--words) * 0.9), rgba(var(--shade), 0) calc((var(--gutter) + var(--words)) * 1.618));
+  background: radial-gradient(calc((var(--gutter) + var(--words)) * 1.72) 118% at 0 100%, rgba(var(--shade), 0.76), rgba(var(--shade), 0.7) 40%, rgba(var(--shade), 0.5) 64%, rgba(var(--shade), 0.17) 84%, rgba(var(--shade), 0));
 }
 .panel[data-side="right"]::before {
   scale: -1 1;
@@ -645,10 +657,22 @@ html[data-live] .panel[data-on] :is(a, button, .words > *) {
   --words: clamp(18rem, 33vw - var(--gutter), 27rem);
 }
 .panel[data-side="beside"]::before {
-  background: linear-gradient(90deg, rgba(var(--shade), 0.94), rgba(var(--shade), 0.86) calc(var(--gutter) + var(--words) * 0.94), rgba(var(--shade), 0) calc((var(--gutter) + var(--words)) * 1.34));
+  background: radial-gradient(calc((var(--gutter) + var(--words)) * 1.62) 118% at 0 100%, rgba(var(--shade), 0.94), rgba(var(--shade), 0.88) 58%, rgba(var(--shade), 0.6) 74%, rgba(var(--shade), 0.2) 89%, rgba(var(--shade), 0));
 }
 .panel[data-side="beside"] .title {
-  font-size: clamp(2rem, 1.2rem + 1.9vw, var(--t5));
+  font-size: var(--sub);
+}
+/* On a wide screen the words always stand in the same place, at the foot of it; but for the skills, all round the
+   car, and the last ones, in the middle. */
+@media (min-width: 60rem) {
+  html[data-live] .panel:not([data-side="whole"], [data-middle], [data-tall]) {
+    --stand: end;
+  }
+}
+@media (min-width: 60rem) and (min-height: 38rem) {
+  html[data-live] .panel:not([data-side="whole"], [data-middle]) {
+    --under: calc(var(--map-h) + 2.5rem);
+  }
 }
 
 /* A project's name along the foot, under the whole of the car: across the screen, not at a side of it. */
@@ -718,8 +742,8 @@ html[data-flat] :is(.page, .pane) {
   z-index: 1;
   opacity: 0;
   margin: 0;
-  font-weight: 800;
-  font-stretch: 118%;
+  font-weight: var(--heavy);
+  font-stretch: var(--broad);
   line-height: 0.9;
   white-space: nowrap;
   letter-spacing: -0.04em;
@@ -748,45 +772,30 @@ html[data-flat] :is(.page, .pane) {
 .display,
 .title {
   font-family: var(--font);
-  font-weight: 800;
-  font-stretch: 118%;
+  font-size: var(--head);
+  font-weight: var(--heavy);
+  font-stretch: var(--broad);
+  line-height: 1;
+  letter-spacing: -0.035em;
   text-wrap: balance;
 }
-.display {
-  font-size: clamp(var(--t5), 1.2rem + 5.4vw, var(--t8));
-  line-height: 0.94;
-  letter-spacing: -0.035em;
-}
-.title {
-  font-size: clamp(2.25rem, 1.4rem + 2.7vw, var(--t6));
-  line-height: 0.98;
-  letter-spacing: -0.03em;
-}
+.subtitle,
 .stop-paddock .title {
-  font-size: clamp(var(--t3), 1.4rem + 1.9vw, var(--t5));
+  font-size: var(--sub);
 }
-.which {
-  font-size: 1.0625rem;
-  font-weight: 600;
-  line-height: 1.3;
-  color: var(--text);
-}
-/* A project's name: the largest thing said about it. */
-.title.project {
-  font-size: clamp(min(var(--t5), 10.4vw), min(1.4rem + 4.6vw, 11vh), 6rem);
-  line-height: 0.92;
-  letter-spacing: -0.04em;
-}
-/* The same name beside what is said about it, in the same cut: it travels from one to the other (glide.ts). */
-.which[data-name] {
-  font-weight: 800;
-  font-stretch: 118%;
-  letter-spacing: -0.02em;
-}
+/* What stands over a heading, or under it: which project, and what kind of thing. */
+.which,
 .kind {
-  font-size: clamp(var(--t1), 1rem + 0.8vw, var(--t2));
-  font-weight: 600;
-  line-height: 1.25;
+  font-size: 1.0625rem;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--text-2);
+}
+/* Its name travels there from the heading it was (glide.ts), so it is in the same cut. */
+.which[data-name] {
+  font-weight: var(--heavy);
+  font-stretch: var(--broad);
+  letter-spacing: -0.01em;
   color: var(--text);
 }
 /* What it is, and the way into it. */
@@ -797,15 +806,14 @@ html[data-flat] :is(.page, .pane) {
   gap: 0.618rem 1.25rem;
 }
 .subtitle {
-  font-size: clamp(var(--t2), 1.2rem + 1vw, var(--t3));
-  font-weight: 800;
-  font-stretch: 112%;
-  line-height: 1.1;
-  letter-spacing: -0.02em;
+  font-weight: var(--heavy);
+  font-stretch: var(--broad);
+  line-height: 1.05;
+  letter-spacing: -0.03em;
 }
 .lede {
   max-width: 27rem;
-  font-size: clamp(1.0625rem, 0.95rem + 0.42vw, var(--t1));
+  font-size: clamp(1.0625rem, 0.95rem + 0.42vw, 1.25rem);
   line-height: 1.45;
   letter-spacing: 0;
   color: var(--text-2);
@@ -817,11 +825,12 @@ html[data-flat] :is(.page, .pane) {
 }
 .figure strong {
   display: block;
-  font-size: clamp(4rem, min(1.6rem + 7.4vw, 21vh), 9rem);
-  font-weight: 800;
-  font-stretch: 118%;
-  line-height: 0.86;
-  letter-spacing: -0.05em;
+  font-size: clamp(3.5rem, min(1.2rem + 5.4vw, 16vh), 7.5rem);
+  font-weight: var(--heavy);
+  font-stretch: var(--broad);
+  margin-block: 0.12em 0.06em;
+  line-height: 0.9;
+  letter-spacing: -0.04em;
 }
 .meta {
   font-weight: 500;
@@ -833,13 +842,14 @@ html[data-flat] :is(.page, .pane) {
 .actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.625rem;
+  align-items: center;
+  gap: 0.625rem 1.75rem;
   margin-top: 0.375rem;
 }
 .links {
   display: flex;
   flex-wrap: wrap;
-  column-gap: 1.5rem;
+  column-gap: 1.75rem;
 }
 .pill {
   /* Square, as the labels are. An outline round corners stalls a phone's graphics for a tenth of a second when the first is drawn. */
@@ -847,18 +857,20 @@ html[data-flat] :is(.page, .pane) {
   color: var(--text);
   font-size: 1rem;
 }
-/* Dark enough by itself: a lit board may stand behind it. */
-html[data-live] :is(.stop-f1-simulator, .stop-lap-delta, .stop-vehicle-counter, .stop-pit-lane) .pill:not(.primary) {
-  background: rgba(8, 6, 7, 0.62);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  padding: 0 calc(1.375rem - 1px);
-}
 .pill.primary {
   background: var(--text);
   color: var(--on-text, #0c0c0d);
 }
+/* One button on a screen at the most; whatever else there is to press is a link. */
+.panel .pill:not(.primary),
 .text-link {
+  padding: 0;
+  background: none;
+  color: var(--text);
+  font-weight: 500;
+  text-decoration: underline 1px;
   text-decoration-color: currentColor;
+  text-underline-offset: 0.35em;
 }
 .totals-block {
   display: grid;
@@ -881,9 +893,9 @@ html[data-live] :is(.stop-f1-simulator, .stop-lap-delta, .stop-vehicle-counter, 
   color: var(--text-2);
 }
 .totals dd {
-  font-size: clamp(3rem, 2rem + 3.4vw, var(--t7));
-  font-weight: 800;
-  font-stretch: 118%;
+  font-size: var(--head);
+  font-weight: var(--heavy);
+  font-stretch: var(--broad);
   line-height: 0.95;
   letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
@@ -981,10 +993,11 @@ html[data-live] .panel[data-middle]:not([data-tall]) {
   html[data-live] .why {
     position: absolute;
     right: var(--gutter);
-    bottom: calc(var(--map-h) + 1rem);
+    bottom: calc(var(--map-h) + 2.5rem);
     width: 15rem;
-    padding: 0.618rem 1rem;
-    background: rgba(8, 6, 7, 0.78);
+    /* A little dark behind it, with no edge: a line of light may pass there. */
+    background: rgba(0, 0, 0, 0.5);
+    box-shadow: 0 0 1.5rem 1rem rgba(0, 0, 0, 0.5);
   }
   html[data-live] .panel[data-side="right"] .why {
     right: auto;

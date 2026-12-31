@@ -426,7 +426,7 @@ test.describe("the look", () => {
   /** What `fx` changes at `t`, against the same frame without it: how much light it takes and gives, over the picture
       (0–1), and how much of the picture it changes at all; and by how much it changes a part of it (`part`: left, top,
       right and bottom, as shares). `screen`: whose recording is in sight, which must have come both times. */
-  const changes = async (page: Page, t: number, fx: string, part: [number, number, number, number] = [0, 0, 1, 1], screen?: "f1-simulator") => {
+  const changes = async (page: Page, t: number, fx: string, part: [number, number, number, number] = [0, 0, 1, 1], screen?: "f1-simulator" | "pit-lane") => {
     const W = 480;
     const shows = async () => {
       // The projects' far lights come a moment after the rest, all at once: in for one picture and not for the other,
@@ -476,6 +476,8 @@ test.describe("the look", () => {
   /** Lap Delta's name, over the whole car: no screen is in sight, whose recording may be in for one frame and not for
       the other. */
   const NAMED = 0.2432;
+  /** StockPredict's second panel: its recording hangs behind the exhausts. */
+  const READ = PANELS.find((p) => p.stop === "pit-lane" && p.beat === 5)!.t;
 
   test("ambient occlusion takes light from the car's corners, and gives none", async ({ page }) => {
     test.slow();
@@ -524,6 +526,13 @@ test.describe("the look", () => {
     // Beside it there is a trace, where it leaves any room (on a phone it doesn't), and no floor to mirror it; over it none at all.
     if (!isMobile) expect(by.gives, seen).toBeGreaterThan(0.00003);
     expect(by.within, seen).toBeLessThan(0.0001);
+  });
+
+  test("the hot air bends nothing of a recording that is read, though it does what is beside it", async ({ page, isMobile }) => {
+    test.slow();
+    const by = await changes(page, READ, "haze", isMobile ? [0.2, 0.2, 0.8, 0.33] : [0.42, 0.14, 0.9, 0.5], "pit-lane");
+    expect(by.within, JSON.stringify(by)).toBeLessThan(0.0001);
+    expect(by.over, JSON.stringify(by)).toBeGreaterThan(0);
   });
 
   test("the paddock has no smoke, and phones have it elsewhere", async ({ page }) => {

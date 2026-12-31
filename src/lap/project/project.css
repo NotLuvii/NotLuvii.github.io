@@ -96,7 +96,7 @@ html:not([data-live]) :is(.map, .sound-toggle) {
   color: color-mix(in srgb, var(--hue) 78%, var(--text));
 }
 .is-step .title {
-  font-size: clamp(var(--t4), 1.2rem + 2.7vw, var(--t6));
+  font-size: var(--sub);
 }
 .panel.is-step {
   --words: clamp(21rem, 36vw, 36rem);
@@ -115,11 +115,11 @@ html:not([data-live]) :is(.map, .sound-toggle) {
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem 1.5rem;
-  font-size: clamp(var(--t2), 1rem + 2vw, var(--t4));
-  font-weight: 800;
-  font-stretch: 112%;
+  font-size: var(--sub);
+  font-weight: var(--heavy);
+  font-stretch: var(--broad);
   line-height: 1.15;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
 }
 .is-next a {
   text-decoration: none;

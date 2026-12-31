@@ -104,16 +104,20 @@ There are two pages, and each links to the other:
   which grows over what can be pressed (`src/lap/cursor.ts`). It moves over water that can't be seen itself: its wake
   and a click's rings go out, cross and come to rest, and only bend the picture behind them (`src/lap/look/liquid.ts`,
   not on the two light tiers). Text boxes and dialogs keep the system's pointer.
-- **Pages in 3D.** On a wide screen the words stand turned in the room, lean a little with the mouse and the scroll, and
-  fly past the lens as the next ones come out of the depth (`src/lap/pages.ts`). CSS does it in every browser. Where the
+- **Pages in 3D.** On a wide screen the words turn and lean in the room while the page is scrolled, and fly past the lens
+  as the next ones come out of the depth; once the scroll stops they lie flat, to be read (`src/lap/pages.ts`). CSS does
+  it in every browser. Where the
   browser has [HTML in canvas](https://github.com/WICG/html-in-canvas) (Chrome from 157, and Edge), the same pages are
   drawn into the 3D picture, where they curl and the water ripples over them, and they are still the page's own text, links
   and buttons (`src/lap/panes.ts`, `src/lap/look/leaves.ts`). On a phone the words lie flat, and come and go in depth.
 - **Something in the air.** Each dark section has its own particles, near and far: embers, brake dust, wind, rain
   and hanging dust, and a few large ones right by the lens, out of focus (`src/lap/set/dust.ts`). The white paddock has none.
 - **The golden ratio.** On a wide screen the words have 38.2% of the width and the car stands at the middle of
-  the other 61.8%; on a tall one it is the same upwards (`src/lap/framing.ts`). Type goes up by the ratio's
-  square root.
+  the other 61.8%; on a tall one it is the same upwards (`src/lap/framing.ts`). Smaller type
+  goes up by the ratio's square root.
+- **Quiet type.** Headings have two sizes and one weight, and on a wide screen the words always stand at the foot of the
+  left side; only the skills, all round the car, and the last words, in the middle, don't. A screen has one button at the
+  most, and the rest are links (`src/lap/lap.css`).
 - **The look.** The passes over the scene are tone mapping, bloom, grain, vignette, ambient occlusion,
   depth of field, chromatic aberration, a speed warp, the pointer's ripples, heat haze, smoke, streaks and lens dirt
   (`src/lap/look/`).
@@ -121,7 +125,8 @@ There are two pages, and each links to the other:
   section's colour fall through it; the rest stays black. It is a volume the car stands in, not a picture of one: it is
   found in a picture a quarter of the size, from the lens to whatever the depth says is there (`src/lap/look/smoke-pass.ts`).
   The pointer pushes it aside, and none lies over a recording.
-- **Heat, light and air.** The air shimmers behind the exhausts and over glowing brakes, and bends only what is behind it
+- **Heat, light and air.** The air shimmers behind the exhausts and over glowing brakes, and bends only what is behind it,
+  but never a recording; nor do lines or particles lie over one
   (`src/lap/look/haze.ts`). Soft shadow gathers where the car's parts meet, found from the picture's depth, on the medium
   and high tiers (`src/lap/look/ao.ts`); phones keep the shading baked into the car. Light seeps through the car's paint and
   its thin wings (`src/lap/set/car.ts`). The particles are thrown aside by the pointer, by a finger, and by the car as it

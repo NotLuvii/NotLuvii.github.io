@@ -95,7 +95,7 @@ describe("each project has a page of its own", () => {
   it("the lap and the basic page lead to it", () => {
     const [body, basic] = [renderLapBody(), renderBody()];
     for (const p of all) {
-      expect(body.match(new RegExp(`<a class="pill" data-goes="${p.id}" href="${p.id}\\.html"[^>]*>${esc(lap.details)}`, "g"))!.length, p.id).toBeGreaterThanOrEqual(2);
+      expect(body.match(new RegExp(`<a class="pill(?: primary)?" data-goes="${p.id}" href="${p.id}\\.html"[^>]*>${esc(lap.details)}`, "g"))!.length, p.id).toBeGreaterThanOrEqual(2);
       expect(basic, p.id).toContain(`href="${p.id}.html"`);
       expect(body, p.id).not.toContain(`id="${p.id}-details"`);
     }

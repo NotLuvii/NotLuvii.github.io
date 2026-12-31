@@ -91,6 +91,8 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
       uHazeFrom: { value: Array.from({ length: PLUMES }, () => new Vector4()) },
       uHazeTo: { value: Array.from({ length: PLUMES }, () => new Vector4()) },
       uHaze: { value: Array.from({ length: PLUMES }, () => 0) },
+      uRead: { value: Array.from({ length: 4 }, () => new Vector2()) },
+      uReads: { value: 0 },
       tSmoke: { value: null as Texture | null },
       uSmoke: { value: 0 },
       tDepth: { value: null as Texture | null },

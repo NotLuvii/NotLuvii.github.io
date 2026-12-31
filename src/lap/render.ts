@@ -57,7 +57,7 @@ function stop(id: StopId, beats: Beat[], sheets = "", labelledBy = `${id}-title`
 }
 
 /** The way to a project's own page (project/render.ts). */
-const goes = (id: string) => `<a class="pill" data-goes="${id}" href="${id}.html">${esc(lap.details)}</a>`;
+const goes = (id: string, cls = "pill") => `<a class="${cls}" data-goes="${id}" href="${id}.html">${esc(lap.details)}</a>`;
 const opens = (sheet: string, label: string, cls = "pill") => `<button type="button" class="${cls}" data-opens="${sheet}" aria-haspopup="dialog">${esc(label)}</button>`;
 
 function sheet(id: string, title: string, body: string, cls = "") {
@@ -103,7 +103,7 @@ function tool(c: Chapter, i: number) {
       <h2 class="visually-hidden">${esc(lap.acts[0].label)}</h2>` : ""}
       ${nth(i)}
       <h3 id="${id}-title" class="title project"${long(c.name)} data-name>${esc(c.name)}</h3>
-      <div class="named"><p class="kind">${esc(join(c.kind, c.year))}</p>${goes(id)}</div>`,
+      <div class="named"><p class="kind">${esc(join(c.kind, c.year))}</p>${goes(id, "pill primary")}</div>`,
       },
       {
         project: id,
@@ -136,7 +136,7 @@ function pitLane() {
       html: `
       ${nth(chapters.length + i)}
       <h3${i === 0 ? ` id="pit-lane-title"` : ""} class="title project"${long(p.title)} data-name>${esc(p.title)}</h3>
-      <div class="named"><p class="kind">${esc(join(p.kind, p.year, p.note))}</p>${goes(p.id)}</div>`,
+      <div class="named"><p class="kind">${esc(join(p.kind, p.year, p.note))}</p>${goes(p.id, "pill primary")}</div>`,
     },
     {
       project: p.id,
@@ -144,8 +144,7 @@ function pitLane() {
       html: `
       <p class="which" data-name>${esc(p.title)}</p>
       <p class="lede">${esc(p.short)}</p>
-      <p class="actions">${p.tryIt ? opens("try", checkerCopy.title, "pill primary") : ""}${goes(p.id)}</p>
-      <p class="links">${links(p)}</p>`,
+      <p class="actions">${p.tryIt ? opens("try", checkerCopy.title, "pill primary") : ""}${goes(p.id)}${links(p)}</p>`,
     },
   ];
   return stop("pit-lane", pit.flatMap(beats), checkerSheet());

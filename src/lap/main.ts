@@ -543,7 +543,7 @@ function boot() {
     swings.step(progress.target, progress.value, dt, jumped || first);
     if (swung || swings.busy) stage.stale = true;
     panels.update(scrollFromT(swings.seen, bounds), !jumped && !first);
-    const turned = pages.step(scrollFromT(swings.seen, bounds) / innerHeight, flags.still ? 0 : sway.x, flags.still ? 0 : sway.y, jumped || first ? 0 : dt);
+    const turned = pages.step(scrollFromT(swings.seen, bounds) / innerHeight, jumped || first ? 0 : dt);
     acts(progress.value, !jumped && !first);
     sound.update({ t: progress.value, velocity: progress.velocity, chapter: debug.chapter, launch: world.launch });
     // A screen whose frame changed (the lap moved, or a frame came in) draws the lap.
@@ -608,6 +608,7 @@ function boot() {
         liquid,
         cover: covered ? INTRO : [0, 0, 0, wet ? 1 - (1 - black) ** 2.2 : 0],
         haze: world.haze,
+        reading: world.reading,
         smoke: world.smoke,
       });
       const { calls, triangles } = stage.renderer.info.render;

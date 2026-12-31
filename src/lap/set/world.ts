@@ -2,7 +2,7 @@ import { type BufferAttribute, Color, Fog, Group, Matrix4, Mesh, MeshStandardMat
 import { lap } from "../../content";
 import { chapterAt, screensAt, SPANS, type StopId } from "../chapters";
 import type { Vec3 } from "../keyframes";
-import { type Plume, plumesOf } from "../look/haze";
+import { type Plume, plumesOf, type Recording } from "../look/haze";
 import { catchAt, isAfloat, isStay, LEAP, passageAt, pastLine, plotAt, runAt, touchAt } from "../look/passage";
 import { createSmokeDrift, type SmokeFrame } from "../look/smoke";
 import { rng } from "../random";
@@ -53,6 +53,8 @@ export type World = {
   readonly pushed: boolean;
   /** The hot air behind the car, as it was last set. */
   readonly haze: readonly Plume[];
+  /** The recording that hangs in the set, while there is one (look/haze.ts). */
+  readonly reading: Recording | undefined;
   /** The smoke round it, as it was last set; none where there is none to see. */
   readonly smoke: SmokeFrame | undefined;
   /** The floor's mirror, just before the scene draws. */
@@ -231,6 +233,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
   let smoke: SmokeFrame | undefined;
   const screens = new Map(ids.map((id) => [id, group.getObjectByName(`screen:${id}`)] as const));
   const clear = { to: new Matrix4(), half: [0.5 * SHAPE, 0.5] as const };
+  let reading: Recording | undefined;
 
   return {
     group,
@@ -248,6 +251,9 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
     },
     get haze() {
       return haze;
+    },
+    get reading() {
+      return reading;
     },
     get smoke() {
       return smoke;
@@ -351,6 +357,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
         screen.updateWorldMatrix(true, false);
         clear.to.copy(screen.matrixWorld).invert();
       }
+      reading = read ? { at: screen.matrixWorld, half: clear.half } : undefined;
       smoke = hangs > 0.004 ? { amount: hangs, wind: draught, beams, color: look.hue, drift, keep, clear: read ? clear : undefined } : undefined;
       racing.set({
         color: line,

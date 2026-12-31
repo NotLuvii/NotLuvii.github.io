@@ -1,6 +1,6 @@
-import { PerspectiveCamera } from "three";
+import { Matrix4, PerspectiveCamera } from "three";
 import { describe, expect, it } from "vitest";
-import { hazeOn, plumesOf, PLUMES } from "../src/lap/look/haze";
+import { cornersOn, hazeOn, insideOf, plumesOf, PLUMES } from "../src/lap/look/haze";
 
 const still = { at: [0, 0, 0] as [number, number, number], turn: 0, wind: [0, 0, 1] as [number, number, number], engine: 1, brakes: 0 };
 
@@ -43,5 +43,22 @@ describe("heat haze", () => {
     camera.lookAt(9, 1, 0);
     camera.updateMatrixWorld();
     expect(hazeOn(plumesOf(still), camera)[0].power).toBe(0);
+  });
+
+  it("knows where a recording is in the picture, from either side, so that it bends none of it", () => {
+    const camera = new PerspectiveCamera(50, 1.6, 0.1, 100);
+    for (const z of [6, -6]) {
+      camera.position.set(1, 0.4, z);
+      camera.lookAt(0, 0, 0);
+      camera.updateMatrixWorld();
+      const at = cornersOn({ at: new Matrix4(), half: [1.6, 1] }, camera)!;
+      expect(insideOf(at, 0.5, 0.5), `${z}`).toBe(true);
+      for (const [x, y] of [[0.02, 0.5], [0.98, 0.5], [0.5, 0.02], [0.5, 0.98]]) expect(insideOf(at, x, y), `${z} ${x} ${y}`).toBe(false);
+    }
+    // One the lens is beside or before has no place in the picture.
+    camera.position.set(0, 0, 0.2);
+    camera.lookAt(5, 0, 0.2);
+    camera.updateMatrixWorld();
+    expect(cornersOn({ at: new Matrix4(), half: [1.6, 1] }, camera)).toBeUndefined();
   });
 });

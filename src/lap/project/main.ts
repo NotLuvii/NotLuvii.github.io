@@ -348,7 +348,7 @@ function boot() {
     }
     const scroll = scrollOf(u);
     panels.update(scroll, false);
-    pages.step(scroll / innerHeight, flags.still ? 0 : sway.x, flags.still ? 0 : sway.y, jumped || first ? 0 : dt);
+    pages.step(scroll / innerHeight, jumped || first ? 0 : dt);
     parts.forEach(([a, b], i) => {
       const f = Math.round(Math.min(1, Math.max(0, (u - a) / (b - a))) * 100) / 100;
       if (f !== filled[i]) links[i].style.setProperty("--driven", String((filled[i] = f)));
@@ -396,6 +396,7 @@ function boot() {
         liquid,
         cover: [0, 0, 0, 0],
         haze: world.haze,
+        reading: world.reading,
         smoke: world.smoke,
       });
       updatePins(stage.camera, world, canvas);

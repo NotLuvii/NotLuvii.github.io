@@ -17,7 +17,8 @@ import { bounced, createBounce } from "./bounce";
 import { createLanding, type Landing } from "./landing";
 import { createNudges, TO_SKILLS, TO_WORDS } from "./nudge";
 import type { Places } from "./places";
-import { buildRig, createStudios } from "./rig";
+import { sidesOf } from "./lit";
+import { buildRig, createStudios, type Studio } from "./rig";
 import { projectAt } from "../projects";
 import { carAt, laneLook, LOOKS, mixLook, PIT_LOOKS, type SetLook } from "./sets";
 import { buildRoom, ROOM } from "./room";
@@ -152,7 +153,10 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
   const group = new Group();
   group.name = "world";
   const floor = buildFloor(tier);
-  const rig = buildRig();
+  // Drawn once a frame, for the picture and what the floor mirrors alike (before).
+  renderer.shadowMap.enabled = !isLight(tier);
+  renderer.shadowMap.autoUpdate = false;
+  const rig = buildRig(!isLight(tier));
   const dust = buildDust(isLight(tier));
   const stream = buildStream(isLight(tier) ? 30 : 50);
   const gate = buildGate(isLight(tier));
@@ -218,6 +222,10 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
     turn.multiply(quarter.setFromAxisAngle(upward, n.turn[1])).multiply(quarter.setFromAxisAngle(into1, n.turn[2]));
     return { at: new Vector3().addScaledVector(right, across).addScaledVector(upward, n.at[1]), turn };
   };
+  /** What each side of a studio gives off, worked out once (lit.ts). */
+  const rounds = new Map<Studio, Vec3[]>();
+  const roundOf = (s: Studio) => rounds.get(s) ?? rounds.set(s, sidesOf(s)).get(s)!;
+  const times = (c: Vec3, k: number): Vec3 => [c[0] * k, c[1] * k, c[2] * k];
   let haze: Plume[] = [];
   const air_ = createSmokeDrift();
   let smoke: SmokeFrame | undefined;
@@ -356,7 +364,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
         const { face: turnedTo, calm } = overName(face.map((f) => f * room) as unknown as Vec3, room, (1 - beside) * (1 - look.white));
         push(still ? 0 : way.free * calm, pointer, cut ? 0 : dt);
         apart = Object.keys(moved);
-        car.set({ at: [p.at[0], p.at[1] + way.lift, p.at[2]], turn: p.turn, open: p.open, apart: moved, squat: p.squat + way.push, sink: landing.sink, air: way.air, hang: bounced(hang(time, way.free, p.open, wide ? roomFor(turnedTo, p.open, guards) : turnedTo, calm * (wide ? 1 : 0.75)), bounce, roam(focus, 0, way.inside) * (1 - p.open)), eye: camera, time, nudged, steer: turned, scan: p.scan, roll: (p.drive + run) / WHEEL, hue: line, heat, lamp: p.lamp, seep: 1 - 0.7 * look.white });
+        car.set({ at: [p.at[0], p.at[1] + way.lift, p.at[2]], turn: p.turn, open: p.open, apart: moved, squat: p.squat + way.push, sink: landing.sink, air: way.air, hang: bounced(hang(time, way.free, p.open, wide ? roomFor(turnedTo, p.open, guards) : turnedTo, calm * (wide ? 1 : 0.75)), bounce, roam(focus, 0, way.inside) * (1 - p.open)), eye: camera, time, nudged, steer: turned, scan: p.scan, roll: (p.drive + run) / WHEEL, hue: line, heat, lamp: p.lamp, seep: 1 - 0.7 * look.white, round: roundOf(look.studio).map((c) => times(c, scene.environmentIntensity * look.soft)) });
         // What is drawn on it goes with it.
         for (const { id: which } of way.sets) sets.get(which)!.carry?.(car.group.position, car.group.quaternion);
         // Its engine runs, harder as it goes; not in the paddock, where it hangs in still, cool air.
@@ -368,6 +376,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       }
     },
     before(r, s, c) {
+      r.shadowMap.needsUpdate = !!car;
       if (look.floor.shine > 0) floor.reflect(r, s, c, [dust.group]);
     },
     async car(model, shadow, ready) {

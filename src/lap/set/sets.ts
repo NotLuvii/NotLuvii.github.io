@@ -20,6 +20,9 @@ export type SetLook = {
   studio: Studio;
   /** How strongly the studio shows in the paintwork. */
   shine: number;
+  /** How much of the studio's light falls on the car's own colour, 0–1, beside what shines in its varnish: the less, the
+      deeper the shade the lamps leave. */
+  soft: number;
   fog: [near: number, far: number];
   /** What is in its air (dust.ts). */
   dust: Air;
@@ -63,33 +66,36 @@ type Shaft = [at: Vec3, to: Vec3, power: number, wide: number, white?: number];
 const beamsOf = (hue: Vec3, shafts: Shaft[]): Beam[] =>
   shafts.map(([at, to, power, wide, white = 0]) => ({ at, to, power, wide, color: hue.map((c, i) => c + (0.6 * WHITE[i] - c) * white) as unknown as Vec3 }));
 
-/** A set in the dark, with the car lit as a car is in a studio: long thin strips over it and beside it, that run its
-    way, so that their reflections draw its lines from nose to tail; little light on its flat sides, which go
-    dark; and the set's own colour from behind on both edges, so that it stands in the same light as the air
-    round it. The floor is black, and wet: it shows what stands on it, and the pool of light the car stands in. `wet`: how
-    much of it is under water, from 0; past 1 it is all one sheet. */
+/** A set in the dark, with the car lit as a car is in a studio: a lamp hung over it, whose light rakes its top
+    and leaves its flanks dark; long soft strips over and beside it, more on one side than on the other, that draw its
+    shape from nose to tail in its varnish; and the set's own colour low from one end, so that it stands in the same
+    light as the air round it. The floor is black, and wet: it shows what stands on it, and the pool of light the car
+    stands in. `wet`: how much of it is under water, from 0; past 1 it is all one sheet. */
 function dark(hue: Vec3, o: { key?: Vec3; edge: Vec3; wet: number; ground?: number; dust?: Partial<SetLook["dust"]>; smoke: { amount?: number; wind?: Vec3; beams: Shaft[] } }): SetLook {
   const [kx, , kz] = (o.key ??= [2.4, 6.2, 3]);
   const side = Math.sign(o.edge[0]) || 1;
+  const lead = Math.sign(kx) || 1;
   const ground = o.ground ?? 0.024;
   return {
     hue,
     floor: { color: [ground, ground, ground + 0.0005], wet: o.wet, shine: 2, fade: [6, 24] },
-    rig: { key: lamp([0.5 * kx, 6.6, 0.4 * kz], WHITE, 11, [0, 0.4, 0]), rim: lamp(o.edge, hue, 56, [0, 0.5, 0]), fill: lamp([-0.8 * o.edge[0], 1.7, 0.9 * o.edge[2]], hue, 9), trail: lamp([0, 0.4, -3.4], hue, 3) },
+    rig: { key: lamp([0.55 * kx, 7, 0.4 * kz], WHITE, 22, [0, 0.4, 0]), rim: lamp([0.5 * o.edge[0], 2.6, 1.5 * o.edge[2]], hue, 60, [0, 0.5, 0]), fill: lamp([-0.8 * o.edge[0], 1.7, 0.9 * o.edge[2]], hue, 4), trail: lamp([0, 0.4, -3.4], hue, 3) },
     studio: {
       wall: [0.006, 0.006, 0.0065],
       strips: [
-        // Over it: two lines of light, one along each shoulder.
-        strip([1.7, 6, 0], [0.36, 0.05, 15], times(WHITE, 14)),
-        strip([-1.7, 6, 0], [0.36, 0.05, 15], times(WHITE, 14)),
-        // Beside it: one low along the flank in white, and the set's colour along the other.
-        strip([-side * 9, 2.3, 1], [0.05, 0.3, 16], times(WHITE, 7.5)),
-        strip([side * 9, 1.7, -1], [0.05, 0.75, 16], times(hue, 13)),
-        // And the colour behind, for the edges that face away.
-        strip([0, 1.9, -10], [13, 0.7, 0.05], times(hue, 11)),
+        // Over one shoulder, the broad lamp; over the other, a line.
+        strip([lead * 4.4, 5.4, 0.8], [2.6, 0.05, 12], times(WHITE, 11)),
+        strip([-lead * 1.9, 6, 0], [0.2, 0.05, 15], times(WHITE, 26)),
+        // Beside it: low along the lit flank in white, and the set's colour along the edge it is lit from.
+        strip([lead * 9, 2.6, 1], [0.05, 0.34, 14], times(WHITE, 30)),
+        strip([side * 9, 1.6, -2], [0.05, 0.5, 13], times(hue, 34)),
+        // And the colour from the end it is lit from, for the edges that face there.
+        strip([0, 1.9, 10 * (Math.sign(o.edge[2]) || -1)], [13, 0.7, 0.05], times(hue, 24)),
       ],
     },
     shine: 1,
+    // Little: the lamps shape it, and the studio shines in its varnish.
+    soft: 0.16,
     fog: [7, 30],
     dust: { color: times(hue, 2.6), amount: 0.9, fall: 0.05, wind: 0.7, sway: 0.25, flicker: 0, ...o.dust },
     smoke: { amount: o.smoke.amount ?? 1, wind: o.smoke.wind ?? [0.05, 0.02, 0.5], beams: beamsOf(hue, o.smoke.beams) },
@@ -112,7 +118,7 @@ export function laneLook(k: number): SetLook {
 }
 
 export const LOOKS: Record<StopId, SetLook> = {
-  grid: dark(HUES.grid, { edge: [-2.5, 4.2, -6.5], wet: 0.75, dust: { amount: 1.5, fall: -0.24, wind: 0.35, sway: 0.6, flicker: 0.8 }, smoke: { amount: 0.95, wind: [0.1, 0.05, 0.3], beams: [[[-4.5, 9, -6], [0, 0, 0], 1.1, 0.16], [[4, 9, -5], [0.6, 0, 1.5], 0.9, 0.14], [[-1, 10, 10], [0, 0, 5], 0.8, 0.3]] } }),
+  grid: dark(HUES.grid, { key: [-3, 6.2, 3], edge: [2.5, 4.2, 6.5], wet: 0.75, dust: { amount: 1.5, fall: -0.24, wind: 0.35, sway: 0.6, flicker: 0.8 }, smoke: { amount: 0.95, wind: [0.1, 0.05, 0.3], beams: [[[-4.5, 9, -6], [0, 0, 0], 1.1, 0.16], [[4, 9, -5], [0.6, 0, 1.5], 0.9, 0.14], [[-1, 10, 10], [0, 0, 5], 0.8, 0.3]] } }),
   "f1-simulator": dark(HUES["f1-simulator"], { key: [-3, 6.2, 3], edge: [5, 4, -5.5], wet: 0.6, dust: { fall: 0.12, wind: 2.2, sway: 0.25, flicker: 0.45 }, smoke: { amount: 1.4, wind: [0.05, 0.02, 1.1], beams: [[[8, 6.5, -7], [0, 0.4, 0], 1.5, 0.12, 0.25], [[8, 7.5, -3], [0, 0, 2.5], 1.2, 0.1, 0.15], [[-6, 9, -6], [-1, 0, -2], 0.8, 0.2]] } }),
   "lap-delta": dark(HUES["lap-delta"], { key: [3.4, 6, 2.4], edge: [-5.5, 4, -4.5], wet: 0.5, dust: { amount: 0.7, fall: 0, wind: 7, sway: 0.06 }, smoke: { amount: 2.8, wind: [0, 0, 2.6], beams: [[[-4.5, 10, -4], [-3, 0, -4], 1.2, 0.11, 0.15], [[4.5, 10, -4], [3, 0, -4], 1.2, 0.11, 0.15], [[0, 10, 5], [0, 0, 3], 1, 0.16]] } }),
   "vehicle-counter": dark(HUES["vehicle-counter"], { key: [2.4, 6.4, 3], edge: [-4.5, 4, -5.5], wet: 0.95, dust: { fall: 4.6, wind: 0.9, sway: 0.02, amount: 1.15 }, smoke: { amount: 0.55, wind: [0.08, -0.3, 0.3], beams: [[[0, 10, -0.5], [0, 0, 0], 1.3, 0.12, 0.1], [[-7, 8, -8], [-5, 0, -7], 0.8, 0.1], [[7, 8, -8], [5, 0, -7], 0.8, 0.1]] } }),
@@ -123,9 +129,11 @@ export const LOOKS: Record<StopId, SetLook> = {
   paddock: {
     hue: HUES.paddock,
     floor: { color: [0.62, 0.61, 0.59], wet: 0, shine: 0.35, fade: [4, 15] },
-    rig: { key: lamp([2.4, 6, 2.6], [1, 0.98, 0.95], 46, [0, 0.4, 0]), rim: lamp([-4, 4, -4], [0.9, 0.95, 1], 50, [0, 0.5, 0]), fill: lamp([0, 4, 5], [1, 1, 1], 8), trail: lamp([0, 2.4, 0], [1, 1, 1], 4) },
+    rig: { key: lamp([2.4, 6, 2.6], [1, 0.98, 0.95], 130, [0, 0.4, 0]), rim: lamp([-4, 4, -4], [0.9, 0.95, 1], 50, [0, 0.5, 0]), fill: lamp([0, 4, 5], [1, 1, 1], 8), trail: lamp([0, 2.4, 0], [1, 1, 1], 4) },
     studio: { wall: [0.62, 0.62, 0.6], strips: [strip([0, 9, 0], [6, 0.2, 10], [3.4, 3.3, 3.2]), strip([10, 2, 0], [0.2, 5, 3], [0.03, 0.03, 0.03]), strip([-10, 2, 3], [0.2, 5, 3], [0.03, 0.03, 0.03])] },
     shine: 0.7,
+    // A bright day: one sun, and enough sky to see into its shade.
+    soft: 0.55,
     fog: [16, 46],
     dust: { color: [1, 1, 1], amount: 0, fall: 0, wind: 0, sway: 0.3, flicker: 0 },
     // Its lamps stand where the grid's do, unlit: a look between the two has them all.
@@ -134,9 +142,9 @@ export const LOOKS: Record<StopId, SetLook> = {
   },
   // The start lights ahead of the car are its light: the fill grows with every column of them (world.ts).
   contact: {
-    ...dark(HUES.contact, { edge: [4.5, 3.4, 5.5], wet: 0.7, dust: { amount: 1.2, fall: -0.16, wind: 0.9, sway: 0.5, flicker: 0.9 }, smoke: { amount: 1.1, wind: [0.06, 0.05, 0.7], beams: [[[-5, 8, 7], [0, 0, 0], 1.1, 0.14], [[5, 8, 7], [0, 0, 0], 1.1, 0.14], [[0, 9, -7], [0, 0, -2], 0.9, 0.2, 0.1]] } }),
+    ...dark(HUES.contact, { key: [-3, 6.2, 3], edge: [4.5, 3.4, 5.5], wet: 0.7, dust: { amount: 1.2, fall: -0.16, wind: 0.9, sway: 0.5, flicker: 0.9 }, smoke: { amount: 1.1, wind: [0.06, 0.05, 0.7], beams: [[[-5, 8, 7], [0, 0, 0], 1.1, 0.14], [[5, 8, 7], [0, 0, 0], 1.1, 0.14], [[0, 9, -7], [0, 0, -2], 0.9, 0.2, 0.1]] } }),
     rig: {
-      key: lamp([-3, 6, -3.4], WHITE, 14, [0, 0.4, -0.4]),
+      key: lamp([-1.6, 7, 1.2], WHITE, 26, [0, 0.4, -0.4]),
       rim: lamp([4.5, 3.4, 5.5], HUES.contact, 60, [0, 0.4, 0]),
       fill: lamp([0, 2.3, 4.4], [1, 0.07, 0.03], 26),
       trail: lamp([0, 0.6, -3.2], [1, 0.05, 0.02], 1.2),

@@ -69,8 +69,11 @@ There are two pages, and each links to the other:
   lights, the gates between chapters, the timing rows and the pole the vehicle counter's camera hangs on are particles too
   (`src/lap/set/dots.ts`). Nothing is modelled in code, and tests keep it so: what particles can't show waits for a real
   model.
-- **Lit as in a studio.** Thin strips run the car's length over it and beside it, so that their reflections draw its
-  shape; no line is drawn along it or under it.
+- **Lit as in a studio.** Long lamps hang over the car and beside it, more on one side than on the other, so that their
+  reflections draw its shape in the varnish and its flanks go dark; no line is drawn along it or under it. How much of each
+  side's light reaches each point of the bodywork, bounces included, is path traced ahead of time in Blender and kept in
+  the model (`art/car.py`, `src/lap/set/lit.ts`): real path tracing, without its cost on the page. The two spotlights
+  throw the car's shadows on itself, on the medium and high tiers.
 - **A leap, half way round.** On the way to the pit lane the camera runs on ahead and below, and the car leaps over it
   and settles in front of it (`LEAP` in `src/lap/look/passage.ts`).
 - **Few words.** Beside the car each project has about fifteen words; all of what it does, and its limits, are a button away.

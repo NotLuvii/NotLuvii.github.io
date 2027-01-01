@@ -25,7 +25,7 @@ import { wallAt } from "../set/wall";
 import { SONG } from "../sound/song";
 import { mountSound } from "../sound/switch";
 import { createStage, type Stage } from "../stage";
-import { chooseTier, isLight, keepTier, keptTier, visit } from "../tier";
+import { chooseTier, keepTier, keptTier, visit } from "../tier";
 import { createWatchdog } from "../watchdog";
 import { beatsOf, indexOf, PROJECTS, viewOf, worldOf } from "./beats";
 import { createReelStage, reelAt } from "./reel";
@@ -229,10 +229,6 @@ function boot() {
           stage.stale = true;
         })
         .catch((e: unknown) => console.warn("The screen didn't load, so it stays dark.", e));
-      void import("../set/places")
-        .then(({ buildPlaces }) => world.places(buildPlaces(isLight(tier)), stage.compile))
-        .then(() => void (stage.stale = true))
-        .catch((e: unknown) => console.warn("The project's place didn't load, so the car stands in the dark.", e));
     });
   };
   canvas.addEventListener("webglcontextrestored", () => {

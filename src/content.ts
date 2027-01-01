@@ -645,7 +645,7 @@ export const lap = {
     { id: "paddock", label: "Paddock" },
     { id: "contact", label: "Finish" },
   ],
-  /** The lap's two halves, named large as the car falls into each, and over the strip along the foot. */
+  /** The lap's two halves, named large as the car falls into each, and beside the visitor's name while in it. */
   acts: [
     { at: "f1-simulator", label: "Projects", stops: 4 },
     { at: "paddock", label: "Experience", stops: 1 },

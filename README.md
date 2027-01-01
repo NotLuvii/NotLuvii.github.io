@@ -61,14 +61,14 @@ There are two pages, and each links to the other:
   colour is only in its lights. The hues are the ones a race is read by: the start lights' red, caution's yellow, the pit
   wall's blue, go's green, the fastest lap's purple, all a little muted, with embers at the finish. The paddock is the
   exception, and all white (`src/lap/set/room.ts`).
-- **Particles for each project.** Round the car hang thousands of points of light, in a shape that does what the project
-  does: the same race run again and again for the race simulator, smoke that parts round the car for Lap Delta, night
-  traffic for the vehicle counter, a wall of letters with warning marks in it for the scam detector, a pillar for each
-  skill found or missing for the resume, and one line that fans out into many guesses for the price guess
-  (`src/lap/set/places.ts`). Each is one draw. They fly into place as the camera comes. The start
-  lights, the gates between chapters, the timing rows and the pole the vehicle counter's camera hangs on are particles too
-  (`src/lap/set/dots.ts`). Nothing is modelled in code, and tests keep it so: what particles can't show waits for a real
-  model.
+- **One lamp, and nothing without a reason.** Each dark section has one light: a beam that comes in from over the picture
+  and falls on the car, in the section's colour. Lap Delta has two, for the two laps it compares, and at the start and the
+  finish the light is the start lights'. The dust is seen where the beam falls on it, and hardly beside it. While a
+  recording is read the beam goes out, and the recording is the light (`quiet` in `src/lap/set/build.ts`). Along the foot
+  each thing is said once, and the speed is there only while there is one (`src/lap/hud.ts`).
+- **Particles, not props.** The start lights, the gates between chapters, the timing rows and the pole the vehicle
+  counter's camera hangs on are points of light (`src/lap/set/dots.ts`). Nothing is modelled in code, and tests keep it
+  so: what particles can't show waits for a real model.
 - **Through a long lens.** Each project opens on the whole car from about twelve metres off, through a lens as long as those
   cars are photographed with, so its near wheel isn't swollen. Nothing stands between them (`standsBack` in
   `src/lap/set/air.ts`, `cameIn` in `src/lap/set/sets.ts`), and the lens opens as the camera comes in to the part.
@@ -110,8 +110,8 @@ There are two pages, and each links to the other:
   browser has [HTML in canvas](https://github.com/WICG/html-in-canvas) (Chrome from 157, and Edge), the same pages are
   drawn into the 3D picture, where they curl and the water ripples over them, and they are still the page's own text, links
   and buttons (`src/lap/panes.ts`, `src/lap/look/leaves.ts`). On a phone the words lie flat, and come and go in depth.
-- **Something in the air.** Each dark section has its own particles, near and far: embers, brake dust, wind, rain
-  and hanging dust, and a few large ones right by the lens, out of focus (`src/lap/set/dust.ts`). The white paddock has none.
+- **Something in the air.** Each dark section has its own dust, near and far, and a few large grains right by the lens, out of
+  focus: embers at the grid, and elsewhere what hangs in a lamp's light (`src/lap/set/dust.ts`). The white paddock has none.
 - **The golden ratio.** On a wide screen the words have 38.2% of the width and the car stands at the middle of
   the other 61.8%; on a tall one it is the same upwards (`src/lap/framing.ts`). Smaller type
   goes up by the ratio's square root.
@@ -121,8 +121,8 @@ There are two pages, and each links to the other:
 - **The look.** The passes over the scene are tone mapping, bloom, grain, vignette, ambient occlusion,
   depth of field, chromatic aberration, a speed warp, the pointer's ripples, heat haze, smoke, streaks and lens dirt
   (`src/lap/look/`).
-- **Smoke in the light.** Thin smoke hangs behind the car in every dark section, seen only where three beams of the
-  section's colour fall through it; the rest stays black. It is a volume the car stands in, not a picture of one: it is
+- **Smoke in the light.** Thin smoke hangs behind the car in every dark section, seen only where the section's
+  lamp shines through it; the rest stays black. It is a volume the car stands in, not a picture of one: it is
   found in a picture a quarter of the size, from the lens to whatever the depth says is there (`src/lap/look/smoke-pass.ts`).
   The pointer pushes it aside, and none lies over a recording.
 - **Heat, light and air.** The air shimmers behind the exhausts and over glowing brakes, and bends only what is behind it,

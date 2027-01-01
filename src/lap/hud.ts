@@ -3,12 +3,14 @@ import { chapterAt } from "./chapters";
 import { projectAt } from "./projects";
 
 /* The strip along the foot of the screen: a bar for each stop that fills as it is driven, the current one's
-   name over it, and the speed. Text is written only when it changes, and the speed at most ten times a
+   name over it, and the speed, while there is any. Text is written only when it changes, and the speed at most ten times a
    second, so a still reader costs no layout work. */
 
 /** Lap progress per second → km/h. A steady scroll through one chapter (a seventh of the lap) in 4 s
     reads 200 km/h; the readout tops out at 360. */
 export const KMH_PER_PROGRESS = 200 / (1 / lap.stops.length / 4);
+/** From here up the readout shows (km/h): at rest there is no speed to read. */
+export const MOVES = 12;
 export function kmh(velocity: number): number {
   const v = Math.abs(velocity);
   if (Number.isNaN(v)) return 0;
@@ -50,5 +52,6 @@ export function updateHud(state: { index: number; t: number; velocity: number; c
     hud.kmh = k;
     hud.wrote = now;
     if (hud.speed) hud.speed.textContent = String(k);
+    hud.speed?.parentElement?.toggleAttribute("data-moves", k >= MOVES);
   }
 }

@@ -1540,25 +1540,29 @@ test.describe("the strip along the foot", () => {
     await expect.poll(async () => (await lapState(page)).chapter, { timeout: 15_000 }).toBe(5);
   });
 
-  test("the speed reads 0 at rest, rises while scrolling, and stays within 0–360", async ({ page }) => {
+  test("the speed isn't shown at rest, rises while scrolling, and stays within 0–360", async ({ page }) => {
     // After End the lap flies the rest of the way, at most 0.1 s of it per frame.
     test.slow();
     await page.setViewportSize(SMALL);
     await page.goto(LAP);
     await running(page);
     const speed = () => page.locator("[data-speed-value]").textContent().then(Number);
+    const seen = () => page.locator(".speed").evaluate((e) => +getComputedStyle(e).opacity);
     await expect.poll(speed).toBe(0);
-    let top = 0;
+    await expect.poll(seen).toBe(0);
+    let [top, shown] = [0, 0];
     for (let i = 0; i < 12; i++) {
       await page.mouse.wheel(0, 1600);
       await page.waitForTimeout(60);
-      top = Math.max(top, await speed());
+      [top, shown] = [Math.max(top, await speed()), Math.max(shown, await seen())];
     }
     expect(top).toBeGreaterThan(0);
+    expect(shown).toBeGreaterThan(0.9);
     expect(top).toBeLessThanOrEqual(360);
     await page.keyboard.press("End");
     await expect.poll(() => page.evaluate(() => window.__lap!.target)).toBe(1);
     await atRest(page);
     await expect.poll(speed).toBe(0);
+    await expect.poll(seen).toBe(0);
   });
 });

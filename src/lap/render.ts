@@ -234,12 +234,6 @@ function finish() {
   ]);
 }
 
-/** The name over the strip's bars of the lap's projects, and of the experience. */
-function group(id: StopId): string {
-  const a = lap.acts.find((a) => a.at === id);
-  return a ? `<span class="map-group" style="--stops:${a.stops}" aria-hidden="true">${esc(a.label)}</span>` : "";
-}
-
 export function renderLapBody() {
   return `<header class="hud" data-hud>
   <a class="skip" href="basic.html">${esc(lap.skip)}</a>
@@ -254,7 +248,7 @@ export function renderLapBody() {
 </header>
 <div class="intro" aria-hidden="true"><div class="intro-run"><div class="intro-sheet"><span class="revs" data-revs></span><p class="intro-name">${esc(site.name)}</p><p class="intro-role">${esc(site.role)}<br>${esc(site.city)}, ${esc(site.region)}</p></div></div></div>
 <nav class="map" aria-label="${esc(lap.map)}">
-  <ol>${lap.stops.map((s, i) => `<li>${group(s.id)}<a href="#${s.id}" data-stop-link="${i}"><span class="map-label">${esc(s.label)}</span></a></li>`).join("")}</ol>
+  <ol>${lap.stops.map((s, i) => `<li><a href="#${s.id}" data-stop-link="${i}"><span class="map-label">${esc(s.label)}</span></a></li>`).join("")}</ol>
   <p class="speed" aria-hidden="true"><span class="speed-value" data-speed-value>0</span> <span class="speed-unit">${esc(lap.kmh)}</span></p>
 </nav>
 <canvas id="gl" aria-hidden="true"></canvas>

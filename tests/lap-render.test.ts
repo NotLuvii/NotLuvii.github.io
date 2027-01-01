@@ -206,10 +206,13 @@ describe("the lap page as written at build time", () => {
     for (const c of chapters) for (const b of [0, 1]) expect(panels(c.id)[b]).toMatch(new RegExp(`data-name>${esc(c.name)}<`));
   });
 
-  it("keeps the projects and the experience apart: a heading each, and a name over their bars", () => {
+  it("keeps the projects and the experience apart with a heading each, and says neither again over the strip's bars", () => {
     expect([...body.replace(/<dialog[\s\S]*?<\/dialog>/g, "").matchAll(/<h2[^>]*>([^<]*)<\/h2>/g)].map((m) => m[1]).slice(0, 2)).toEqual(lap.acts.map((a) => a.label));
     const nav = body.match(/<nav class="map"[\s\S]*?<\/nav>/)![0];
-    for (const a of lap.acts) expect(nav).toContain(`<li><span class="map-group" style="--stops:${a.stops}" aria-hidden="true">${esc(a.label)}</span><a href="#${a.at}"`);
+    for (const a of lap.acts) {
+      expect(nav).toContain(`<li><a href="#${a.at}"`);
+      expect(nav).not.toContain(a.label);
+    }
   });
 
   it("starts with a way to the basic portfolio, and keeps one and the email on every screen", () => {

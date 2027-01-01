@@ -30,7 +30,8 @@ export type SmokeFrame = SmokeLook & {
 };
 
 export const SMOKE = {
-  beams: 3,
+  /** As many as a section can have: one lamp, or two where a project sets one thing against another. */
+  beams: 2,
   /** How far from the car it still hangs, and how high (m). */
   reach: 13,
   /** The picture it is found in is this many times smaller each way; and how often it is looked at along the way. */
@@ -39,7 +40,7 @@ export const SMOKE = {
   /** Past this it is not looked for (m). */
   far: 26,
   /** Light fainter than the first is let go to true black, and all of it is seen from the second up. */
-  toe: [0.02, 0.5],
+  toe: [0.004, 0.16],
 };
 
 /** It repeats after so many metres, and in between at a third and a ninth of that. What the car falls between two

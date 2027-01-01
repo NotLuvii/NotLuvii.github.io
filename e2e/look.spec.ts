@@ -159,10 +159,8 @@ test.describe("the look", () => {
       const at = globalT(i, 0.25);
       const k = keys.reduce((best, v, j) => (Math.abs(v - at) < Math.abs(keys[best] - at) ? j : best), 0);
       await frame(page, k);
-      // The whole picture: the smoke, and a project's far lights, come after the rest.
-      await expect
-        .poll(() => page.evaluate((far) => window.__lap!.look().passes.includes("smoke") && (!far || !!window.__lap!.set().place), !["grid", "paddock", "contact"].includes(id)), { timeout: 90_000 })
-        .toBe(true);
+      // The whole picture: the smoke comes after the rest.
+      await expect.poll(() => page.evaluate(() => window.__lap!.look().passes.includes("smoke")), { timeout: 90_000 }).toBe(true);
       const f = await frame(page, k);
       seen[id] = { hue: Math.round(f.hue), mean: Math.round(f.mean * 1000) / 1000, black: Math.round(f.black * 100) / 100 };
       const want = HUES[id];
@@ -429,10 +427,6 @@ test.describe("the look", () => {
   const changes = async (page: Page, t: number, fx: string, part: [number, number, number, number] = [0, 0, 1, 1], screen?: "f1-simulator" | "pit-lane") => {
     const W = 480;
     const shows = async () => {
-      // The projects' far lights come a moment after the rest, all at once: in for one picture and not for the other,
-      // they would be all the difference there is.
-      const placed = () => page.evaluate((t) => (window.__lap!.to(t), window.__lap!.redraw(), window.__lap!.set().place), NAMED);
-      await expect.poll(placed, { timeout: 90_000 }).toBe("lap-delta");
       if (!screen) return;
       await page.evaluate((t) => window.__lap!.to(t), t);
       const held = () => page.evaluate((s) => (window.__lap!.redraw(), window.__lap!.screens()?.[s]), screen);
@@ -518,13 +512,13 @@ test.describe("the look", () => {
     expect(by.within, seen).toBeLessThan(0.03);
   });
 
-  test("no smoke lies over a recording that is read", async ({ page, isMobile }) => {
+  test("no smoke lies over a recording that is read, nor beside it", async ({ page, isMobile }) => {
     test.slow();
     // Well inside the screen, with nothing before it.
     const by = await changes(page, 0.148, "smoke", isMobile ? [0.2, 0.2, 0.8, 0.36] : [0.48, 0.18, 0.86, 0.5], "f1-simulator");
     const seen = JSON.stringify(by);
-    // Beside it there is a trace, where it leaves any room (on a phone it doesn't), and no floor to mirror it; over it none at all.
-    if (!isMobile) expect(by.gives, seen).toBeGreaterThan(0.00003);
+    // The recording is the light there: the lamp is out, over it and beside it.
+    expect(by.over, seen).toBeLessThan(0.002);
     expect(by.within, seen).toBeLessThan(0.0001);
   });
 

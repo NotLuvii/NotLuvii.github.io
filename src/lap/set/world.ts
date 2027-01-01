@@ -16,7 +16,6 @@ import { hang, MIDDLE, overName, roam, roomFor, steer } from "./hover";
 import { bounced, createBounce } from "./bounce";
 import { createLanding, type Landing } from "./landing";
 import { createNudges, TO_SKILLS, TO_WORDS } from "./nudge";
-import type { Places } from "./places";
 import { sidesOf } from "./lit";
 import { buildRig, createStudios, type Studio } from "./rig";
 import { projectAt } from "../projects";
@@ -60,8 +59,6 @@ export type World = {
   car(model: Object3D, shadow: Texture | undefined, ready: (o: Object3D) => Promise<void>): Promise<void>;
   /** The vehicle counter's camera has, the same way. */
   camera(model: Object3D, ready: (o: Object3D) => Promise<void>): Promise<void>;
-  /** What is round the car for each project has, the same way. */
-  places(built: Places, ready: (o: Object3D) => Promise<void>): Promise<void>;
   /** The asphalt's grain has. */
   dress(maps: Parameters<Floor["dress"]>[0]): void;
   resize(width: number, height: number): void;
@@ -73,7 +70,7 @@ export type World = {
   /** After a lost GPU context: the studios' reflections are made again. */
   refresh(): void;
   /** What is on show (for the tests). */
-  state(): { stop: StopId; car: boolean; open: number; apart: string[]; studios: number; mirror: number; place: string | undefined };
+  state(): { stop: StopId; car: boolean; open: number; apart: string[]; studios: number; mirror: number };
   /** A car part's middle, in the world. */
   part(name: string): Vec3 | null;
 };
@@ -87,8 +84,6 @@ const CHANGE = 0.5;
 const ids = lap.stops.map((s) => s.id) as StopId[];
 /** How far a set stands out towards the camera from its middle, in metres. */
 const BEHIND = 4;
-/** And with a project's particles round it. */
-const PLACE = 24;
 /** How much of a push the whole car takes, which is heavier than any of its parts. */
 const WHOLE = 0.3;
 /** A wheel's radius, for how far it turns as the car rolls. */
@@ -180,7 +175,6 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
   (scene.background as Color).set(0);
 
   let car: Car | undefined;
-  let places: Places | undefined;
   let showing: StopId = "grid";
   let open = 0;
   let apart: string[] = [];
@@ -309,19 +303,18 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       for (const gone of shown) if (!way.sets.some((s) => s.id === gone)) sets.get(gone)!.group.visible = false;
       shown = way.sets.map((s) => s.id);
       let heat = 0;
-      let head = 0;
       let quiet = 0;
       for (const { id: which, y, z } of way.sets) {
         const set = sets.get(which)!;
         // One the fog hides whole isn't drawn (nor in the wet floor, which draws everything twice).
-        set.group.visible = Math.hypot(camera[0], y, camera[2] - z) < look.fog[1] + (places ? PLACE : BEHIND);
+        set.group.visible = Math.hypot(camera[0], y, camera[2] - z) < look.fog[1] + BEHIND;
         set.group.position.set(0, y, z);
         const into = screensAt(t, ids.indexOf(which));
         const left = SPANS[which] - into;
         const at = Math.min(1, Math.max(0, into / SPANS[which]));
         const moment = { local: at, into, left, time, started: time - started, lit: launch.lit, aspect, far: off };
         set.update(moment);
-        if (which === id) [head, heat, quiet] = [set.head?.(moment) ?? 0, set.heat?.(moment) ?? 0, set.quiet?.(moment) ?? 0];
+        if (which === id) [heat, quiet] = [set.heat?.(moment) ?? 0, set.quiet?.(moment) ?? 0];
       }
       stream.set({ from: hues[0], to: hues[1], turn: way.turn, speed: way.flood, run, ...(way.falls ? { fall: way.sets[0].y } : {}) });
       for (const [i, w] of throughs) w.set(screensAt(t, i), ...hues, time);
@@ -338,15 +331,14 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       const beside = Math.min(1, Math.max(0, shift / 0.2));
       const foot = wide ? 0.8 * (1 - beside) * words : 0;
       const keep: [number, number] = wide ? [beside * words, foot] : [0, words];
-      places?.set({ t, time, dt: still || cut ? undefined : dt, head, keep, shade: seen * (1 - quiet) });
       // It blows the way the light on the car runs, harder behind a car that is launched.
-      dust.set({ ...look.dust, amount: look.dust.amount * (1 - 0.9 * quiet), gust: launch.speed / 45, ground: way.ground, time, dt: still ? undefined : cut ? 0 : dt, camera: camera.map((v) => v * (1 - back / off)) as unknown as Vec3, height: renderer.domElement.height, run, keep });
+      dust.set({ ...look.dust, amount: look.dust.amount * (1 - quiet), gust: launch.speed / 45, ground: way.ground, time, dt: still ? undefined : cut ? 0 : dt, camera: camera.map((v) => v * (1 - back / off)) as unknown as Vec3, height: renderer.domElement.height, run, keep, beam: look.smoke.beams[0] });
       // It goes by as the car drives or falls, and thins out there, where the streaks of light are what is seen. By the
       // finish it is as bright as the start lights make it.
       const { wind: draught, beams, amount } = look.smoke;
       const drifting = [draught, way.falls ? way.sets[0].y : 0, run] as const;
       const drift = still ? air_.put(...drifting, time) : air_.step(...drifting, cut ? 0 : dt);
-      const hangs = amount * seen * (1 - 0.75 * way.flood) * (1 - 0.8 * quiet) * (0.25 + 0.75 * Math.min(1, lit)) * (1 - look.white) * (1 - way.inside);
+      const hangs = amount * seen * (1 - 0.75 * way.flood) * (1 - quiet) * (0.25 + 0.75 * Math.min(1, lit)) * (1 - look.white) * (1 - way.inside);
       const screen = screens.get(id);
       const read = screen?.parent?.visible && screen.parent.parent?.visible;
       if (read) {
@@ -404,13 +396,6 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       await ready(model);
       model.visible = true;
     },
-    async places(built, ready) {
-      for (const { stop, group: g } of built.all) {
-        sets.get(stop)!.group.add(g);
-        await ready(g);
-      }
-      places = built;
-    },
     dress: floor.dress,
     resize(w, h) {
       floor.resize(w, h);
@@ -427,7 +412,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
     },
     ahead: () => studios.next([...ids.map((id) => LOOKS[id].studio), ...PIT_LOOKS.map((l) => l.studio)]),
     refresh: () => studios.clear(),
-    state: () => ({ stop: showing, car: !!car, open, apart, studios: studios.count(), mirror: floor.width(), place: places?.all.find((p) => p.group.visible)?.id }),
+    state: () => ({ stop: showing, car: !!car, open, apart, studios: studios.count(), mirror: floor.width() }),
     part(name) {
       if (!car) return null;
       const v = car.where(name);

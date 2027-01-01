@@ -64,6 +64,8 @@ export function ledMaterial(hue: Color, lamps: [number, number], power = 1.5): S
   });
 }
 
+/** After all that is light (set/*.ts, whose own go up to 3). */
+export const OVER = 4;
 /** How many lamps across it and down. */
 const LAMPS: [number, number] = [960, 600];
 /** A panel `w` × `h` metres, its face at the group's middle looking along +z. `name`
@@ -76,6 +78,9 @@ export function ledPanel(w: number, h: number, hue: Color, name: string, o: { po
   for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
   const face = new Mesh(geometry, ledMaterial(hue, LAMPS, o.power));
   face.name = name;
+  // It is there to be read: drawn after the lines, the particles and the lamps, which leave no distance of their own
+  // behind, so that none of them lies over it. What is solid and before it, as the car is, still does.
+  face.renderOrder = OVER;
   group.add(face);
   return { group, face };
 }

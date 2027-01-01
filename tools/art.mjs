@@ -50,6 +50,28 @@ export function findBlender(
 /** Written into the car's files, so its credit goes wherever they do. */
 const CAR_CREDIT = '"2004 Ferrari F2004" by Dave Love SketchFab (https://sketchfab.com/3d-models/2004-ferrari-f2004-827e64acecba4f008759ae30a5bfeecc), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); repainted and cut into parts';
 
+/** The light baked into the painted bodywork (`_LIT_A` and `_LIT_B`, src/lap/set/lit.ts), as its square root, so that the
+    dark has as many steps as the bright, and in 64 steps, which pack into half the room 256 do. The other parts' is
+    worked out as they load. And how much sky each point sees, once: Blender writes it three times over, as a grey. */
+function packLight(doc) {
+  const bytes = (p, name, normalized, of) => {
+    const a = p.getAttribute(name);
+    if (!a) return;
+    const to = new Uint8Array(4 * a.getCount()).fill(normalized ? 255 : 0);
+    for (let i = 0; i < a.getCount(); i++) to.set(of(a.getElement(i, [])), 4 * i);
+    p.setAttribute(name, doc.createAccessor().setType("VEC4").setNormalized(normalized).setArray(to).setBuffer(a.getBuffer()));
+    a.dispose();
+  };
+  for (const mesh of doc.getRoot().listMeshes())
+    for (const p of mesh.listPrimitives()) {
+      for (const name of ["_LIT_A", "_LIT_B"]) {
+        if (/:paint(\.\d+)?$/.test(mesh.getName())) bytes(p, name, false, (v) => v.slice(0, 3).map((x) => Math.round(63 * Math.sqrt(Math.min(1, Math.max(0, x))))));
+        else p.setAttribute(name, null);
+      }
+      if (mesh.getName().includes(":")) bytes(p, "COLOR_0", true, (v) => [Math.round(255 * v[0])]);
+    }
+}
+
 /** Weld, prune and Meshopt-compress one GLB. Named parts stay separate meshes: nothing is joined here, and
     every vertex attribute stays, UVs included: the site puts its own pictures on the parts that have them. */
 export async function compress(input, output, copyright) {
@@ -62,6 +84,7 @@ export async function compress(input, output, copyright) {
     .registerExtensions(ALL_EXTENSIONS)
     .registerDependencies({ "meshopt.encoder": MeshoptEncoder, "meshopt.decoder": MeshoptDecoder });
   const doc = await io.read(input);
+  packLight(doc);
   await doc.transform(dedup(), weld(), prune({ keepAttributes: true }), meshopt({ encoder: MeshoptEncoder, level: "high" }));
   if (copyright) doc.getRoot().getAsset().copyright = copyright;
   await io.write(output, doc);

@@ -11,7 +11,7 @@ import { buildDots, type Dot, inked, startLamps } from "./dots";
 import { braking, type Drawing, FOUND, signs, template, view, ways } from "./evidence";
 import { ledPanel } from "./led";
 import { DROOP } from "./hover";
-import { beside, during, HUES, lightsLit, lowered, PIT_HUES } from "./sets";
+import { beside, cameIn, during, HUES, lightsLit, lowered, PIT_HUES } from "./sets";
 import { SHAPE, type Wall, wallAt, type WallOf } from "./wall";
 
 /* What stands on each set besides the car: the recordings, as flat pictures, and else only light: particles (dots.ts)
@@ -19,13 +19,12 @@ import { SHAPE, type Wall, wallAt, type WallOf } from "./wall";
 
 /** Where a set is in its chapter: `into` screens past its start, `left` before its end (either is below 0 while
     the car is still on its way there, or gone). `lit`: the finish's lamps, 0–5 (launch.ts). `aspect`: the
-    window's shape, its width over its height. */
-export type Moment = { local: number; into: number; left: number; time: number; started: number; lit: number; aspect: number };
-/** `heat`: how hot the front brakes are there, 0–1. `hush`: how far the light along the car gives way to what is drawn
-    on it, 0–1. `quiet`: how far the particles round the car, and in the air, give way to what is read among them, 0–1.
-    `head`: how much of the project's drawing is drawn, 0–1. `carry`: the car floats: it is `at` there now, turned to
+    window's shape, its width over its height. `far`: how far off the camera is from the car, in metres. */
+export type Moment = { local: number; into: number; left: number; time: number; started: number; lit: number; aspect: number; far: number };
+/** `heat`: how hot the front brakes are there, 0–1. `quiet`: how far the section's lamp, and the dust in its light, go out for
+    what is read there, 0–1. `carry`: the car floats: it is `at` there now, turned to
     `facing`, and what is drawn on it goes with it. */
-export type SetProps = { group: Group; carry?(at: Vector3, facing: Quaternion): void; head?(m: Moment): number; heat?(m: Moment): number; hush?(m: Moment): number; quiet?(m: Moment): number; update(m: Moment): void };
+export type SetProps = { group: Group; carry?(at: Vector3, facing: Quaternion): void; heat?(m: Moment): number; quiet?(m: Moment): number; update(m: Moment): void };
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const color = (stop: StopId) => new Color(...HUES[stop]);
@@ -108,15 +107,15 @@ function hung(stop: ToolStop, hue: Color, power: number) {
 /** How much of a sector's drawing is drawn, with its recording: from the camera's swing to the part. */
 const played = (local: number, stop: keyof typeof READING) => clamp01((local - READING[stop][0] + 0.02) / (READING[stop][1] - READING[stop][0]));
 
-/** While a recording is read, what flies before it gives way by half. */
-const reads = ({ into, left }: Moment) => 0.5 * during(into, PANEL, left) * (1 - during(into, 2 * PANEL, left));
+/** While a recording hangs in the picture it is the light there: the lamp and its dust go out as it comes down. */
+const reads = ({ into, left, far }: Moment) => beside(into, left, PANEL) * cameIn(far) * (1 - during(into, 2 * PANEL, left));
 
 /** The race, on a wall of lamps ahead of the driver. */
 function race(): SetProps {
   const group = new Group();
   const wall = hung("f1-simulator", color("f1-simulator"), 1.1);
   group.add(wall.group);
-  return { group, head: ({ local }) => played(local, "f1-simulator"), quiet: reads, update: ({ into, left, aspect }) => void wall.hang("f1-simulator", aspect, beside(into, left, PANEL)) };
+  return { group, quiet: reads, update: ({ into, left, aspect, far }) => void wall.hang("f1-simulator", aspect, beside(into, left, PANEL) * cameIn(far)) };
 }
 
 /** The two laps on the front wheel, as their speeds into a corner, and on the screen beyond; then the timing tower: who
@@ -147,12 +146,11 @@ function delta(): SetProps {
   return {
     group,
     carry: on.carry,
-    head,
     heat: (m) => laps.heat(head(m)) * during(m.into, PANEL, m.left),
-    // The rows are small letters of light: the smoke would run through them; and what passes before the recording, over it.
-    quiet: (m) => Math.max(0.94 * close(m), 1.5 * reads(m)),
+    // The rows are small letters of light, too: the smoke would run through them.
+    quiet: (m) => Math.max(0.94 * close(m), reads(m)),
     update(m) {
-      main.hang("lap-delta", m.aspect, beside(m.into, m.left, PANEL) * (1 - close(m)));
+      main.hang("lap-delta", m.aspect, beside(m.into, m.left, PANEL) * cameIn(m.far) * (1 - close(m)));
       tower.position.y = LIFT * (1 - close(m));
       tower.visible = close(m) > 0;
       laps.set({ head: head(m), power: during(m.into, PANEL, m.left), close: close(m) });
@@ -198,7 +196,8 @@ function traffic(few: boolean): SetProps {
     const [a, r] = [next() * Math.PI * 2, CCTV.pole * Math.sqrt(next())];
     return { at: [foot[0] + r * Math.cos(a), at[1] - 0.05 + next() * (4.65 - at[1]), foot[2] + r * Math.sin(a)], tint: HUES["vehicle-counter"].map((c) => 0.8 * c + 0.12) as unknown as Vec3, size: 0.009 };
   });
-  group.add(post, buildDots("pole", thread).points);
+  const pole = buildDots("pole", thread);
+  group.add(post, pole.points);
   // The box round the car: twelve bars.
   const mark = new Group();
   mark.name = "mark";
@@ -224,10 +223,16 @@ function traffic(few: boolean): SetProps {
       on.carry(at, facing);
       cone?.carry!(at, facing);
     },
-    head: ({ local }) => played(local, "vehicle-counter"),
     quiet: reads,
-    update({ into, left, aspect }) {
-      const { corners } = wall.hang("vehicle-counter", aspect, beside(into, left, PANEL));
+    update({ into, left, aspect, far }) {
+      // Seen whole, the car has the picture to itself.
+      const shows = cameIn(far);
+      pole.set({ color: [shows, shows, shows] });
+      post.visible = shows > 0;
+      post.traverse((o) => {
+        if (o instanceof Mesh) (o.material as Material).opacity = shows;
+      });
+      const { corners } = wall.hang("vehicle-counter", aspect, beside(into, left, PANEL) * shows);
       if (corners !== seen) {
         // A window of another shape has another wall.
         if (cone) {
@@ -263,22 +268,21 @@ function pits(): SetProps {
     const [from, to] = pitRead(projectAt(local));
     return clamp01((local - from) / (to - from) + 0.13);
   };
+  /** How far down the screen is. */
+  const down = ({ local, into, left, far }: Moment) => {
+    const [name, does, end] = [0, 1, 2].map((b) => panelFrom("pit-lane", 2 * projectAt(local) + b));
+    return beside(into - name, end - into + 0.5, does - name) * lowered(into, left) * cameIn(far);
+  };
   return {
     group,
     carry: on.carry,
-    head,
-    quiet({ local, into }) {
-      const k = projectAt(local);
-      const [does, end] = [1, 2].map((b) => panelFrom("pit-lane", 2 * k + b));
-      return 0.45 * during(into, does, end - into + 0.7);
-    },
-    hush: (m) => 0.85 * during(m.into, panelFrom("pit-lane", 2 * last + 1), m.left),
+    quiet: down,
     update(m) {
       const { local, into, left, aspect } = m;
       const k = projectAt(local);
       panel.hue.setRGB(...PIT_HUES[k]);
-      const [name, does, end] = [0, 1, 2].map((b) => panelFrom("pit-lane", 2 * k + b));
-      panel.hang(k as WallOf, aspect, beside(into - name, end - into + 0.5, does - name) * lowered(into, left));
+      const [does, end] = [1, 2].map((b) => panelFrom("pit-lane", 2 * k + b));
+      panel.hang(k as WallOf, aspect, down(m));
       drawings.forEach((d, i) => d.set({ head: head(m), power: i === k ? during(into, does, k === last ? left : end - into + 0.7) : 0, close: 0 }));
     },
   };

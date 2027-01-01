@@ -15,7 +15,6 @@
     "budget": "node tools/budget.mjs",
     "art": "node tools/art.mjs",
     "brand": "node tools/brand.mjs",
-    "bodylines": "node tools/bodylines.mjs",
     "sounds": "node tools/sounds.mjs",
     "sounds:site": "node tools/site-sounds.mjs",
     "textures": "node tools/textures.mjs"

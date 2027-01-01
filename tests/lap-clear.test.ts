@@ -7,13 +7,14 @@ import { lap, pit } from "../src/content";
 import { BEATS, globalT, PANEL, panelFrom, SPANS, type StopId } from "../src/lap/chapters";
 import { frameFov, frameShift, PHI } from "../src/lap/framing";
 import type { Vec3 } from "../src/lap/keyframes";
+import { isAfloat } from "../src/lap/look/passage";
 import { shown } from "../src/lap/panels";
 import { PATH } from "../src/lap/path";
 import { away, SPOTS } from "../src/lap/set/car";
 import { float, hang, overName, roam, roomFor } from "../src/lap/set/hover";
 import { FOUND } from "../src/lap/set/evidence";
 import { NUDGE, TO_WORDS } from "../src/lap/set/nudge";
-import { beside, carAt } from "../src/lap/set/sets";
+import { beside, cameIn, carAt } from "../src/lap/set/sets";
 
 /* What the paddock gets right, held to in the sectors too (docs/superpowers/specs/2026-12-23-drop-and-paddock-
    treatment-design.md). The words have the smaller golden share of a wide screen (--words in lap.css) and all of
@@ -53,7 +54,7 @@ function ends(stop: StopId, local: number, aspect: number, floats?: { time: numb
   camera.lookAt(...pose.look);
   camera.rotateZ(MathUtils.degToRad(pose.roll));
   // The camera leans to the pointer too (stage.ts).
-  if (floats?.sway) camera.rotateY(-MathUtils.degToRad(1.5) * floats.sway[0]).rotateX(-MathUtils.degToRad(1.5) * floats.sway[1]);
+  if (floats?.sway) camera.rotateY(-MathUtils.degToRad(0.8) * floats.sway[0]).rotateX(-MathUtils.degToRad(0.8) * floats.sway[1]);
   camera.updateMatrixWorld();
   const [aside, up] = frameShift(pose.shift, aspect, 0);
   const [shift, turned] = [new Vector3(), new Quaternion()];
@@ -75,6 +76,8 @@ const SCREENS: [string, number][] = [
 
 describe("a project", () => {
   const all = PROJECTS.flatMap((p) => SCREENS.map(([name, aspect]) => [`${p.stop} at ${p.from.toFixed(1)}`, name, aspect, p] as const));
+  /** In the pit lane it stands on the ground. */
+  const afloat = all.filter(([, , , p]) => isAfloat(p.stop));
   it.each(all)("%s, on a %s screen: the whole car, large, in the middle, over its name", (_, __, aspect, { stop, from: start, name, opens }) => {
     for (let s = opens; s < name; s += 0.05) {
       const { from, to, foot, head } = ends(stop, (start + s) / SPANS[stop], aspect);
@@ -93,8 +96,24 @@ describe("a project", () => {
     }
   });
 
+  // As a car is photographed: up close the wheel by the lens is twice the size of the one across from it.
+  it.each(PROJECTS.map((p) => [`${p.stop} at ${p.from.toFixed(1)}`, p] as const))("%s: the whole car is taken from far off, through a long lens", (_, { stop, from: start, name, opens }) => {
+    for (let s = opens; s < name; s += 0.05) {
+      const { pos, look, fov } = PATH(globalT(order.indexOf(stop), (start + s) / SPANS[stop]));
+      const eye = new Vector3(...pos);
+      const way = new Vector3(...look).sub(eye).normalize();
+      const deep = boxes.map((b) => b.middle.clone().sub(eye).dot(way));
+      const where = `${s.toFixed(2)} screens in: ${eye.length().toFixed(1)} m off, ${fov.toFixed(1)} degrees`;
+      expect(Math.max(...deep) / Math.min(...deep), where).toBeLessThan(1.5);
+      expect(eye.length(), where).toBeGreaterThan(11);
+      expect(fov, where).toBeLessThan(26);
+      // And no recording hangs in that picture.
+      expect(cameIn(eye.length()), where).toBe(0);
+    }
+  });
+
   // The names' first line starts at 0.67 of the way down, at their longest (e2e/lap.spec.ts).
-  it.each(all)("%s, on a %s screen: it floats clear of its name, and stays in the picture, wherever the pointer is", (_, __, aspect, { stop, from: start, name, opens }) => {
+  it.each(afloat)("%s, on a %s screen: it floats clear of its name, and stays in the picture, wherever the pointer is", (_, __, aspect, { stop, from: start, name, opens }) => {
     const [f, t, h, b] = [[1], [0], [1], [0]];
     for (let s = opens; s < name; s += 0.15)
       for (const px of [-1, 0, 1])
@@ -114,7 +133,7 @@ describe("a project", () => {
     expect(Math.max(...b), where).toBeLessThan(0.725);
   });
 
-  it.each(all)("%s, on a %s screen: its part stays put close up, however the car floats", (_, __, aspect, { stop, from: start, name, part }) => {
+  it.each(afloat)("%s, on a %s screen: its part stays put close up, however the car floats", (_, __, aspect, { stop, from: start, name, part }) => {
     for (const s of [name + 0.1, name + 0.6]) {
       const at = globalT(order.indexOf(stop), (start + s) / SPANS[stop]);
       const pose = PATH(at);
@@ -135,7 +154,7 @@ describe("a project", () => {
             far = Math.max(far, Math.abs(p.x - still.x) / 2, Math.abs(p.y - still.y) / 2);
           }
       expect(far).toBeLessThan(0.1);
-      expect(far).toBeGreaterThan(0.004);
+      expect(far).toBeGreaterThan(0.002);
     }
   });
 

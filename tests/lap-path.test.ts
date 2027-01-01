@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { lap, pit } from "../src/content";
-import { beatAt, BEATS, chapterAt, chapterStart, globalT, isName, TOTAL_SPAN, type StopId } from "../src/lap/chapters";
+import { beatAt, BEATS, chapterAt, chapterStart, globalT, isName, SPANS, TOTAL_SPAN, type StopId } from "../src/lap/chapters";
 import type { Vec3 } from "../src/lap/keyframes";
 import { isStay, LEAP, passageAt } from "../src/lap/look/passage";
 import { KEYFRAMES, LINES, PATH, PIT } from "../src/lap/path";
@@ -39,7 +39,7 @@ describe("the camera path", () => {
       expect(p.pos[1], `t = ${t}`).toBeGreaterThan(0.25);
       expect(p.focus, `t = ${t}`).toBeGreaterThan(diving(t) ? 0.4 : 0.5);
       expect(p.focus, `t = ${t}`).toBeLessThan(40);
-      expect(p.fov, `t = ${t}`).toBeGreaterThan(24);
+      expect(p.fov, `t = ${t}`).toBeGreaterThan(14);
       expect(p.fov, `t = ${t}`).toBeLessThan(64);
     }
   });
@@ -61,9 +61,20 @@ describe("the camera path", () => {
     for (let i = 1; i < ts.length; i++) {
       if (LINES.some((l) => l.at > ts[i - 1] && l.at <= ts[i])) continue;
       const [a, b] = [PATH(ts[i - 1]), PATH(ts[i])];
-      // In the paddock it goes round the car further off, so the same turn is a longer way.
-      expect(len(sub(b.pos, a.pos)), `moves at t = ${ts[i]}`).toBeLessThan(leaping(ts[i]) ? 0.4 : stops[chapterAt(ts[i]).index] === "paddock" ? 0.24 : 0.16);
+      // Further off, the same move is a longer way: as in the paddock, and to the whole car.
+      expect(len(sub(b.pos, a.pos)), `moves at t = ${ts[i]}`).toBeLessThan(leaping(ts[i]) ? 0.4 : stops[chapterAt(ts[i]).index] === "paddock" ? 0.24 : Math.max(0.16, 0.035 * len(b.pos)));
       expect(degrees(sub(a.look, a.pos), sub(b.look, b.pos)), `turns at t = ${ts[i]}`).toBeLessThan(diving(ts[i], 0.9) ? 4.5 : leaping(ts[i]) ? 2.8 : 2.1);
+    }
+  });
+
+  it("goes out to the whole car without it shrinking and growing again on the way", () => {
+    for (const [stop, out, there] of [["lap-delta", 0.45, 1.3], ["vehicle-counter", 0.46, 1.3]] as const) {
+      const shows = Array.from({ length: 80 }, (_, k) => {
+        const { pos, look, fov } = PATH(globalT(stops.indexOf(stop), (out + ((there - out) * k) / 79) / SPANS[stop]));
+        return len(sub(look, pos)) * Math.tan((fov * Math.PI) / 360);
+      });
+      const most = Math.max(...shows);
+      expect(most / shows[79], stop).toBeLessThan(1.08);
     }
   });
 

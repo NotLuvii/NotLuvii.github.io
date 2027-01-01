@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { lap } from "../src/content";
 import type { StopId } from "../src/lap/chapters";
 import { createDrift, MOTES } from "../src/lap/set/dust";
-import { LOOKS } from "../src/lap/set/sets";
+import { LOOKS, PIT_LOOKS } from "../src/lap/set/sets";
 
 const ids = lap.stops.map((s) => s.id) as StopId[];
 
@@ -13,9 +13,11 @@ describe("what is in the air", () => {
     expect(LOOKS.paddock.dust.amount).toBe(0);
     // No two move alike.
     expect(new Set(dark.map((id) => { const { fall, wind, sway } = LOOKS[id].dust; return `${fall} ${wind} ${sway}`; })).size).toBe(dark.length);
-    // Rain falls on the vehicle counter, embers rise from the grid.
-    expect(LOOKS["vehicle-counter"].dust.fall).toBeGreaterThan(2);
+    // Embers rise from the grid.
     expect(LOOKS.grid.dust.fall).toBeLessThan(0);
+  });
+  it("hangs in the lamp's light rather than flies through it: no rain, no streaks, while the car floats", () => {
+    for (const l of [LOOKS["f1-simulator"], LOOKS["lap-delta"], LOOKS["vehicle-counter"], ...PIT_LOOKS]) expect(Math.hypot(l.dust.fall, l.dust.wind)).toBeLessThan(1);
   });
   it("is a scatter to look through, not a blizzard", () => {
     expect(MOTES.reduce((n, m) => n + m.full, 0)).toBeLessThanOrEqual(1000);

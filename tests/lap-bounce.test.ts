@@ -16,16 +16,15 @@ describe("the car caught in the air", () => {
     b.step(before, 1 / 60);
     const ys = run(b, after, 6).map((s) => s.y);
     const turns = ys.slice(1, -1).flatMap((y, i) => ((y - ys[i]) * (ys[i + 2] - y) < 0 ? [{ y, at: (i + 1) / 60 }] : []));
-    expect(turns[0].y).toBeLessThan(-0.24);
-    expect(turns[0].y).toBeGreaterThan(-0.36);
-    expect(turns[1].y).toBeGreaterThan(0.12);
-    expect(turns[1].y).toBeLessThan(0.2);
-    expect(turns[2].y).toBeLessThan(-0.05);
-    expect(turns[3].y).toBeGreaterThan(0.02);
+    expect(turns[0].y).toBeLessThan(-0.1);
+    expect(turns[0].y).toBeGreaterThan(-0.17);
+    expect(turns[1].y).toBeGreaterThan(0.04);
+    expect(turns[1].y).toBeLessThan(0.09);
+    expect(turns[2].y).toBeLessThan(-0.012);
     // Slowly enough to be seen: a second and a bit there and back.
     expect(turns[2].at - turns[0].at).toBeGreaterThan(0.95);
     expect(turns[2].at - turns[0].at).toBeLessThan(1.6);
-    for (let i = 1; i < 5; i++) expect(Math.abs(turns[i].y)).toBeLessThan(Math.abs(turns[i - 1].y));
+    for (let i = 1; i < 4; i++) expect(Math.abs(turns[i].y)).toBeLessThan(Math.abs(turns[i - 1].y));
     expect(Math.abs(ys.at(-1)!)).toBeLessThan(0.02);
   });
 
@@ -69,17 +68,16 @@ describe("the car caught in the air", () => {
     const h = { free: 0.4, shift: [0, 0.1, 0], turn: [0, 0, 0], face: [0, 0, 0] } as const;
     const moved = bounced(h as never, s, 1);
     expect(moved.shift[1]).toBeCloseTo(0.1 + s.y, 6);
-    expect(Math.abs(moved.turn[0])).toBeGreaterThan(0.01);
+    expect(Math.abs(moved.turn[0])).toBeGreaterThan(0.005);
     expect(bounced(h as never, s, 0).shift[1]).toBeCloseTo(0.1, 6);
   });
 
-  it("comes at the end of both falls and of the leap, which is a smaller one", () => {
+  it("comes at the end of both falls, and not of the leap, which ends on the ground", () => {
     const order = lap.stops.map((s) => s.id) as StopId[];
     const met = order.flatMap((id, i) => {
       const xs = Array.from({ length: 300 }, (_, k) => catchAt(globalT(i, (k / 300) * Math.min(1, 1 / SPANS[id]))));
       return xs.some((a, k) => k > 0 && a.line === i && xs[k - 1].x < 0 && a.x >= 0) ? [[id, xs.at(-1)!.size]] : [];
     });
-    expect(met.map((m) => m[0])).toEqual(["f1-simulator", "pit-lane", "paddock"]);
-    expect(met[1][1]).toBeLessThan(met[0][1] as number);
+    expect(met.map((m) => m[0])).toEqual(["f1-simulator", "paddock"]);
   });
 });

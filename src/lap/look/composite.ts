@@ -91,6 +91,8 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
       uHazeFrom: { value: Array.from({ length: PLUMES }, () => new Vector4()) },
       uHazeTo: { value: Array.from({ length: PLUMES }, () => new Vector4()) },
       uHaze: { value: Array.from({ length: PLUMES }, () => 0) },
+      uRead: { value: Array.from({ length: 4 }, () => new Vector2()) },
+      uReads: { value: 0 },
       tSmoke: { value: null as Texture | null },
       uSmoke: { value: 0 },
       tDepth: { value: null as Texture | null },
@@ -182,7 +184,7 @@ export function createComposite(passes: readonly FxName[]): ShaderMaterial {
         }
         c = min(c / taps, vec3(1000.0));
         #ifdef FX_SMOKE
-          if (uSmoke > 0.0) c += smokeAt(from, farAt(from));
+          if (uSmoke > 0.0) c += smokeOn(from, 1.0 / uResolution);
         #endif
         // What the lens adds: bloom and streaks, brighter where the dirt on the glass catches them.
         vec3 lens = vec3(0.0);

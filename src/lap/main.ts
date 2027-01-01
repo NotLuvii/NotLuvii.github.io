@@ -26,7 +26,7 @@ import { KEYFRAMES, LINES, PATH } from "./path";
 import { Color } from "three";
 import { Progress, Spring2 } from "./progress";
 import { createStage, type Stage } from "./stage";
-import { chooseTier, isLight, keepTier, keptTier, type Tier, visit } from "./tier";
+import { chooseTier, keepTier, keptTier, type Tier, visit } from "./tier";
 import { createWatchdog } from "./watchdog";
 import { mountLoader } from "./loading/loader";
 import { lapParts, readSizes } from "./loading/parts";
@@ -251,7 +251,7 @@ function boot() {
     trackHeight = track.offsetHeight;
   }).observe(track);
 
-  // Pointer parallax, on fine pointers only: the camera leans up to 1.5° towards the pointer.
+  // Pointer parallax, on fine pointers only: the camera leans up to 0.8° towards the pointer.
   const sway = new Spring2();
   // And the car turns to it, with a weight of its own (set/hover.ts); not while time is held still.
   const swing = new Swing();
@@ -334,12 +334,6 @@ function boot() {
         stage.stale = true;
       })
       .catch((e: unknown) => console.warn("The screens didn't load, so they stay dark.", e));
-  /** The projects' places, in a chunk of their own too. */
-  const loadPlacesLater = () =>
-    import("./set/places")
-      .then(({ buildPlaces }) => world.places(buildPlaces(isLight(tier)), stage.compile))
-      .then(() => void (stage.stale = true))
-      .catch((e: unknown) => console.warn("The projects' places didn't load, so the car stands in the dark.", e));
   // After a lost GPU context, what was made on it is made again.
   canvas.addEventListener("webglcontextrestored", () => {
     world.refresh();
@@ -418,7 +412,6 @@ function boot() {
       passesIn = true;
       void loadPasses(stage, fx, tier);
       void loadScreensLater();
-      void loadPlacesLater();
     });
   };
 
@@ -543,7 +536,7 @@ function boot() {
     swings.step(progress.target, progress.value, dt, jumped || first);
     if (swung || swings.busy) stage.stale = true;
     panels.update(scrollFromT(swings.seen, bounds), !jumped && !first);
-    const turned = pages.step(scrollFromT(swings.seen, bounds) / innerHeight, flags.still ? 0 : sway.x, flags.still ? 0 : sway.y, jumped || first ? 0 : dt);
+    const turned = pages.step(scrollFromT(swings.seen, bounds) / innerHeight, jumped || first ? 0 : dt);
     acts(progress.value, !jumped && !first);
     sound.update({ t: progress.value, velocity: progress.velocity, chapter: debug.chapter, launch: world.launch });
     // A screen whose frame changed (the lap moved, or a frame came in) draws the lap.
@@ -608,6 +601,7 @@ function boot() {
         liquid,
         cover: covered ? INTRO : [0, 0, 0, wet ? 1 - (1 - black) ** 2.2 : 0],
         haze: world.haze,
+        reading: world.reading,
         smoke: world.smoke,
       });
       const { calls, triangles } = stage.renderer.info.render;

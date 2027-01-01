@@ -159,10 +159,8 @@ test.describe("the look", () => {
       const at = globalT(i, 0.25);
       const k = keys.reduce((best, v, j) => (Math.abs(v - at) < Math.abs(keys[best] - at) ? j : best), 0);
       await frame(page, k);
-      // The whole picture: the smoke, and a project's far lights, come after the rest.
-      await expect
-        .poll(() => page.evaluate((far) => window.__lap!.look().passes.includes("smoke") && (!far || !!window.__lap!.set().place), !["grid", "paddock", "contact"].includes(id)), { timeout: 90_000 })
-        .toBe(true);
+      // The whole picture: the smoke comes after the rest.
+      await expect.poll(() => page.evaluate(() => window.__lap!.look().passes.includes("smoke")), { timeout: 90_000 }).toBe(true);
       const f = await frame(page, k);
       seen[id] = { hue: Math.round(f.hue), mean: Math.round(f.mean * 1000) / 1000, black: Math.round(f.black * 100) / 100 };
       const want = HUES[id];
@@ -289,20 +287,27 @@ test.describe("the look", () => {
     expect(await restingChange(page, 500)).toBe(0);
   });
 
-  test("the light runs along the car while nobody scrolls", async ({ page }) => {
+  test("the lamp's beam and the car move while nobody scrolls, and the beam alone where the car stands", async ({ page }) => {
     test.slow();
     /** The picture's brightness at each project's name, by the lap's clock. The camera holds still: only what runs by
-        that clock can differ. No passes, so no grain. */
+        that clock can differ. No grain. */
     const at = async (time: number) => {
-      await open(page, `&q=low&fx=none&time=${time}`);
+      await open(page, `&q=low&fx=tone,smoke&time=${time}`);
+      await expect.poll(async () => (await look(page)).passes, { timeout: 90_000 }).toContain("smoke");
       const seen: Record<string, number[]> = {};
       for (const stop of ["f1-simulator", "lap-delta", "pit-lane"]) {
         await goTo(page, PANELS.find((p) => p.stop === stop)!.t);
         seen[stop] = await page.evaluate(
           () =>
             new Promise<number[]>((resolve) => {
+              const drawn = window.__lap!.frames;
               window.__lap!.redraw();
-              requestAnimationFrame(() => {
+              requestAnimationFrame(function read() {
+                // Only in a frame the lap has drawn: before it does, the canvas is empty.
+                if (window.__lap!.frames === drawn) {
+                  window.__lap!.redraw();
+                  return requestAnimationFrame(read);
+                }
                 const gl = document.getElementById("gl") as HTMLCanvasElement;
                 const c = document.createElement("canvas");
                 [c.width, c.height] = [480, Math.round((480 * gl.height) / gl.width)];
@@ -316,7 +321,7 @@ test.describe("the look", () => {
       }
       return seen;
     };
-    const [a, b] = [await at(10), await at(10.25)];
+    const [a, b] = [await at(10), await at(14)];
     for (const stop of Object.keys(a)) {
       // By more than a tenth of the scale, where it can't be missed.
       const share = a[stop].filter((v, i) => Math.abs(v - b[stop][i]) > 25).length / a[stop].length;
@@ -426,13 +431,9 @@ test.describe("the look", () => {
   /** What `fx` changes at `t`, against the same frame without it: how much light it takes and gives, over the picture
       (0–1), and how much of the picture it changes at all; and by how much it changes a part of it (`part`: left, top,
       right and bottom, as shares). `screen`: whose recording is in sight, which must have come both times. */
-  const changes = async (page: Page, t: number, fx: string, part: [number, number, number, number] = [0, 0, 1, 1], screen?: "f1-simulator") => {
+  const changes = async (page: Page, t: number, fx: string, part: [number, number, number, number] = [0, 0, 1, 1], screen?: "f1-simulator" | "pit-lane") => {
     const W = 480;
     const shows = async () => {
-      // The projects' far lights come a moment after the rest, all at once: in for one picture and not for the other,
-      // they would be all the difference there is.
-      const placed = () => page.evaluate((t) => (window.__lap!.to(t), window.__lap!.redraw(), window.__lap!.set().place), NAMED);
-      await expect.poll(placed, { timeout: 90_000 }).toBe("lap-delta");
       if (!screen) return;
       await page.evaluate((t) => window.__lap!.to(t), t);
       const held = () => page.evaluate((s) => (window.__lap!.redraw(), window.__lap!.screens()?.[s]), screen);
@@ -476,6 +477,8 @@ test.describe("the look", () => {
   /** Lap Delta's name, over the whole car: no screen is in sight, whose recording may be in for one frame and not for
       the other. */
   const NAMED = 0.2432;
+  /** StockPredict's second panel: its recording hangs behind the exhausts. */
+  const READ = PANELS.find((p) => p.stop === "pit-lane" && p.beat === 5)!.t;
 
   test("ambient occlusion takes light from the car's corners, and gives none", async ({ page }) => {
     test.slow();
@@ -516,14 +519,21 @@ test.describe("the look", () => {
     expect(by.within, seen).toBeLessThan(0.03);
   });
 
-  test("no smoke lies over a recording that is read", async ({ page, isMobile }) => {
+  test("no smoke lies over a recording that is read, nor beside it", async ({ page, isMobile }) => {
     test.slow();
     // Well inside the screen, with nothing before it.
     const by = await changes(page, 0.148, "smoke", isMobile ? [0.2, 0.2, 0.8, 0.36] : [0.48, 0.18, 0.86, 0.5], "f1-simulator");
     const seen = JSON.stringify(by);
-    // Beside it there is a trace, where it leaves any room (on a phone it doesn't), and no floor to mirror it; over it none at all.
-    if (!isMobile) expect(by.gives, seen).toBeGreaterThan(0.00003);
+    // The recording is the light there: the lamp is out, over it and beside it.
+    expect(by.over, seen).toBeLessThan(0.002);
     expect(by.within, seen).toBeLessThan(0.0001);
+  });
+
+  test("the hot air bends nothing of a recording that is read, though it does what is beside it", async ({ page, isMobile }) => {
+    test.slow();
+    const by = await changes(page, READ, "haze", isMobile ? [0.2, 0.2, 0.8, 0.33] : [0.42, 0.14, 0.9, 0.5], "pit-lane");
+    expect(by.within, JSON.stringify(by)).toBeLessThan(0.0001);
+    expect(by.over, JSON.stringify(by)).toBeGreaterThan(0);
   });
 
   test("the paddock has no smoke, and phones have it elsewhere", async ({ page }) => {

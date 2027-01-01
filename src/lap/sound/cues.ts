@@ -1,5 +1,5 @@
-import { chapterAt, globalT } from "../chapters";
-import { catchAt } from "../look/passage";
+import { chapterAt, globalT, type StopId } from "../chapters";
+import { catchAt, touchAt } from "../look/passage";
 import { isCut } from "../look/warp";
 import { projectAt } from "../projects";
 import { pitRead } from "../screens";
@@ -15,12 +15,16 @@ export function finishCues(from: { lit: number; gone: number }, to: { lit: numbe
   return from.gone === 0 && to.lit > from.lit ? ["light"] : [];
 }
 
-/** The car caught in the air at the end of a fall, or of its leap (set/bounce.ts), between lap progress `from` and `to`:
-    only going forward, and not by a cut. In the paddock there is only its music. */
+/** Stops the car comes to without a sound of its own: in the paddock there is only its music, and at the finish the road
+    comes up to it. */
+const SOFT = new Set<StopId>(["paddock", "contact"]);
+/** Where the car comes down: caught in the air (set/bounce.ts), or on its wheels (set/landing.ts). */
+const downAt = (t: number) => (catchAt(t).line === undefined ? touchAt(t) : catchAt(t));
+/** The car coming down between lap progress `from` and `to`: only going forward, and not by a cut. */
 export function catchCue(from: number, to: number): Cue[] {
   if (to <= from || isCut(from, to)) return [];
-  const [was, now] = [catchAt(from), catchAt(to)];
-  return now.line !== undefined && now.line === was.line && was.x < 0 && now.x >= 0 && STOP_IDS[now.line] !== "paddock" ? ["drop"] : [];
+  const [was, now] = [downAt(from), downAt(to)];
+  return now.line !== undefined && now.line === was.line && was.x < 0 && now.x >= 0 && !SOFT.has(STOP_IDS[now.line]) ? ["drop"] : [];
 }
 
 /** The frame of the pit lane's recording where the scam detector's verdict lands (its manifest's

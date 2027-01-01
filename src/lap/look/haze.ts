@@ -1,4 +1,4 @@
-import { type PerspectiveCamera, Vector3, Vector4 } from "three";
+import { type Matrix4, type PerspectiveCamera, Vector2, Vector3, Vector4 } from "three";
 import type { Vec3 } from "../keyframes";
 import { trail } from "../set/wake";
 
@@ -49,6 +49,25 @@ export function hazeOn(plumes: readonly Plume[], camera: PerspectiveCamera): See
   });
 }
 
+/** A recording that is read: where it hangs, and half its width and height. The hot air bends none of it. */
+export type Recording = { at: Matrix4; half: readonly [number, number] };
+/** Its corners as the picture shows them (0–1 each way), the same way round from whichever side it is seen; none where
+    a part of it is behind the lens. */
+export function cornersOn({ at, half: [w, h] }: Recording, camera: PerspectiveCamera): Vector2[] | undefined {
+  const all: Vector2[] = [];
+  for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    v.set(x * w, y * h, 0).applyMatrix4(at).applyMatrix4(camera.matrixWorldInverse);
+    if (v.z > -camera.near) return undefined;
+    v.applyMatrix4(camera.projectionMatrix);
+    all.push(new Vector2(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5));
+  }
+  const [a, b, c] = all;
+  return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) < 0 ? all.reverse() : all;
+}
+/** Whether a place in the picture is on it; the shader below asks the same. */
+export const insideOf = (corners: readonly Vector2[], x: number, y: number): boolean =>
+  corners.every((a, i) => { const b = corners[(i + 1) % 4]; return (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x) >= 0; });
+
 /** How far it bends the picture, against its own width; how fast its eddies go (widths a second); and the little light
     of its own that is caught in them, which is all there is to see of it before the dark. */
 export const HAZE = { bend: 0.3, speed: 2.6, glow: 0.09 };
@@ -58,6 +77,17 @@ export const HAZE_GLSL = /* glsl */ `
   uniform vec4 uHazeFrom[${PLUMES}];
   uniform vec4 uHazeTo[${PLUMES}];
   uniform float uHaze[${PLUMES}];
+  uniform vec2 uRead[4];
+  uniform float uReads;
+  bool isRead(vec2 uv) {
+    if (uReads < 0.5) return false;
+    for (int i = 0; i < 4; i++) {
+      vec2 a = uRead[i];
+      vec2 ab = uRead[(i + 1) % 4] - a;
+      if (ab.x * (uv.y - a.y) - ab.y * (uv.x - a.x) < 0.0) return false;
+    }
+    return true;
+  }
   float eddy(vec2 p) {
     vec2 i = floor(p);
     vec2 f = p - i;
@@ -68,6 +98,8 @@ export const HAZE_GLSL = /* glsl */ `
     vec2 shape = vec2(aspect, 1.0);
     vec2 bend = vec2(0.0);
     float shows = 0.0;
+    // Nor does it glow over a recording.
+    if (isRead(uv)) return vec3(0.0);
     for (int i = 0; i < ${PLUMES}; i++) {
       if (uHaze[i] <= 0.001) continue;
       vec2 a = uHazeFrom[i].xy * shape;
@@ -99,7 +131,7 @@ export const HAZE_GLSL = /* glsl */ `
       vec2 to = uv + bend;
       vec2 px = 2.0 / uResolution;
       float near = min(min(farAt(to + px), farAt(to - px)), min(farAt(to + vec2(px.x, -px.y)), farAt(to + vec2(-px.x, px.y))));
-      if (min(near, farAt(to)) < farAt(uv) - 0.5) bend = vec2(0.0);
+      if (min(near, farAt(to)) < farAt(uv) - 0.5 || isRead(to)) bend = vec2(0.0);
     }
     return vec3(bend, shows);
   }`;

@@ -34,13 +34,15 @@ export const PARTS: Record<"f1-simulator" | "lap-delta" | "vehicle-counter", Vie
   // Over the camera's shoulder, to the road it watches.
   "vehicle-counter": { pos: [0.42, 1.36, -1.7], look: [0, 1.32, 0.3], fov: 42, shift: 0.2, focus: 1.5, deep: 7 },
 };
-/** The pit lane's projects: the whole car for the name, then the part, close up. No two of the six projects are named
-    from the same place: from behind, from ahead, from above; here, nose to nose, laid out from over it, and low at its tail. */
+/** The pit lane's projects: the whole car for the name, then the part, close up. Each is named from a place between the part
+    before it and its own, so that no swing goes far round the car (tests/lap-swings.test.ts); and no two of the six from
+    the same one: from behind, from ahead, from high at its tail; here from ahead on its right, from high up, and lowest of all, ahead on its left. */
 export const PIT: { whole: View; part: View }[] = [
-  // Where each whole car is looked at puts it in the middle, between the menu and its name (tests/lap-clear.test.ts).
-  { whole: { pos: round(17, 5.2, 0.42), look: [-0.216, 0.021, 0.836], fov: 40.1, shift: 0 }, part: { pos: [-1.0, 0.62, 4.3], look: [0, 0.84, 2.15], fov: 42, shift: 0.2, focus: 2.1, deep: 8.2 } },
-  { whole: { pos: [2.9, 6.2, 0.1], look: [0.196, -0.83, 0.13], fov: 37.9, shift: 0 }, part: { pos: [-1.35, 0.92, 3.75], look: [0, 1.03, 1.6], fov: 42, shift: 0.2, focus: 2.3, deep: 8 } },
-  { whole: { pos: round(-162, 5.4, 0.65), look: [0.193, 0.003, -0.442], fov: 36.9, shift: 0 }, part: { pos: [2.3, 1.12, -3.57], look: [0, 1.15, -2.05], fov: 42, shift: 0.2, focus: 2.6, deep: 7.8 } },
+  // Where each whole car is looked at puts it in the middle, between the menu and its name (tests/lap-clear.test.ts). It is
+  // taken from far off through a long lens, as cars are photographed: near by, a wide one swells what is nearest.
+  { whole: { pos: round(-46.8, 12.37, 1.21), look: [0.255, -0.119, 0.18], fov: 19.6, shift: 0 }, part: { pos: [-1.0, 0.62, 4.3], look: [0, 0.84, 2.15], fov: 42, shift: 0.2, focus: 2.1, deep: 8.2 } },
+  { whole: { pos: round(56, 9.24, 12.35), look: [0.417, -0.304, 0.54], fov: 21.2, shift: 0 }, part: { pos: [-1.35, 0.92, 3.75], look: [0, 1.03, 1.6], fov: 42, shift: 0.2, focus: 2.3, deep: 8 } },
+  { whole: { pos: round(60, 12.3, 0.8), look: [-0.134, -0.081, 0.25], fov: 20.9, shift: 0 }, part: { pos: [2.3, 1.12, -3.57], look: [0, 1.15, -2.05], fov: 42, shift: 0.2, focus: 2.6, deep: 7.8 } },
 ];
 
 /** The same place, `by` degrees further round the car. */
@@ -80,8 +82,8 @@ const shots: Record<StopId, Shot[]> = {
   // and the part from its other side, for its limits. Their places in screens of scroll.
   "f1-simulator": [
     { at: 0, pos: round(-138, 6.8, 0.8), look: [0, 0.5, 0.2], fov: 48, shift: 0 },
-    { at: sector(0.6), pos: round(-128, 6, 1.15), look: [0.066, -0.185, -0.094], fov: 39, shift: 0 },
-    { at: sector(1.35), pos: round(-119, 5.9, 1.05), look: [0.006, -0.139, -0.017], fov: 39, shift: 0 },
+    { at: sector(0.6), pos: round(-127.4, 13.2, 2.75), look: [-0.043, -0.233, 0.034], fov: 19.1, shift: 0 },
+    { at: sector(1.35), pos: round(-118.9, 13, 2.48), look: [-0.066, -0.18, 0.097], fov: 19, shift: 0 },
     { at: STEP[1], swing: true, ...PARTS["f1-simulator"] },
     { at: sector(2.75), ...PARTS["f1-simulator"], pos: [0.015, 0.75, 0.09] },
     { at: STEP[2], swing: true, pos: [-0.75, 1.5, 1.45], look: [0, 0.55, 0.25], fov: 44, shift: 0.2, focus: 1.6 },
@@ -99,9 +101,10 @@ const shots: Record<StopId, Shot[]> = {
     { at: sector(0.15), pos: [0.27, 0.52, 1.58], look: [0.74, 0.4, 1.62], fov: 56, shift: 0, focus: 0.5, deep: 2 },
     { at: sector(0.29), pos: [0.47, 0.66, 2.2], look: [0.8, 0.38, 1.55], fov: 52, shift: 0, focus: 0.6, deep: 2 },
     { at: sector(0.43), pos: [1.1, 0.9, 3.4], look: [0.4, 0.35, 1.4], fov: 46, shift: 0 },
-    { at: sector(0.66), pos: round(32, 5.5, 1.15), look: [-0.12, -0.177, 0.725], fov: 43.3, shift: 0 },
-    { at: sector(0.85), pos: round(42, 5.9, 1.2), look: [-0.301, -0.227, 0.378], fov: 40.1, shift: 0 },
-    { at: sector(1.35), pos: round(52, 5.8, 1.15), look: [-0.208, -0.17, 0.366], fov: 40.1, shift: 0 },
+    { at: sector(0.6), pos: round(23.5, 6.9, 1.7), look: [0.06, 0.13, 0.67], fov: 25, shift: 0 },
+    { at: sector(0.77), pos: round(27.1, 11.81, 2.79), look: [-0.231, -0.096, 0.118], fov: 16.7, shift: 0 },
+    { at: sector(0.85), pos: round(23.7, 12.47, 2.88), look: [-0.207, -0.085, 0.099], fov: 15.8, shift: 0 },
+    { at: sector(1.35), pos: round(16.5, 12.25, 2.77), look: [-0.172, -0.097, 0.064], fov: 15.7, shift: 0 },
     { at: STEP[1], swing: true, ...PARTS["lap-delta"] },
     { at: sector(2.75), ...PARTS["lap-delta"], pos: [-3.07, 1.02, 2.17] },
     // Closer on the same two lines: as few as the samples they are drawn from.
@@ -119,28 +122,29 @@ const shots: Record<StopId, Shot[]> = {
     { at: sector(0.15), pos: [-0.27, 0.6, -1.02], look: [0.0, 0.72, -1.8], fov: 56, shift: 0, focus: 0.5, deep: 2 },
     { at: sector(0.27), pos: [-0.62, 1.0, -1.5], look: [-0.05, 0.72, -1.83], fov: 52, shift: 0, focus: 0.6, deep: 2 },
     { at: sector(0.46), pos: [-1.7, 1.4, -2.8], look: [-0.1, 0.62, -1.6], fov: 46, shift: 0 },
-    { at: sector(0.67), pos: round(-156, 5.6, 2.3), look: [-0.03, -0.24, -0.83], fov: 43.3, shift: 0 },
-    { at: sector(0.86), pos: round(-145, 5.6, 3.2), look: [0.002, -0.602, -0.336], fov: 38.5, shift: 0 },
-    { at: sector(1.35), pos: round(-134, 5.6, 3.5), look: [-0.084, -0.626, -0.26], fov: 38.5, shift: 0 },
+    { at: sector(0.61), pos: round(-152, 6.1, 2.65), look: [-0.14, 0.26, -1.2], fov: 34, shift: 0 },
+    { at: sector(0.78), pos: round(-150, 10.7, 5.6), look: [-0.17, -0.27, -0.6], fov: 21.1, shift: 0 },
+    { at: sector(0.86), pos: round(-143.9, 11.99, 7.76), look: [-0.084, -0.528, -0.203], fov: 18.7, shift: 0 },
+    { at: sector(1.35), pos: round(-133.3, 12.03, 8.45), look: [-0.159, -0.563, -0.105], fov: 18.9, shift: 0 },
     { at: STEP[1], swing: true, ...PARTS["vehicle-counter"] },
     { at: sector(2.75), ...PARTS["vehicle-counter"], pos: [0.3, 1.38, -1.75] },
-    // And into its lens.
-    { at: STEP[2], swing: true, pos: [-0.62, 1.16, 1.0], look: [0, 1.0, -0.28], fov: 38, shift: 0.2, focus: 1.35 },
-    { at: sector(3.42), pos: [-0.85, 1.2, 0.85], look: [0, 1.0, -0.28], fov: 38, shift: 0.2, focus: 1.35 },
+    // And from over its other shoulder.
+    { at: STEP[2], swing: true, pos: [-1.02, 1.4, -1.25], look: [0, 1.0, -0.2], fov: 38, shift: 0.2, focus: 1.45 },
+    { at: sector(3.36), pos: [-1.12, 1.38, -1.06], look: [0, 1.0, -0.2], fov: 38, shift: 0.2, focus: 1.45 },
     // Then on ahead of the car as it pulls away, and low, looking where it is going: the car is behind the
     // camera now, and goes over it (look/passage.ts).
-    { at: sector(3.65), pos: [-1.6, 1.3, 1.7], look: [0.6, 0.8, 1.6], fov: 44, shift: 0 },
+    { at: sector(3.65), pos: [-1.8, 1.25, 1.3], look: [0.5, 0.8, 1.7], fov: 44, shift: 0 },
     { at: sector(3.86), pos: [-1.9, 1.0, 3.5], look: [0.2, 0.6, 6.4], fov: 50, shift: 0 },
     { at: sector(4.02), pos: [-1.1, 0.42, 5.3], look: [0, 0.85, 12], fov: 58, shift: 0 },
-    { at: sector(4.15), pos: [-0.3, 0.32, 4.1], look: [0.05, 0.95, 10.5], fov: 62, shift: 0 },
+    { at: sector(4.15), pos: [-0.2, 0.28, 2.5], look: [0.03, 1.05, 8.2], fov: 62, shift: 0 },
   ],
   "pit-lane": [
-    // Under the car, and out behind it as it comes down again; then round to its nose in one swing.
-    { at: 0, pos: [-0.12, 0.28, 3.1], look: [0.05, 1.05, 9], fov: 62, shift: 0 },
-    { at: lane(0.09), pos: [0, 0.28, 0.1], look: [0, 1.15, 5.5], fov: 62, shift: 0 },
-    { at: lane(0.16), pos: [0.05, 0.3, -3.0], look: [0, 1.0, 2], fov: 60, shift: 0 },
+    // Under the car, and out behind it as it comes down again; on round its right side, then to its nose in one swing.
+    { at: 0, pos: [-0.02, 0.27, 0.3], look: [0, 1.15, 5.6], fov: 62, shift: 0 },
+    { at: lane(0.09), pos: [0.04, 0.29, -2.8], look: [0, 1.0, 2.2], fov: 61, shift: 0 },
+    { at: lane(0.16), pos: [0, 0.33, -4.3], look: [0, 0.85, 1], fov: 57, shift: 0 },
     { at: lane(0.3), pos: [-0.5, 0.42, -6.0], look: [0, 0.6, 0], fov: 50, shift: 0 },
-    { at: lane(0.55), pos: [-1.0, 0.7, -6.8], look: [0, 0.4, 0], fov: 44, shift: 0 },
+    { at: lane(0.55), pos: round(-142, 6.8, 0.9), look: [0, 0.4, 0], fov: 44, shift: 0 },
     ...PIT.flatMap(({ whole, part }, i): Shot[] => {
       const [name, does, end] = [0, 1, 2].map((b) => panelFrom("pit-lane", 2 * i + b));
       return [

@@ -24,10 +24,11 @@ const join = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(",
 
 /** A panel's words, and the id of the place they make on the page (for links to it). */
 type Beat = { html: string; id?: string; why?: Why; lines?: number; /** The project it is about: a press on it goes to that one's page (pick.ts). */ project?: string };
-/** Why a part of the car stands in front of a panel's subject: a line of words, with a line to the part. */
+/** Why a part of the car stands in front of a panel's subject: a line of words, and a dot on the part. */
 type Why = { part: string; name: string; text: string };
-/** The lines from a panel's labels to the car (pins.ts draws them), one for each. */
-const leaders = (n: number) => `<svg class="leaders" data-leaders aria-hidden="true">${'<path/><circle r="4"/>'.repeat(n)}</svg>`;
+/** What marks the parts a panel's labels are about (pins.ts draws it): a dot on each, and a line to it where there are
+    `lines` of them; on a project's own part there is only the dot. */
+export const leaders = (lines = 0) => `<svg class="leaders" data-leaders aria-hidden="true">${lines ? '<path/><circle r="4"/>'.repeat(lines) : '<circle r="4"/>'}</svg>`;
 
 /** Marks a project's name that takes two lines, so that what darkens the picture behind it reaches the line above it. */
 export const long = (name: string) => (name.length > 20 ? " data-long" : "");
@@ -50,14 +51,14 @@ function stop(id: StopId, beats: Beat[], sheets = "", labelledBy = `${id}-title`
       (b, i) => `
     <div class="stick"${b.id ? ` id="${b.id}"` : ""}${id === "pit-lane" ? ` style="flex-grow:${+(panelFrom(id, i + 1) - panelFrom(id, i)).toFixed(3)}"` : ""}><div class="panel" data-side="${sideOf(id, i)}"${b.project ? ` data-project="${b.project}"` : ""}><div class="page"><div class="words">${b.html}${b.why ? `
       <p class="why" data-part="${b.why.part}"><strong>${esc(b.why.name)}:</strong> ${esc(b.why.text)}</p>` : ""}
-    </div></div>${b.why || b.lines ? leaders(b.lines ?? 1) : ""}</div></div>`
+    </div></div>${b.why || b.lines ? leaders(b.lines) : ""}</div></div>`
     )
     .join("")}${sheets}
   </section>`;
 }
 
 /** The way to a project's own page (project/render.ts). */
-const goes = (id: string) => `<a class="pill" data-goes="${id}" href="${id}.html">${esc(lap.details)}</a>`;
+const goes = (id: string, cls = "pill") => `<a class="${cls}" data-goes="${id}" href="${id}.html">${esc(lap.details)}</a>`;
 const opens = (sheet: string, label: string, cls = "pill") => `<button type="button" class="${cls}" data-opens="${sheet}" aria-haspopup="dialog">${esc(label)}</button>`;
 
 function sheet(id: string, title: string, body: string, cls = "") {
@@ -103,7 +104,7 @@ function tool(c: Chapter, i: number) {
       <h2 class="visually-hidden">${esc(lap.acts[0].label)}</h2>` : ""}
       ${nth(i)}
       <h3 id="${id}-title" class="title project"${long(c.name)} data-name>${esc(c.name)}</h3>
-      <div class="named"><p class="kind">${esc(join(c.kind, c.year))}</p>${goes(id)}</div>`,
+      <div class="named"><p class="kind">${esc(join(c.kind, c.year))}</p>${goes(id, "pill primary")}</div>`,
       },
       {
         project: id,
@@ -136,7 +137,7 @@ function pitLane() {
       html: `
       ${nth(chapters.length + i)}
       <h3${i === 0 ? ` id="pit-lane-title"` : ""} class="title project"${long(p.title)} data-name>${esc(p.title)}</h3>
-      <div class="named"><p class="kind">${esc(join(p.kind, p.year, p.note))}</p>${goes(p.id)}</div>`,
+      <div class="named"><p class="kind">${esc(join(p.kind, p.year, p.note))}</p>${goes(p.id, "pill primary")}</div>`,
     },
     {
       project: p.id,
@@ -144,8 +145,7 @@ function pitLane() {
       html: `
       <p class="which" data-name>${esc(p.title)}</p>
       <p class="lede">${esc(p.short)}</p>
-      <p class="actions">${p.tryIt ? opens("try", checkerCopy.title, "pill primary") : ""}${goes(p.id)}</p>
-      <p class="links">${links(p)}</p>`,
+      <p class="actions">${p.tryIt ? opens("try", checkerCopy.title, "pill primary") : ""}${goes(p.id)}${links(p)}</p>`,
     },
   ];
   return stop("pit-lane", pit.flatMap(beats), checkerSheet());
@@ -234,12 +234,6 @@ function finish() {
   ]);
 }
 
-/** The name over the strip's bars of the lap's projects, and of the experience. */
-function group(id: StopId): string {
-  const a = lap.acts.find((a) => a.at === id);
-  return a ? `<span class="map-group" style="--stops:${a.stops}" aria-hidden="true">${esc(a.label)}</span>` : "";
-}
-
 export function renderLapBody() {
   return `<header class="hud" data-hud>
   <a class="skip" href="basic.html">${esc(lap.skip)}</a>
@@ -254,7 +248,7 @@ export function renderLapBody() {
 </header>
 <div class="intro" aria-hidden="true"><div class="intro-run"><div class="intro-sheet"><span class="revs" data-revs></span><p class="intro-name">${esc(site.name)}</p><p class="intro-role">${esc(site.role)}<br>${esc(site.city)}, ${esc(site.region)}</p></div></div></div>
 <nav class="map" aria-label="${esc(lap.map)}">
-  <ol>${lap.stops.map((s, i) => `<li>${group(s.id)}<a href="#${s.id}" data-stop-link="${i}"><span class="map-label">${esc(s.label)}</span></a></li>`).join("")}</ol>
+  <ol>${lap.stops.map((s, i) => `<li><a href="#${s.id}" data-stop-link="${i}"><span class="map-label">${esc(s.label)}</span></a></li>`).join("")}</ol>
   <p class="speed" aria-hidden="true"><span class="speed-value" data-speed-value>0</span> <span class="speed-unit">${esc(lap.kmh)}</span></p>
 </nav>
 <canvas id="gl" aria-hidden="true"></canvas>

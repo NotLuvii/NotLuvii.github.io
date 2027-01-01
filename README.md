@@ -38,11 +38,12 @@ There are two pages, and each links to the other:
 - **Projects, then experience.** The lap has two halves, and says which it is in: each one's name fills the screen as
   the car falls into it, then goes up beside the wordmark (`src/lap/acts.ts`), and the strip along the foot groups its
   bars the same way. Every project opens with its number, its name and what kind of thing it is.
-- **The car floats.** From the drop to the finish there is no ground: the car hangs weightless in the dark, bobs,
-  sways and rolls, and turns to the mouse (`src/lap/set/hover.ts`). Seen whole it has all its room; over a project's name it tips less, so as
+- **The car floats.** Through the three sectors and the paddock there is no ground: the car hangs weightless, bobs,
+  sways and rolls a little, and turns a little to the mouse (`src/lap/set/hover.ts`). Seen whole it has all its room; over a project's name it tips less, so as
   to stay off the words; close up it is almost still, so that a part stays under what is drawn on it
-  (`tests/lap-clear.test.ts`). What is drawn on it goes with it. It stands on its wheels twice: on the grid, and at the
-  finish, where it comes down, sinks on its suspension and launches.
+  (`tests/lap-clear.test.ts`). What is drawn on it goes with it. It stands on its wheels three times: on the grid; in
+  the pit lane, where it lands out of its leap on a wet, black floor; and at the finish, where it comes down, sinks on
+  its suspension and launches.
 - **The car stays, the camera swings.** Through the three sectors the car hangs where it came to a stop. Each opens on the
   whole of it over the project's name; one scroll on, the camera swings round it in under half a second, however fast
   the page is scrolled, to the part that does what the project does, close up (`src/lap/swings.ts`). The name
@@ -54,35 +55,35 @@ There are two pages, and each links to the other:
   does is drawn in light on the part that stands for it (`src/lap/set/evidence.ts`): Lap Delta's two laps into turn 1
   over the front wheel, from real telemetry (`src/lap/set/braking.ts`); what the onboard camera sees, for the vehicle
   counter; a lamp on the front wing for each warning sign the scam detector found; the template a nose has to fit, for
-  the resume; the air leaving the rear wing many ways, for the price guess. A line of words says why, with a line drawn
-  to the part (`src/lap/pins.ts`).
+  the resume; the air leaving the rear wing many ways, for the price guess. A line of words says why, and a dot marks
+  the part (`src/lap/pins.ts`).
 - **Seven sets, one car, on black.** `src/lap/set/sets.ts` gives each chapter its hue, floor, lamps and what the
   car does; `src/lap/set/` builds them. Backgrounds are black, and a chapter's
   colour is only in its lights. The hues are the ones a race is read by: the start lights' red, caution's yellow, the pit
   wall's blue, go's green, the fastest lap's purple, all a little muted, with embers at the finish. The paddock is the
   exception, and all white (`src/lap/set/room.ts`).
-- **Particles for each project.** Round the car hang thousands of points of light, in a shape that does what the project
-  does: the same race run again and again for the race simulator, smoke that parts round the car for Lap Delta, night
-  traffic for the vehicle counter, a wall of letters with warning marks in it for the scam detector, a pillar for each
-  skill found or missing for the resume, and one line that fans out into many guesses for the price guess
-  (`src/lap/set/places.ts`). Each is one draw. They fly into place as the camera comes. The start
-  lights, the gates between chapters, the timing rows and the pole the vehicle counter's camera hangs on are particles too
-  (`src/lap/set/dots.ts`). Nothing is modelled in code, and tests keep it so: what particles can't show waits for a real
-  model.
-- **Light along the bodywork.** The lines of light hold to the car's own lines, from the nose to the tail and off it, as
-  smoke does in a wind tunnel, in bursts that run while nobody scrolls (`src/lap/set/flow.ts`). They are traced off the model by `npm run bodylines`. What is
-  loose of them goes where the air does: back as the car drives, up as it falls, down after it as it lands
-  (`src/lap/set/wake.ts`). How many there are is random, and dealt afresh in every section (`src/lap/set/deal.ts`). The car is lit
-  as in a studio: thin strips that run its length, so that their reflections draw its shape.
-- **One racing line.** One bold line runs through the whole lap, and the car is always on it: along the road at the
-  grid, up above the car as it falls, through the air round it while it floats, and out under the lights at the finish
-  (`src/lap/set/racing-line.ts`).
+- **One lamp, and nothing without a reason.** Each dark section has one light: a beam that comes in from over the picture
+  and falls on the car, in the section's colour. Lap Delta has two, for the two laps it compares, and at the start and the
+  finish the light is the start lights'. The dust is seen where the beam falls on it, and hardly beside it. While a
+  recording is read the beam goes out, and the recording is the light (`quiet` in `src/lap/set/build.ts`). Along the foot
+  each thing is said once, and the speed is there only while there is one (`src/lap/hud.ts`).
+- **Particles, not props.** The start lights, the gates between chapters, the timing rows and the pole the vehicle
+  counter's camera hangs on are points of light (`src/lap/set/dots.ts`). Nothing is modelled in code, and tests keep it
+  so: what particles can't show waits for a real model.
+- **Through a long lens.** Each project opens on the whole car from about twelve metres off, through a lens as long as those
+  cars are photographed with, so its near wheel isn't swollen. Nothing stands between them (`standsBack` in
+  `src/lap/set/air.ts`, `cameIn` in `src/lap/set/sets.ts`), and the lens opens as the camera comes in to the part.
+- **Lit as in a studio.** Long lamps hang over the car and beside it, more on one side than on the other, so that their
+  reflections draw its shape in the varnish and its flanks go dark; no line is drawn along it or under it. How much of each
+  side's light reaches each point of the bodywork, bounces included, is path traced ahead of time in Blender and kept in
+  the model (`art/car.py`, `src/lap/set/lit.ts`): real path tracing, without its cost on the page. The lamp over it
+  throws the car's shadows on itself, on the medium and high tiers.
 - **A leap, half way round.** On the way to the pit lane the camera runs on ahead and below, and the car leaps over it
-  and settles in front of it (`LEAP` in `src/lap/look/passage.ts`).
+  and lands on its wheels in front of it (`LEAP` in `src/lap/look/passage.ts`).
 - **Few words.** Beside the car each project has about fifteen words; all of what it does, and its limits, are a button away.
 - **The car drops, or drives, between chapters.** Into the first sector the floor opens and the car falls, light streaming
   up past it, until it is caught in the air as by a trampoline: it goes on down past its place, comes back up over it,
-  and bounces until it hangs there (`src/lap/set/bounce.ts`); into the paddock it falls again. A pointer going by pushes it, or in
+  and bounces until it hangs there (`src/lap/set/bounce.ts`); into the paddock it falls again, as the pit lane's floor opens. A pointer going by pushes it, or in
   the paddock the loose part it passes, which floats back (`src/lap/set/nudge.ts`). Into the pit lane and out to the
   finish it drives, with streaks of light beside it, under a gate of light that names the next stop. At the finish the
   ground comes up to its wheels (`src/lap/set/landing.ts`), and where it stands its front wheels steer to the mouse. All of
@@ -104,24 +105,29 @@ There are two pages, and each links to the other:
   which grows over what can be pressed (`src/lap/cursor.ts`). It moves over water that can't be seen itself: its wake
   and a click's rings go out, cross and come to rest, and only bend the picture behind them (`src/lap/look/liquid.ts`,
   not on the two light tiers). Text boxes and dialogs keep the system's pointer.
-- **Pages in 3D.** On a wide screen the words stand turned in the room, lean a little with the mouse and the scroll, and
-  fly past the lens as the next ones come out of the depth (`src/lap/pages.ts`). CSS does it in every browser. Where the
+- **Pages in 3D.** On a wide screen the words turn and lean in the room while the page is scrolled, and fly past the lens
+  as the next ones come out of the depth; once the scroll stops they lie flat, to be read (`src/lap/pages.ts`). CSS does
+  it in every browser. Where the
   browser has [HTML in canvas](https://github.com/WICG/html-in-canvas) (Chrome from 157, and Edge), the same pages are
   drawn into the 3D picture, where they curl and the water ripples over them, and they are still the page's own text, links
   and buttons (`src/lap/panes.ts`, `src/lap/look/leaves.ts`). On a phone the words lie flat, and come and go in depth.
-- **Something in the air.** Each dark section has its own particles, near and far: embers, brake dust, wind, rain
-  and hanging dust, and a few large ones right by the lens, out of focus (`src/lap/set/dust.ts`). The white paddock has none.
+- **Something in the air.** Each dark section has its own dust, near and far, and a few large grains right by the lens, out of
+  focus: embers at the grid, and elsewhere what hangs in a lamp's light (`src/lap/set/dust.ts`). The white paddock has none.
 - **The golden ratio.** On a wide screen the words have 38.2% of the width and the car stands at the middle of
-  the other 61.8%; on a tall one it is the same upwards (`src/lap/framing.ts`). Type goes up by the ratio's
-  square root.
+  the other 61.8%; on a tall one it is the same upwards (`src/lap/framing.ts`). Smaller type
+  goes up by the ratio's square root.
+- **Quiet type.** Headings have two sizes and one weight, and on a wide screen the words always stand at the foot of the
+  left side; only the skills, all round the car, and the last words, in the middle, don't. A screen has one button at the
+  most, and the rest are links (`src/lap/lap.css`).
 - **The look.** The passes over the scene are tone mapping, bloom, grain, vignette, ambient occlusion,
   depth of field, chromatic aberration, a speed warp, the pointer's ripples, heat haze, smoke, streaks and lens dirt
   (`src/lap/look/`).
-- **Smoke in the light.** Thin smoke hangs behind the car in every dark section, seen only where three beams of the
-  section's colour fall through it; the rest stays black. It is a volume the car stands in, not a picture of one: it is
+- **Smoke in the light.** Thin smoke hangs behind the car in every dark section, seen only where the section's
+  lamp shines through it; the rest stays black. It is a volume the car stands in, not a picture of one: it is
   found in a picture a quarter of the size, from the lens to whatever the depth says is there (`src/lap/look/smoke-pass.ts`).
   The pointer pushes it aside, and none lies over a recording.
-- **Heat, light and air.** The air shimmers behind the exhausts and over glowing brakes, and bends only what is behind it
+- **Heat, light and air.** The air shimmers behind the exhausts and over glowing brakes, and bends only what is behind it,
+  but never a recording; nor do lines or particles lie over one
   (`src/lap/look/haze.ts`). Soft shadow gathers where the car's parts meet, found from the picture's depth, on the medium
   and high tiers (`src/lap/look/ao.ts`); phones keep the shading baked into the car. Light seeps through the car's paint and
   its thin wings (`src/lap/set/car.ts`). The particles are thrown aside by the pointer, by a finger, and by the car as it
@@ -297,7 +303,6 @@ node tools/record-apps.mjs traffic ../Traffic-Detection/report
 | `public/sequences/f1/` | A recording of the F1 race simulator: the odds, a race and the view on board | Luvneet Bamrah's own project | Luvneet's own |
 | `public/sequences/delta/` | A recording of Lap Delta comparing two qualifying laps; the telemetry is from [OpenF1](https://openf1.org), the corner numbers from MultiViewer | Luvneet Bamrah's own project, showing OpenF1's data | CC BY-NC-SA 4.0, as OpenF1's data is |
 | `src/lap/set/braking.ts` | Two drivers' speeds and times into one corner, resampled for the lines over the front wheel; the telemetry is from [OpenF1](https://openf1.org) | OpenF1's data | CC BY-NC-SA 4.0 |
-| `src/lap/set/bodylines.ts` | Points along the race car's bodywork, traced off its model by `npm run bodylines`, for the light that runs along it | "2004 Ferrari F2004" by Dave Love SketchFab (below) | CC BY 4.0 |
 | `public/models/`: `car.glb`, `car-light.glb` and `car-shadow.webp` | The race car: every texture, sponsor and maker's mark removed, repainted, cut into parts that come apart, and compressed by `art/car.py` | "2004 Ferrari F2004" by Dave Love SketchFab (below) | CC BY 4.0 |
 | `public/models/`: `camera.glb` | The vehicle counter's camera, "Security Camera 01", trimmed and compressed by `art/camera.py` | Alexander Otterbeck and Yann Kervran, [Poly Haven](https://polyhaven.com/a/security_camera_01) | CC0 |
 | `public/textures/` | The asphalt's grain (`asphalt_track`: normal and roughness), resized and compressed by `npm run textures` | Dimitrios Savva, [Poly Haven](https://polyhaven.com/a/asphalt_track) | CC0 |

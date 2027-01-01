@@ -1236,7 +1236,7 @@ test.describe("the skills on the open car", () => {
     const was = await y("floor");
     await page.locator('.skills [data-part="floor"] dd').hover();
     await expect.poll(() => y("floor"), { timeout: 60_000 }).toBeLessThan(was - 4);
-    // On a tool, one line: why that part is out.
+    // On a tool only its part is marked, with no line to it.
     await goTo(page, PANELS.find((p) => p.stop === "f1-simulator" && p.beat === 1)!.t);
     expect((await page.evaluate(() => window.__lap!.pins())).map((p) => p.name)).toEqual([lap.car.why["f1-simulator"].part]);
   });
@@ -1269,7 +1269,7 @@ test.describe("the skills on the open car", () => {
       xs.push(await length());
       for (const p of await pins()) expect(boxes.some((b) => p.x > b.left && p.x < b.right && p.y > b.top && p.y < b.bottom), `${p.name}, mouse at ${x}, ${y}`).toBe(false);
     }
-    expect(xs[1] - xs[0]).toBeGreaterThan(20);
+    expect(xs[1] - xs[0]).toBeGreaterThan(10);
   });
 
   test("the car bounces as its fall ends, and hovers on", async ({ page }) => {
@@ -1307,10 +1307,12 @@ test.describe("the skills on the open car", () => {
       await page.waitForTimeout(60);
     }
     const bounce = await bouncing;
-    expect(Math.max(...bounce) - Math.min(...bounce)).toBeGreaterThan(0.22);
+    expect(Math.max(...bounce) - Math.min(...bounce)).toBeGreaterThan(0.1);
     await page.waitForTimeout(8_000);
     const hover = await track(9_000);
-    expect(Math.max(...hover) - Math.min(...hover)).toBeGreaterThan(0.05);
+    const drifts = Math.max(...hover) - Math.min(...hover);
+    expect(drifts).toBeGreaterThan(0.02);
+    expect(drifts).toBeLessThan(0.1);
   });
 
   test("in the paddock the pointer pushes a floating part as it goes by, which drifts back", async ({ page }) => {
@@ -1538,25 +1540,29 @@ test.describe("the strip along the foot", () => {
     await expect.poll(async () => (await lapState(page)).chapter, { timeout: 15_000 }).toBe(5);
   });
 
-  test("the speed reads 0 at rest, rises while scrolling, and stays within 0–360", async ({ page }) => {
+  test("the speed isn't shown at rest, rises while scrolling, and stays within 0–360", async ({ page }) => {
     // After End the lap flies the rest of the way, at most 0.1 s of it per frame.
     test.slow();
     await page.setViewportSize(SMALL);
     await page.goto(LAP);
     await running(page);
     const speed = () => page.locator("[data-speed-value]").textContent().then(Number);
+    const seen = () => page.locator(".speed").evaluate((e) => +getComputedStyle(e).opacity);
     await expect.poll(speed).toBe(0);
-    let top = 0;
+    await expect.poll(seen).toBe(0);
+    let [top, shown] = [0, 0];
     for (let i = 0; i < 12; i++) {
       await page.mouse.wheel(0, 1600);
       await page.waitForTimeout(60);
-      top = Math.max(top, await speed());
+      [top, shown] = [Math.max(top, await speed()), Math.max(shown, await seen())];
     }
     expect(top).toBeGreaterThan(0);
+    expect(shown).toBeGreaterThan(0.9);
     expect(top).toBeLessThanOrEqual(360);
     await page.keyboard.press("End");
     await expect.poll(() => page.evaluate(() => window.__lap!.target)).toBe(1);
     await atRest(page);
     await expect.poll(speed).toBe(0);
+    await expect.poll(seen).toBe(0);
   });
 });

@@ -85,9 +85,9 @@ const shot = (pos: Vec3, look: Vec3, fov: number, shift: number, focus?: number,
 /** The walk round the car, a stop for each step: how far on, how far off, how high, and what of the car it is about. */
 const WALK: [turn: number, far: number, high: number, look: Vec3][] = [
   [0, 6.8, 1.0, [0, 0.45, 0]],
-  [58, 5.2, 0.62, [0, 0.45, 0.2]],
-  [118, 7.0, 2.6, [0, 0.35, 0]],
-  [176, 6.2, 0.9, [0, 0.45, -0.1]],
+  [38, 7.2, 0.8, [0, 0.45, 0.2]],
+  [76, 7.0, 2.6, [0, 0.35, 0]],
+  [114, 6.2, 0.9, [0, 0.45, -0.1]],
 ];
 /** Where it starts from, for each project, and which way round it goes: no two alike. */
 const FROM: [turn: number, way: 1 | -1][] = [
@@ -126,14 +126,14 @@ function shots(id: string): Held[] {
         return at(on, far, high, look);
       }
       case "found":
-        return at(232, 6.4, 1.5, [0, 0.4, 0], 1.5);
+        return at(152, 6.4, 1.5, [0, 0.4, 0], 1.5);
       case "checked":
-        return at(286, 5, 0.9, [0, 0.45, 0]);
+        return at(190, 5, 0.9, [0, 0.45, 0]);
       case "limits":
         return other;
       case "try":
       case "built":
-        return at(330, 6.2, 3.1, [0, 0.3, 0]);
+        return at(228, 6.2, 3.1, [0, 0.3, 0]);
       case "next":
         return [opens, opens];
     }

@@ -4,7 +4,7 @@ import type { FxName } from "./look/fx";
 import { NEUTRAL } from "./look/grade";
 import { createPost, type LookFrame, type Post } from "./look/post";
 import { pixelRatio, type Tier } from "./tier";
-import { frameFov, frameShift } from "./framing";
+import { frameFov, frameShift, wholeAt } from "./framing";
 
 export type Stage = {
   scene: Scene;
@@ -45,7 +45,7 @@ export type Stage = {
 
 const BG = 0x050505;
 /** The most the pointer parallax turns the camera, each way. */
-const SWAY = MathUtils.degToRad(1.5);
+const SWAY = MathUtils.degToRad(0.8);
 /** The longest a change of tier waits for its shaders. */
 const PREPARE_MS = 3000;
 
@@ -120,7 +120,7 @@ export function createStage(canvas: HTMLCanvasElement, tier: Tier, fx: readonly 
     camera.rotateY(-sway.x * SWAY);
     camera.rotateX(-sway.y * SWAY);
     // The picture's middle moves aside, or up on a tall screen, for the words: the lens shifts, nothing bends.
-    camera.fov = frameFov(pose.fov, camera.aspect);
+    camera.fov = frameFov(pose.fov, camera.aspect, wholeAt(Math.hypot(...pose.pos)));
     camera.updateProjectionMatrix();
     const [sx, sy] = frameShift(pose.shift, camera.aspect, pose.centre);
     camera.projectionMatrix.elements[8] -= sx;

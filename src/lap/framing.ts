@@ -20,12 +20,13 @@ const sideways = (aspect: number) => Math.min(1, Math.max(0, (aspect - 0.9) / 0.
 
 /** The vertical field of view a shot of `fov` takes on a screen of `aspect`: as composed on wide ones. A tall
     one opens it up to keep about three fifths of the shot's width; one between (4:3, say) opens it further,
-    to keep all of that width and more, since the words take a larger share of it. */
-export function frameFov(fov: number, aspect: number): number {
+    to keep all of that width and more, since the words take a larger share of it. `whole`: how far the whole car is what is
+    seen, 0–1: a tall screen leaves some room at both ends of it. */
+export function frameFov(fov: number, aspect: number, whole = 0): number {
   if (aspect >= COMPOSED) return fov;
   const tight = COMPOSED / aspect;
   const wide = sideways(aspect);
-  const open = Math.max(1, tight * 0.62) * (1 - wide) + tight ** 1.6 * wide;
+  const open = Math.max(1, tight * 0.62) * (1 + 0.1 * whole) * (1 - wide) + tight ** 1.6 * wide;
   return Math.min(100, (2 * Math.atan(Math.tan(rad(fov) / 2) * open) * 180) / Math.PI);
 }
 
@@ -37,3 +38,6 @@ export function frameShift(shift: number, aspect: number, centre = 0): [number, 
   const further = 1 + 0.7 * Math.max(0, 1 - aspect / COMPOSED);
   return [shift * ASIDE * further * wide, UP * (1 - wide) * (1 - centre)];
 }
+
+/** Whether the whole car is what is seen, 0–1, from `far` metres off it. */
+export const wholeAt = (far: number): number => ((k) => k * k * (3 - 2 * k))(Math.min(1, Math.max(0, (far - 7.5) / 3.5)));

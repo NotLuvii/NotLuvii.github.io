@@ -5,8 +5,9 @@
 The licence covers the model, not the marks on it, so every texture goes (they carry the sponsors), and so
 do the decals' meshes: the site paints the car itself, by material name. The body is cut along its panel
 lines into parts that can come apart; each part is a node named after itself, and each wheel turns about
-its own hub. How much sky each point sees is baked into the vertex colours, and the car's soft shadow on the
-ground into a picture. The light car, for the low quality tier, has fewer faces. Out comes a car 4.55 m long, standing on y = 0 with its nose towards +z.
+its own hub. How much sky each point sees is baked into the vertex colours; the light that reaches it from each
+side of a room, path traced, into two more attributes (src/lap/set/lit.ts); and the car's soft shadow on the ground
+into a picture. The light car, for the low quality tier, has fewer faces. Out comes a car 4.55 m long, standing on y = 0 with its nose towards +z.
 """
 import math
 import os
@@ -261,6 +262,9 @@ node = ground.active_material.node_tree.nodes.new("ShaderNodeTexImage")
 node.image = image
 ground.active_material.node_tree.nodes.active = node
 scene.render.engine = "CYCLES"
+# Beside whatever else the computer is doing.
+scene.render.threads_mode = "FIXED"
+scene.render.threads = max(1, (os.cpu_count() or 4) // 2)
 scene.cycles.samples = 96
 scene.world = bpy.data.worlds.new("w")
 scene.world.light_settings.distance = 1.2
@@ -277,6 +281,11 @@ for name, o in done:
 ground.hide_render = False
 for name, o in done:
     o.hide_render = False
+    # The shut car's own shade, as each side of a room lights it. The wheels turn, so none is baked into them.
+    if name.startswith("wheel"):
+        continue
+    for layer in ("_lit_a", "_lit_b"):
+        o.data.attributes.new(layer, "FLOAT_VECTOR", "POINT")
 # The wheels on the right are the left ones turned about, so for the ground's shadow each gets a stand-in.
 twins = []
 for name, o in done:
@@ -286,11 +295,73 @@ for name, o in done:
         scene.collection.objects.link(t)
         twins.append(t)
 select(ground)
+scene.cycles.samples = 1024
 bpy.ops.object.bake(type="AO", target="IMAGE_TEXTURES", margin=0)
 image.filepath_raw = os.path.abspath(SHADOW)
 image.file_format = "PNG"
 image.save()
-for o in [ground, *twins]:
+bpy.data.objects.remove(ground)
+
+# The light itself: a room round the car, one of its six sides lit at a time, followed through three bounces. The
+# bodywork passes on about what bone white over black does, and the rest little.
+GREY = {"paint": 0.42, "carbon": 0.04, "tyre": 0.03, "rim": 0.4, "metal": 0.3, "mirror": 0.6}
+for kind, m in materials.items():
+    m.use_nodes = True
+    nodes = m.node_tree.nodes
+    nodes.clear()
+    skin, end = nodes.new("ShaderNodeBsdfDiffuse"), nodes.new("ShaderNodeOutputMaterial")
+    skin.inputs["Color"].default_value = (*[GREY.get(kind, 0.05)] * 3, 1)
+    m.node_tree.links.new(skin.outputs[0], end.inputs["Surface"])
+world = scene.world
+world.use_nodes = True
+tree = world.node_tree
+tree.nodes.clear()
+way, split = tree.nodes.new("ShaderNodeTexCoord"), tree.nodes.new("ShaderNodeSeparateXYZ")
+sky, end = tree.nodes.new("ShaderNodeBackground"), tree.nodes.new("ShaderNodeOutputWorld")
+# White: it starts at eight tenths.
+sky.inputs["Color"].default_value = (1, 1, 1, 1)
+tree.links.new(way.outputs["Generated"], split.inputs[0])
+tree.links.new(sky.outputs[0], end.inputs["Surface"])
+
+
+def maths(operation, a, b):
+    n = tree.nodes.new("ShaderNodeMath")
+    n.operation = operation
+    for socket, v in zip(n.inputs, (a, b)):
+        if isinstance(v, (int, float)):
+            socket.default_value = v
+        else:
+            tree.links.new(v, socket)
+    return n.outputs[0]
+
+
+# In Blender z is up and the nose points to -y; the file has y up and the nose to +z.
+size = [maths("ABSOLUTE", split.outputs[k], 0) for k in range(3)]
+masks = []
+for axis, sign in ((0, 1), (0, -1), (2, 1), (2, -1), (1, -1), (1, 1)):
+    others = [size[k] for k in range(3) if k != axis]
+    # Its own axis is the longest, and points its way.
+    longest = maths("GREATER_THAN", size[axis], maths("MAXIMUM", *others))
+    masks.append(maths("MULTIPLY", longest, maths("GREATER_THAN", maths("MULTIPLY", split.outputs[axis], sign), 0)))
+scene.cycles.samples = 256
+scene.cycles.max_bounces = scene.cycles.diffuse_bounces = 3
+scene.cycles.sample_clamp_indirect = 4
+body = [(name, o) for name, o in done if not name.startswith("wheel")]
+for side, mask in enumerate(masks):
+    tree.links.new(mask, sky.inputs["Strength"])
+    for name, o in body:
+        c = o.data.color_attributes.new("side", "FLOAT_COLOR", "POINT")
+        o.data.color_attributes.active_color = c
+        select(o)
+        bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, target="VERTEX_COLORS")
+        into = o.data.attributes["_lit_a" if side < 3 else "_lit_b"]
+        for v, lit in zip(into.data, o.data.color_attributes["side"].data):
+            v.vector[side % 3] = lit.color[1]
+        o.data.color_attributes.remove(o.data.color_attributes["side"])
+    print("LIT", side + 1, "of 6", flush=True)
+for name, o in body:
+    o.data.color_attributes.active_color = o.data.color_attributes["ao"]
+for o in twins:
     bpy.data.objects.remove(o)
 
 empties = {}
@@ -324,7 +395,7 @@ print("CAR", sum(faces.values()), faces)
 
 def export(path):
     bpy.ops.object.select_all(action="SELECT")
-    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_yup=True, export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_texcoords=False, export_apply=False)
+    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_yup=True, export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_texcoords=False, export_attributes=True, export_apply=False)
 
 
 export(OUT)

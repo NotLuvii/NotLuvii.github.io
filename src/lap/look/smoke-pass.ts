@@ -36,17 +36,16 @@ const FIND = (light: boolean) => /* glsl */ `
     float mid = textureLod(tBillows, q * ${n1(3 / PERIOD)} + big * 0.35, 0.0).r;
     float lumps = big * 0.4 + mid * 0.6;
     ${light ? "" : `lumps += (textureLod(tBillows, q * ${n1(9 / PERIOD)} + mid * 0.3, 0.0).r - 0.5) * 0.22;`}
-    // Clear air between the lumps; most of it about as high as the car's wheels, and less over and under it.
-    float low = exp(-abs(p.y) * 0.55);
-    float d = smoothstep(0.47 - 0.1 * low, 0.8, lumps);
-    d = d * d * (0.8 + 1.1 * low);
+    // Never quite clear between the lumps, so that a beam is whole from its lamp to the car.
+    float d = smoothstep(0.34, 0.8, lumps);
+    d = 0.16 + 1.25 * d * d;
     float r = length(p * vec3(1.0, 1.25, 1.0));
     return d * (1.0 - smoothstep(${n1(SMOKE.reach * 0.45)}, ${n1(SMOKE.reach)}, r));
   }
 
   vec3 lightAt(vec3 p) {
     // A little everywhere round the car, in the section's colour, and the lamps' beams.
-    vec3 c = uColor * 0.02 * exp(-dot(p, p) * 0.04);
+    vec3 c = uColor * 0.012 * exp(-dot(p, p) * 0.04);
     for (int i = 0; i < ${SMOKE.beams}; i++) {
       vec3 v = p - uBeamAt[i].xyz;
       float along = dot(v, uBeamWay[i].xyz);
@@ -54,7 +53,7 @@ const FIND = (light: boolean) => /* glsl */ `
       float d2 = dot(v, v);
       // How far from the middle of the beam, against how wide it is there.
       float out_ = (d2 - along * along) / (along * along * uBeamWay[i].w * uBeamWay[i].w);
-      c += uBeamColor[i] * uBeamAt[i].w * exp(-out_ * 1.6) * 40.0 / (30.0 + d2);
+      c += uBeamColor[i] * uBeamAt[i].w * (0.7 * exp(-out_ * 1.1) + 1.3 * exp(-out_ * 5.0)) * 2.4 / (1.0 + 0.05 * d2) * (1.0 - smoothstep(7.5, 12.5, along));
     }
     return c;
   }
@@ -88,7 +87,8 @@ const FIND = (light: boolean) => /* glsl */ `
     // Most of it hangs behind the car, or it would lie on its paint like dust.
     float car = length(uOut[3].xyz);
     float from = max(0.6, car - 3.0);
-    float step_ = max(far - from, 0.0) / float(STEPS);
+    // Past the car's light there is nothing to find: the steps go where the beam is.
+    float step_ = max(min(far, car + 7.5) - from, 0.0) / float(STEPS);
     for (int i = 0; i < STEPS; i++) {
       float s = from + (float(i) + first) * step_;
       vec3 v = ray * s;

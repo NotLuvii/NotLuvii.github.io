@@ -1,6 +1,6 @@
-import { BufferAttribute, Color, Euler, Group, Matrix4, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, type Object3D, Quaternion, Vector2, Vector3 } from "three";
+import { BufferAttribute, type BufferGeometry, Color, Euler, Group, Matrix3, Matrix4, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, type Object3D, Quaternion, ShaderChunk, Vector2, Vector3 } from "three";
 import type { Vec3 } from "../keyframes";
-import { buildFlow, type FlowLook } from "./flow";
+import { guessLight, LIT_STEPS, OPEN_SIDE, SIDES, turnedSides } from "./lit";
 import { DROOP, float, type Hang, HELD, LEAN, loose, MIDDLE, NOSE } from "./hover";
 
 /* The car, in an original livery painted here (the model comes with no textures): bone white over black,
@@ -45,6 +45,56 @@ const HEAT = { value: 0 };
 /** A sheet of light that sweeps across the bodywork: where it stands along the world's x, and how bright. */
 const SCAN = { value: new Vector2() };
 
+/** What each side of the studio gives off, as the car has its sides; the world's ways, as the car has them; and how far
+    the car is shut, 0–1: the light baked into it is a shut car's (lit.ts). */
+const ROUND = { value: SIDES.map(() => new Vector3()) };
+const TO_CAR = { value: new Matrix3() };
+const SHUT = { value: 1 };
+const LIT_VERT = ["#include <common>\nattribute vec4 litA;\nattribute vec4 litB;\nvarying vec3 vLitA;\nvarying vec3 vLitB;", "#include <begin_vertex>\nvLitA = litA.xyz;\nvLitB = litB.xyz;"] as const;
+const LIT_PARS = /* glsl */ `
+  uniform vec3 uRound[6];
+  uniform mat3 uToCar;
+  uniform float uShut;
+  varying vec3 vLitA;
+  varying vec3 vLitB;
+  // What reaches this point from each side: over what would, with nothing in the way.
+  vec3 gotP, gotN, bareP, bareN;
+  vec3 openSide(vec3 c) { vec3 k = max(vec3(0.0), c + ${OPEN_SIDE.wrap.toFixed(4)}) / ${(1 + OPEN_SIDE.wrap).toFixed(4)}; return ${OPEN_SIDE.most.toFixed(3)} * k * k; }
+  vec3 inCar(vec3 v) { return uToCar * inverseTransformDirection(v, viewMatrix); }
+  void reach(vec3 n, float sky) {
+    vec3 c = inCar(n);
+    bareP = openSide(c);
+    bareN = openSide(-c);
+    vec3 a = vLitA * vLitA / ${LIT_STEPS ** 2}.0, b = vLitB * vLitB / ${LIT_STEPS ** 2}.0;
+    gotP = mix(bareP * sky, vec3(a.x, a.z, b.y), uShut);
+    gotN = mix(bareN * sky, vec3(a.y, b.x, b.z), uShut);
+  }
+  vec3 roundLight() {
+    return uRound[0] * gotP.x + uRound[1] * gotN.x + uRound[2] * gotP.y + uRound[3] * gotN.y + uRound[4] * gotP.z + uRound[5] * gotN.z;
+  }
+  // How much of what comes from there gets here.
+  float held(vec3 way) {
+    vec3 d = inCar(way);
+    vec3 of = clamp(mix((gotN + 0.02) / (bareN + 0.02), (gotP + 0.02) / (bareP + 0.02), step(0.0, d)), 0.0, 1.0);
+    return dot(d * d, of);
+  }`;
+/** The light on the bodywork: the studio's as it was traced, and a lamp's only as far as it gets. Where a lamp throws a
+    shadow of its own, that says it sharper, and this only softens it. */
+const LIT_BEGIN = ShaderChunk.lights_fragment_begin
+  .replace("IncidentLight directLight;", "reach(normal, vColor.r);\nIncidentLight directLight;")
+  .replace("getPointLightInfo( pointLight, geometryPosition, directLight );", "getPointLightInfo( pointLight, geometryPosition, directLight );\ndirectLight.color *= held(directLight.direction);")
+  .replace("getSpotLightInfo( spotLight, geometryPosition, directLight );", "getSpotLightInfo( spotLight, geometryPosition, directLight );\n#if NUM_SPOT_LIGHT_SHADOWS > 0\ndirectLight.color *= mix(1.0, held(directLight.direction), 0.5);\n#else\ndirectLight.color *= held(directLight.direction);\n#endif");
+const LIT_MAPS = /* glsl */ `
+  #include <lights_fragment_maps>
+  iblIrradiance = PI * roundLight();`;
+const LIT_SHADE = /* glsl */ `
+  #include <aomap_fragment>
+  float seenSky = vColor.r;
+  float comes = held(reflect(-geometryViewDir, normal));
+  comes *= comes;
+  reflectedLight.indirectSpecular *= mix(0.03, 1.0, comes);
+  reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(0.55));`;
+
 /** Shades by the sky each point sees (the model's vertex colours), reflections included. */
 const SHADE = /* glsl */ `
   #include <aomap_fragment>
@@ -54,7 +104,7 @@ const SHADE = /* glsl */ `
   reflectedLight.directSpecular = min(reflectedLight.directSpecular * mix(0.25, 1.0, seenSky), vec3(0.55));`;
 const SHADE_COAT = /* glsl */ `
   #ifdef USE_CLEARCOAT
-    clearcoatSpecularIndirect *= mix(0.04, 1.0, seenSky);
+    clearcoatSpecularIndirect *= mix(0.03, 1.0, COMES);
     // A lamp is a point, and varnish would mirror it as one, bright enough to flare: the strips do the shining.
     clearcoatSpecularDirect *= 0.06;
   #endif`;
@@ -75,7 +125,7 @@ const SEEPS = /* glsl */ `
     float past = (facing + 0.55) / 1.55;
     float soft = max(0.0, past * past * step(0.0, past) - max(facing, 0.0));
     float through = pow(saturate(dot(v, -normalize(l.direction + 0.3 * n))), 2.5) * smoothstep(0.25, -0.35, facing);
-    return l.color * RECIPROCAL_PI * (1.7 * soft + 3.2 * thin * through);
+    return l.color * RECIPROCAL_PI * (0.45 * soft + 3.2 * thin * through);
   }`;
 const SEEPING = /* glsl */ `
   {
@@ -103,23 +153,50 @@ const SEEPING = /* glsl */ `
     reflectedLight.directDiffuse += inside / (1.0 + 1.4 * max(inside.r, max(inside.g, inside.b))) * flesh * uSeep * white * mix(0.25, 1.0, seenSky);
   }`;
 
+/** The light on a part, ready for its shader: the model's own, and where it has none, as good a guess. */
+function light(g: BufferGeometry): void {
+  const lots = [0, 1].map((k) => g.getAttribute(`_lit_${"ab"[k]}`) as BufferAttribute | undefined);
+  if (!lots[0]) {
+    const [n, sky] = [g.getAttribute("normal"), g.getAttribute("color")];
+    const to = [0, 1].map(() => new Uint8Array(4 * n.count));
+    for (let i = 0; i < n.count; i++) guessLight([n.getX(i), n.getY(i), n.getZ(i)], sky.getX(i)).forEach((v, k) => to[k].set(v, 4 * i));
+    to.forEach((v, k) => (lots[k] = new BufferAttribute(v, 4)));
+  }
+  lots.forEach((a, k) => g.setAttribute(`lit${"AB"[k]}`, a!).deleteAttribute(`_lit_${"ab"[k]}`));
+}
+
+/** A glint is as bright as this and no brighter: a pixel that catches a lamp head on would flare, and flicker as the car
+    turns. */
+const GLINTS = /* glsl */ `
+reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(4.0));
+#ifdef USE_CLEARCOAT
+clearcoatSpecularDirect = min(clearcoatSpecularDirect, vec3(5.0));
+#endif
+`;
+
 type Std = MeshStandardMaterial;
-function patch(m: Std, o: { body?: string; pars?: string; emissive?: string; place?: boolean; scan?: boolean; seeps?: boolean }) {
+function patch(m: Std, o: { body?: string; pars?: string; emissive?: string; place?: boolean; scan?: boolean; seeps?: boolean; wheel?: boolean }) {
   m.vertexColors = true;
   m.onBeforeCompile = (s) => {
     s.uniforms.uHue = HUE;
     s.uniforms.uHeat = HEAT;
     s.uniforms.uSeep = SEEP;
+    if (!o.wheel) {
+      Object.assign(s.uniforms, { uRound: ROUND, uToCar: TO_CAR, uShut: SHUT });
+      s.vertexShader = s.vertexShader.replace("#include <common>", LIT_VERT[0]).replace("#include <begin_vertex>", LIT_VERT[1]);
+    }
     if (o.scan) {
       s.uniforms.uScan = SCAN;
       s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying float vAcross;").replace("#include <project_vertex>", "#include <project_vertex>\nvAcross = (modelMatrix * vec4(transformed, 1.0)).x;");
     }
     if (o.place) s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 onCar;\nvarying vec3 vCar;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvCar = onCar;");
     s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", `#include <common>\nuniform vec3 uHue;\nuniform float uHeat;\n${o.place ? "varying vec3 vCar;" : ""}\n${o.scan ? "varying float vAcross;\nuniform vec2 uScan;" : ""}\n${o.pars ?? ""}`)
-      .replace("#include <color_fragment>", `#include <color_fragment>\n${o.body ?? ""}`)
+      .replace("#include <common>", `#include <common>\nuniform vec3 uHue;\nuniform float uHeat;\n${o.place ? "varying vec3 vCar;" : ""}\n${o.scan ? "varying float vAcross;\nuniform vec2 uScan;" : ""}\n${o.wheel ? "" : LIT_PARS}\n${o.pars ?? ""}`)
+      .replace("#include <color_fragment>", `${o.wheel ? "diffuseColor.rgb *= vColor.r;" : ""}\n${o.body ?? ""}`)
+      .replace("#include <lights_fragment_begin>", o.wheel ? "#include <lights_fragment_begin>" : LIT_BEGIN)
+      .replace("#include <lights_fragment_maps>", o.wheel ? "#include <lights_fragment_maps>" : LIT_MAPS)
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\n${o.emissive ?? ""}\n${o.scan ? SWEEP : ""}`)
-      .replace("#include <aomap_fragment>", SHADE + SHADE_COAT + (o.seeps ? SEEPING : ""));
+      .replace("#include <aomap_fragment>", (o.wheel ? SHADE : LIT_SHADE) + SHADE_COAT.replace("COMES", o.wheel ? "seenSky" : "comes") + (o.seeps ? SEEPING : "") + GLINTS);
     if (o.seeps) s.fragmentShader = s.fragmentShader.replace("#include <lights_physical_pars_fragment>", `#include <lights_physical_pars_fragment>\n${SEEPS}`);
   };
   m.customProgramCacheKey = () => m.name;
@@ -133,7 +210,7 @@ function materials(): Record<string, Std> {
     return m;
   };
   // A pearl: half of what it shows is its own white, and half the lights it stands among, which is what draws its shape.
-  const paint = new MeshPhysicalMaterial({ color: new Color("#d8d3c7"), roughness: 0.34, metalness: 0.5, clearcoat: 1, clearcoatRoughness: 0.045 });
+  const paint = new MeshPhysicalMaterial({ color: new Color("#b9b5ad"), roughness: 0.46, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03 });
   paint.name = "car:paint";
   patch(paint, {
     place: true,
@@ -170,6 +247,7 @@ function materials(): Record<string, Std> {
     carbon,
     // The compound's ring round the sidewall, in the chapter's colour.
     tyre: patch(std("tyre", "#1b1b1d", 0.78), {
+      wheel: true,
       place: true,
       body: /* glsl */ `
         float r = length(vCar.yz);
@@ -180,7 +258,7 @@ function materials(): Record<string, Std> {
         diffuseColor.rgb = mix(diffuseColor.rgb, uHue, band * 0.9);`,
       emissive: "totalEmissiveRadiance += uHue * band * 0.12;",
     }),
-    rim: patch(std("rim", "#8d8f94", 0.32, 1), {}),
+    rim: patch(std("rim", "#8d8f94", 0.32, 1), { wheel: true }),
     metal: patch(std("metal", "#6d6a66", 0.4, 1), {}),
     disc: patch(std("disc", "#26221f", 0.5, 0.6), { emissive: "totalEmissiveRadiance += vec3(3.2, 0.55, 0.06) * uHeat;" }),
     belt: patch(std("belt", "#26262a", 0.9), { body: "diffuseColor.rgb = mix(diffuseColor.rgb, uHue * 0.5, 0.6);" }),
@@ -207,11 +285,8 @@ export type Car = {
       `air`: how far it hangs in the air, 0–1. `hang`: how it floats, seen from `eye` at `time` (hover.ts).
       `nudged`: where the pointer has pushed one of its parts, or all of it ("car"), as the world's sides go (nudge.ts).
       `steer`: how far its front wheels are turned, in radians. `scan`: where the sheet of light stands, and how bright.
-      `seep`: how much light comes through its paint.
-      `flow`, `lit`: how bright each family of the lines of light along its body is, and each line; `tail`: how far from it
-      they go; `wind`: where the air takes them; `keep`: what they
-      leave to the words. */
-  set(o: { at: Vec3; turn: number; open: number; apart: Record<string, Place>; squat: number; sink?: number; air?: number; hang?: Hang; eye?: Vec3; time?: number; nudged?: (name: string) => Nudged | undefined; steer?: number; roll: number; hue: Vec3; heat: number; lamp: number; scan: [x: number, power: number]; flow: FlowLook; seep?: number; lit: ArrayLike<number>; tail: number; wind: Vec3; keep?: [left: number, foot: number] }): void;
+      `seep`: how much light comes through its paint. `round`: what each side of the studio gives off (lit.ts). */
+  set(o: { at: Vec3; turn: number; open: number; apart: Record<string, Place>; squat: number; sink?: number; air?: number; hang?: Hang; eye?: Vec3; time?: number; nudged?: (name: string) => Nudged | undefined; steer?: number; roll: number; hue: Vec3; heat: number; lamp: number; scan: [x: number, power: number]; seep?: number; round?: readonly Vec3[] }): void;
   /** The parts it is made of. */
   readonly parts: readonly string[];
   /** Where a part's middle is now, in the world. */
@@ -219,7 +294,7 @@ export type Car = {
 };
 
 /** Dresses the loaded model. */
-export function buildCar(model: Object3D, light = false): Car {
+export function buildCar(model: Object3D): Car {
   const group = new Group();
   group.name = "car";
   const mats = materials();
@@ -239,6 +314,10 @@ export function buildCar(model: Object3D, light = false): Car {
     const kind = o instanceof Mesh ? (String(o.userData.name ?? "").split(":")[1] ?? "").split(".")[0] : "";
     if (!(o instanceof Mesh) || !mats[kind]) return;
     o.material = mats[kind];
+    // Shadows fall from it, on itself, where the lamps throw any (rig.ts): from all of it but what is small, or inside.
+    o.castShadow = kind === "paint" || kind === "carbon" || kind === "tyre";
+    o.receiveShadow = true;
+    if (kind !== "tyre" && kind !== "rim") light(o.geometry);
     let part: Object3D = o;
     while (part.parent && part.parent !== model && !(part.name in OPEN || part.name === "tub" || part.name === "suspension")) part = part.parent;
     if (kind === "paint" || kind === "tyre") {
@@ -266,8 +345,6 @@ export function buildCar(model: Object3D, light = false): Car {
     if (name === "suspension") p.middle.set(0.42, 0.33, 1.5);
   }
   group.add(model);
-  const flow = buildFlow(light);
-  group.add(flow.mesh);
   const turn = new Quaternion();
   const spin = new Quaternion();
   const euler = new Euler();
@@ -276,6 +353,8 @@ export function buildCar(model: Object3D, light = false): Car {
   const level = new Quaternion();
   const AXLE = new Vector3(1, 0, 0);
   const UPRIGHT = new Vector3(0, 1, 0);
+  const axes = new Matrix4();
+  const basis: [Vector3, Vector3, Vector3] = [new Vector3(), new Vector3(), new Vector3()];
   return {
     group,
     parts: [...parts.keys()],
@@ -301,8 +380,12 @@ export function buildCar(model: Object3D, light = false): Car {
       HEAT.value = o.heat;
       SEEP.value = o.seep ?? 1;
       LAMP.value = o.lamp;
-      // The lines are the whole car's: they go out as it comes apart.
-      flow.set({ color: o.hue, look: o.flow, lit: o.lit, tail: o.tail, wind: o.wind, keep: o.keep, power: 1.15 * Math.max(0, 1 - 5 * o.open), time, run: o.roll * 0.33 });
+      SHUT.value = 1 - o.open;
+      if (o.round) {
+        axes.makeRotationFromQuaternion(group.quaternion).extractBasis(...basis);
+        TO_CAR.value.setFromMatrix4(axes).transpose();
+        turnedSides(o.round, basis.map((b) => b.toArray()) as unknown as [Vec3, Vec3, Vec3]).forEach((c, i) => ROUND.value[i].set(...c));
+      }
       let i = 0;
       for (const [name, p] of parts) {
         i++;

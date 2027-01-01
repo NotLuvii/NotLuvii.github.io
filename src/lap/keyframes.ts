@@ -34,6 +34,9 @@ function centripetal(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, s: number): V {
 const scalar = (p0: number, p1: number, p2: number, p3: number, s: number) =>
   0.5 * (2 * p1 + (p2 - p0) * s + (2 * p0 - 5 * p1 + 4 * p2 - p3) * s * s + (3 * p1 - p0 - 3 * p2 + p3) * s * s * s);
 
+/** Further off than this, in metres, a shot is taken through a long lens. */
+export const LONG = 9;
+
 /** A camera path through keyframes, sampled by lap progress. Progress maps piecewise-linearly onto the
     keyframes' `at` values, giving a fractional keyframe index; positions and look targets follow a
     centripetal Catmull-Rom curve through the keyframes, and fov and roll a scalar one, on that index.
@@ -47,6 +50,9 @@ export function createPath(frames: Keyframe[]): (t: number) => Pose {
   const num = (i: number, get: (k: Keyframe) => number) =>
     i < 0 ? 2 * get(frames[0]) - get(frames[1]) : i >= n ? 2 * get(frames[n - 1]) - get(frames[n - 2]) : get(frames[i]);
   const fov = (k: Keyframe) => k.fov;
+  const off = (k: Keyframe) => len(sub(k.look, k.pos));
+  /** Half the height of what a shot shows, where it looks, as a power of e. */
+  const shows = (k: Keyframe) => Math.log(off(k) * Math.tan((k.fov * Math.PI) / 360));
   const roll = (k: Keyframe) => k.roll ?? 0;
   const focus = (k: Keyframe) => k.focus ?? len(sub(k.look, k.pos));
   const deep = (k: Keyframe) => Math.max(focus(k), k.deep ?? 0);
@@ -59,10 +65,15 @@ export function createPath(frames: Keyframe[]): (t: number) => Pose {
     let i = 0;
     while (frames[i + 1].at <= t) i++;
     const s = (t - frames[i].at) / (frames[i + 1].at - frames[i].at);
+    const at = centripetal(pos(i - 1), pos(i), pos(i + 1), pos(i + 2), s);
+    const to = centripetal(look(i - 1), look(i), look(i + 1), look(i + 2), s);
+    const along = (get: (k: Keyframe) => number) => scalar(num(i - 1, get), num(i, get), num(i + 1, get), num(i + 2, get), s);
+    // To a place far off and back, the lens closes as the camera goes, so that what it looks at doesn't shrink and grow again.
+    const long = Math.max(off(frames[i]), off(frames[i + 1])) > LONG;
     return {
-      pos: centripetal(pos(i - 1), pos(i), pos(i + 1), pos(i + 2), s),
-      look: centripetal(look(i - 1), look(i), look(i + 1), look(i + 2), s),
-      fov: scalar(num(i - 1, fov), num(i, fov), num(i + 1, fov), num(i + 2, fov), s),
+      pos: at,
+      look: to,
+      fov: long ? (Math.atan(Math.exp(along(shows)) / len(sub(to, at))) * 360) / Math.PI : along(fov),
       roll: scalar(num(i - 1, roll), num(i, roll), num(i + 1, roll), num(i + 2, roll), s),
       focus: scalar(num(i - 1, focus), num(i, focus), num(i + 1, focus), num(i + 2, focus), s),
       deep: scalar(num(i - 1, deep), num(i, deep), num(i + 1, deep), num(i + 2, deep), s),

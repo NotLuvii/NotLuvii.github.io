@@ -2,13 +2,13 @@ import { chapterAt, screensAt, type StopId } from "../chapters";
 import { lap } from "../../content";
 import type { Catch } from "../set/bounce";
 
-/* How one section becomes the next. The car stands on the ground at the start and at the finish, and floats between
-   them, with nothing under it. Into the first sector and the paddock it drops: it falls through the dark, the lights
-   going up past it in the next colour, and is caught there, and bounces (set/bounce.ts); the grid's floor opens under it first. Through
+/* How one section becomes the next. The car stands on the ground at the start, in the pit lane and at the finish, and
+   floats everywhere else, with nothing under it. Into the first sector and the paddock it drops: it falls through the dark, the lights
+   going up past it in the next colour, and is caught there, and bounces (set/bounce.ts); what floor it stood on opens under it first. Through
    the three sectors it stays where its fall ended: the camera goes into it, and comes out of it in the next one's
    colour. Into the pit lane and out to the finish it goes on ahead, through a gate on the chapter line, where the
-   colour changes. Half way round the lap, as it comes to the pit lane, it goes up over the camera, and into its place
-   again; and on its way to the finish the road comes up to its wheels. The car stays at the middle of the world and the sets go by it. All of it follows the
+   colour changes. Half way round the lap, as it comes to the pit lane, it goes up over the camera, and comes down
+   on the ground there; and on its way to the finish the road comes up to its wheels. The car stays at the middle of the world and the sets go by it. All of it follows the
    scroll, so it plays as slowly or as fast as the visitor goes, either way, and no set is ever swapped in sight. */
 
 const ids = lap.stops.map((s) => s.id) as StopId[];
@@ -20,8 +20,9 @@ export const isDrop = (to: StopId) => DROPS.has(to);
 export const isStay = (to: StopId) => STAYS.has(to);
 const isDrive = (to: StopId) => !isDrop(to) && !isStay(to);
 
-/** Whether the car floats at a stop, with no ground under it: at all of them but the start and the finish. */
-export const isAfloat = (id: StopId) => id !== "grid" && id !== "contact";
+const STANDS = new Set<StopId>(["grid", "pit-lane", "contact"]);
+/** Whether the car floats at a stop, with no ground under it. */
+export const isAfloat = (id: StopId) => !STANDS.has(id);
 /** How far down the next ground is when it first shows, as the car leaves there, in metres. */
 const RISE = 2.4;
 /** Where it has stopped, in screens past its line. */
@@ -47,7 +48,21 @@ export const DEPTH = 60;
 const GO = -0.5;
 /** The leap over the camera, over the line into this stop: how high, in metres, and where, in screens past that line: its
     middle, and how far either side of it. */
-export const LEAP = { to: "pit-lane" as StopId, high: 0.95, at: 0.1, half: 0.2 };
+export const LEAP = { to: "pit-lane" as StopId, high: 0.95, at: 0.05, half: 0.2 };
+
+/** How far over its place the car is in its leap, and what is under it, `h` of the way through (-1 to 1). It eases up
+    from where it floats: there is no road to jump off. The pit lane's ground comes up under it meanwhile, and it comes down
+    on that as anything falls. */
+function leaping(h: number) {
+  const over = 1 - h * h;
+  return {
+    ...beneath(1 - smooth(clamp01((h + 0.85) / 1.35))),
+    lift: LEAP.high * (h < 0 ? over * over : over),
+    climb: h < 0 ? (-4 * h * over) / 1.54 : -h,
+    free: 1 - smooth(clamp01((h + 1) / 1.5)),
+    air: smooth(clamp01((1 - h) / 0.25)),
+  };
+}
 
 /** How far the car gets ahead of the camera as it lets go, in metres. */
 const LAG = 1.7;
@@ -99,7 +114,7 @@ const driven = (u: number) => u * u * u * (u * (6 * u - 15) + 10);
 /** The share fallen, `v` of the way through the fall: it gathers speed until GAINS of the way, and loses it again from
     BRAKES on, late, as it is caught. */
 const [GAINS, BRAKES] = [0.45, 0.62];
-/** Where it is caught, in screens past the line: in a fall, and in the leap, which is a smaller one. */
+/** Where it is caught, in screens past the line. */
 const CAUGHT = 0.28;
 const fallen = (v: number) => {
   const part = (w: number) => w * w * w * (1 - w / 2);
@@ -136,6 +151,10 @@ function nearest(t: number): { line: number; x: number } {
   return { line, x };
 }
 
+/** How far up the car is, 0–1, at a stop or on its way out of it to the next, `x` screens past that one's line: it stays up
+    where the next has no ground either, and until its leap. */
+const upAt = (id: StopId, next: StopId, x: () => number) => (!isAfloat(id) ? 0 : isAfloat(next) || next === LEAP.to ? 1 : aloft(x()));
+
 /** The passage at lap progress t. */
 export function passageAt(t: number): Passage {
   const { index } = chapterAt(t);
@@ -143,7 +162,7 @@ export function passageAt(t: number): Passage {
   const still = { flood: 0, push: 0, turn: 0, shade: 1, ground: 1, hole: 0, floor: 0, free: 0, air: 0, lift: 0, climb: 0, lag: 0, inside: 0, solid: 0, falls: false };
   if (line < 0 || Math.abs(x) >= REACH) {
     const id = ids[index];
-    const up = !isAfloat(id) ? 0 : isAfloat(ids[index + 1]) ? 1 : aloft(screensAt(t, index + 1));
+    const up = upAt(id, ids[index + 1], () => screensAt(t, index + 1));
     return { ...still, from: id, to: id, sets: [{ id, y: 0, z: 0 }], ...beneath(up) };
   }
   const [from, to] = [ids[line - 1], ids[line]];
@@ -190,14 +209,10 @@ export function passageAt(t: number): Passage {
   const u = (x / REACH + 1) / 2;
   const gone = APART * driven(u);
   const gate = APART / 2 - gone;
-  const up = !isAfloat(from) ? 0 : isAfloat(to) ? 1 : aloft(x);
-  const h = to === LEAP.to ? (x - LEAP.at) / LEAP.half : 1;
-  const leaps = Math.abs(h) < 1;
-  // It eases up from its place and back to it: there is no road to jump off.
-  const over = 1 - h * h;
+  const h = to === LEAP.to ? (x - LEAP.at) / LEAP.half : -1;
   return {
     ...still,
-    ...(leaps ? { lift: LEAP.high * over * over, climb: (-4 * h * over) / 1.54 } : {}),
+    ...(h <= -1 ? beneath(upAt(from, to, () => x)) : h < 1 ? leaping(h) : beneath(0)),
     flood: 16 * u * u * (1 - u) * (1 - u),
     push: (32 / 3.08) * u * (1 - u) * (1 - 2 * u),
     turn,
@@ -208,7 +223,6 @@ export function passageAt(t: number): Passage {
       { id: from, y: 0, z: -gone },
       { id: to, y: 0, z: APART - gone },
     ],
-    ...beneath(up),
     gate,
     solid: 1 - smooth(clamp01((Math.abs(gate) - CLEAR) / (LOST - CLEAR))),
   };
@@ -235,19 +249,18 @@ export function runAt(t: number): number {
     on a line where there is no floor. */
 export const plotAt = (t: number) => 17.3 * before(chapterAt(t).index + 1, isDrop);
 
-/** How far past its touchdown the car is, in screens, and at which chapter line: it has only one, as the road to the
-    finish comes up to its wheels. */
+/** How far past its touchdown the car is, in screens, and at which chapter line: as it comes down from its leap, and as
+    the road to the finish comes up to its wheels. */
 export function touchAt(t: number): { line: number | undefined; x: number } {
   const { line, x } = nearest(t);
   const down = line > 0 && isAfloat(ids[line - 1]) && !isAfloat(ids[line]);
-  return down ? { line, x: x - DOWN[1] } : { line: undefined, x };
+  return down ? { line, x: x - (ids[line] === LEAP.to ? LEAP.at + LEAP.half : DOWN[1]) } : { line: undefined, x };
 }
 
 /** How far past the place where it is caught in the air the car is, and how hard it is caught there. */
 export function catchAt(t: number): Catch {
   const { line, x } = nearest(t);
   if (line > 0 && isDrop(ids[line])) return { line, x: x - CAUGHT, size: 1 };
-  if (line > 0 && ids[line] === LEAP.to) return { line, x: x - LEAP.at - 0.6 * LEAP.half, size: 0.6 };
   return { line: undefined, x, size: 0 };
 }
 

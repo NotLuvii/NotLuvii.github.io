@@ -1,27 +1,23 @@
-import { type BufferAttribute, Color, Fog, Group, Matrix4, Mesh, MeshStandardMaterial, type Object3D, type PerspectiveCamera, Quaternion, type Scene, type Texture, Vector3, type WebGLRenderer } from "three";
+import { BackSide, type BufferAttribute, Color, DoubleSide, Fog, FrontSide, Group, type Material, Matrix4, Mesh, MeshDepthMaterial, MeshStandardMaterial, type Object3D, type PerspectiveCamera, Quaternion, type Scene, type Texture, Vector3, type WebGLRenderer } from "three";
 import { lap } from "../../content";
 import { chapterAt, screensAt, SPANS, type StopId } from "../chapters";
 import type { Vec3 } from "../keyframes";
-import { type Plume, plumesOf } from "../look/haze";
-import { catchAt, isAfloat, isStay, LEAP, passageAt, pastLine, plotAt, runAt, touchAt } from "../look/passage";
+import { type Plume, plumesOf, type Recording } from "../look/haze";
+import { catchAt, isStay, passageAt, pastLine, plotAt, runAt, touchAt } from "../look/passage";
 import { createSmokeDrift, type SmokeFrame } from "../look/smoke";
-import { rng } from "../random";
 import { isLight, type Tier } from "../tier";
-import { AIR, dissolve } from "./air";
+import { AIR, dissolve, standsBack } from "./air";
 import { buildGate, buildSet, CCTV, type SetProps } from "./build";
 import { buildCar, type Car, type Nudged, type Place } from "./car";
-import { createDeal } from "./deal";
 import { buildDust } from "./dust";
 import { buildFloor, type Floor } from "./floor";
-import { type FlowLook, LINES } from "./flow";
 import { createLaunch, heard, type Launch } from "./launch";
 import { hang, MIDDLE, overName, roam, roomFor, steer } from "./hover";
 import { bounced, createBounce } from "./bounce";
 import { createLanding, type Landing } from "./landing";
 import { createNudges, TO_SKILLS, TO_WORDS } from "./nudge";
-import type { Places } from "./places";
-import { buildRacingLine } from "./racing-line";
-import { buildRig, createStudios } from "./rig";
+import { sidesOf } from "./lit";
+import { buildRig, createStudios, type Studio } from "./rig";
 import { projectAt } from "../projects";
 import { carAt, laneLook, LOOKS, mixLook, PIT_LOOKS, type SetLook } from "./sets";
 import { buildRoom, ROOM } from "./room";
@@ -53,6 +49,8 @@ export type World = {
   readonly pushed: boolean;
   /** The hot air behind the car, as it was last set. */
   readonly haze: readonly Plume[];
+  /** The recording that hangs in the set, while there is one (look/haze.ts). */
+  readonly reading: Recording | undefined;
   /** The smoke round it, as it was last set; none where there is none to see. */
   readonly smoke: SmokeFrame | undefined;
   /** The floor's mirror, just before the scene draws. */
@@ -61,8 +59,6 @@ export type World = {
   car(model: Object3D, shadow: Texture | undefined, ready: (o: Object3D) => Promise<void>): Promise<void>;
   /** The vehicle counter's camera has, the same way. */
   camera(model: Object3D, ready: (o: Object3D) => Promise<void>): Promise<void>;
-  /** What is round the car for each project has, the same way. */
-  places(built: Places, ready: (o: Object3D) => Promise<void>): Promise<void>;
   /** The asphalt's grain has. */
   dress(maps: Parameters<Floor["dress"]>[0]): void;
   resize(width: number, height: number): void;
@@ -74,7 +70,7 @@ export type World = {
   /** After a lost GPU context: the studios' reflections are made again. */
   refresh(): void;
   /** What is on show (for the tests). */
-  state(): { stop: StopId; car: boolean; open: number; apart: string[]; studios: number; mirror: number; place: string | undefined };
+  state(): { stop: StopId; car: boolean; open: number; apart: string[]; studios: number; mirror: number };
   /** A car part's middle, in the world. */
   part(name: string): Vec3 | null;
 };
@@ -88,10 +84,8 @@ const CHANGE = 0.5;
 const ids = lap.stops.map((s) => s.id) as StopId[];
 /** How far a set stands out towards the camera from its middle, in metres. */
 const BEHIND = 4;
-/** And with a project's particles round it. */
-const PLACE = 24;
 /** How much of a push the whole car takes, which is heavier than any of its parts. */
-const WHOLE = 0.6;
+const WHOLE = 0.3;
 /** A wheel's radius, for how far it turns as the car rolls. */
 const WHEEL = 0.33;
 
@@ -150,17 +144,38 @@ function lookDown(model: Object3D): void {
   }
 }
 
+/** What the car's shadows are drawn with, one of each kind, so that their shader is made with the car's own: three.js makes
+    it by itself only as it first draws them, in a frame the visitor sees. They are never drawn, and are kept: once the last
+    that has a shader goes, so does the shader, and the shadows may not have been drawn yet. */
+function castsOf(car: Object3D): Group {
+  const casts = new Group();
+  const kinds = new Map<string, MeshDepthMaterial>();
+  car.traverse((o) => {
+    if (!(o instanceof Mesh) || !o.castShadow) return;
+    const { side, shadowSide } = o.material as Material;
+    // As three.js does: a surface casts its shadow from behind.
+    const from = shadowSide ?? (side === DoubleSide ? DoubleSide : side === BackSide ? FrontSide : BackSide);
+    const key = `${from} ${o.type} ${Object.keys(o.geometry.attributes)}`;
+    if (kinds.has(key)) return;
+    kinds.set(key, new MeshDepthMaterial({ side: from }));
+    casts.add(new Mesh(o.geometry, kinds.get(key)));
+  });
+  return casts;
+}
+
 export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): World {
   const group = new Group();
   group.name = "world";
   const floor = buildFloor(tier);
-  const rig = buildRig();
+  // Drawn once a frame, for the picture and what the floor mirrors alike (before).
+  renderer.shadowMap.enabled = !isLight(tier);
+  renderer.shadowMap.autoUpdate = false;
+  const rig = buildRig(!isLight(tier));
   const dust = buildDust(isLight(tier));
   const stream = buildStream(isLight(tier) ? 30 : 50);
-  const racing = buildRacingLine(isLight(tier));
   const gate = buildGate(isLight(tier));
   void document.fonts?.load(`800 40px "Archivo Variable"`).then(gate.paint);
-  group.add(floor.mesh, rig.group, dust.group, stream.mesh, racing.mesh, gate.group);
+  group.add(floor.mesh, rig.group, dust.group, stream.mesh, gate.group);
   const sets = new Map<StopId, SetProps>(ids.map((id) => [id, buildSet(id, isLight(tier))]));
   for (const [id, s] of sets) {
     s.group.name = `set:${id}`;
@@ -179,7 +194,6 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
   (scene.background as Color).set(0);
 
   let car: Car | undefined;
-  let places: Places | undefined;
   let showing: StopId = "grid";
   let open = 0;
   let apart: string[] = [];
@@ -189,12 +203,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
   let bounce = bounces.still();
   const landings = createLanding();
   let landing = landings.still(undefined, 0);
-  // How many lines the car has is another number on every visit, and in every section.
-  const deal = createDeal(LINES);
   const wake = createWake();
-  /** With time held still, the same ones each time. */
-  const dealt = new Map<StopId, Float32Array>();
-  const stillLines = (id: StopId) => dealt.get(id) ?? (dealt.set(id, createDeal(LINES, rng(11 + 7 * ids.indexOf(id))).lit), dealt.get(id)!);
   let clock = NaN;
   /** Which of the pit lane's projects lights it: between two while it changes. */
   let lane = 0;
@@ -226,11 +235,16 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
     turn.multiply(quarter.setFromAxisAngle(upward, n.turn[1])).multiply(quarter.setFromAxisAngle(into1, n.turn[2]));
     return { at: new Vector3().addScaledVector(right, across).addScaledVector(upward, n.at[1]), turn };
   };
+  /** What each side of a studio gives off, worked out once (lit.ts). */
+  const rounds = new Map<Studio, Vec3[]>();
+  const roundOf = (s: Studio) => rounds.get(s) ?? rounds.set(s, sidesOf(s)).get(s)!;
+  const times = (c: Vec3, k: number): Vec3 => [c[0] * k, c[1] * k, c[2] * k];
   let haze: Plume[] = [];
   const air_ = createSmokeDrift();
   let smoke: SmokeFrame | undefined;
   const screens = new Map(ids.map((id) => [id, group.getObjectByName(`screen:${id}`)] as const));
   const clear = { to: new Matrix4(), half: [0.5 * SHAPE, 0.5] as const };
+  let reading: Recording | undefined;
 
   return {
     group,
@@ -249,6 +263,9 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
     get haze() {
       return haze;
     },
+    get reading() {
+      return reading;
+    },
     get smoke() {
       return smoke;
     },
@@ -256,7 +273,6 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       const { index, local } = chapterAt(t);
       const id = ids[index];
       if (Number.isNaN(started)) started = time;
-      if (id !== showing) deal.again();
       showing = id;
       const way = passageAt(t);
       const run = runAt(t);
@@ -279,20 +295,17 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       const lit = 1 + (0.16 + 0.168 * launch.lit - 1) * finishing;
       const seen = way.shade;
       const hues = [lookOf(way.from).hue, lookOf(way.to).hue] as const;
-      floor.set(look.floor, run + plotAt(t), {
-        ground: way.ground,
-        hole: way.hole,
-        y: way.floor,
-        // The hole's edge glows in the colour it falls into.
-        rim: hues[1],
-      });
+      // The dark sets in as far behind the car, wherever the camera stands, on the ground as in the air.
+      const off = Math.hypot(...camera);
+      const back = standsBack(off);
       // Over the camera, the car is seen from under: the light of the road is on its floor.
       const under = Math.min(1, way.lift / 0.4);
       rig.set(under > 0 ? { ...look.rig, trail: { ...look.rig.trail, at: [0, 0.12, 0.9], power: look.rig.trail.power + 13 * under } } : look.rig, Math.max(seen, 0.6 * under), lit);
       scene.environment = studios.of(look.studio);
       scene.environmentIntensity = look.shine * seen;
-      [fog.near, fog.far] = look.fog;
-      AIR.uAir.value.set(...look.fog);
+      [fog.near, fog.far] = look.fog.map((v) => v + back);
+      AIR.uAir.value.set(fog.near, fog.far);
+      AIR.uBack.value = back;
       // The paddock's white comes up from below as the car falls into it, all of it by the line, where the dark
       // words come in; and it goes all at once as it drives out.
       const rising = way.falls && LOOKS[way.to].white > 0;
@@ -302,74 +315,58 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       for (const gone of shown) if (!way.sets.some((s) => s.id === gone)) sets.get(gone)!.group.visible = false;
       shown = way.sets.map((s) => s.id);
       let heat = 0;
-      let hush = 0;
-      let head = 0;
       let quiet = 0;
       for (const { id: which, y, z } of way.sets) {
         const set = sets.get(which)!;
         // One the fog hides whole isn't drawn (nor in the wet floor, which draws everything twice).
-        set.group.visible = Math.hypot(camera[0], y, camera[2] - z) < look.fog[1] + (places ? PLACE : BEHIND);
+        set.group.visible = Math.hypot(camera[0], y, camera[2] - z) < look.fog[1] + BEHIND;
         set.group.position.set(0, y, z);
         const into = screensAt(t, ids.indexOf(which));
         const left = SPANS[which] - into;
         const at = Math.min(1, Math.max(0, into / SPANS[which]));
-        const moment = { local: at, into, left, time, started: time - started, lit: launch.lit, aspect };
+        const moment = { local: at, into, left, time, started: time - started, lit: launch.lit, aspect, far: off };
         set.update(moment);
-        if (which === id) [head, heat, hush, quiet] = [set.head?.(moment) ?? 0, set.heat?.(moment) ?? 0, set.hush?.(moment) ?? 0, set.quiet?.(moment) ?? 0];
+        if (which === id) [heat, quiet] = [set.heat?.(moment) ?? 0, set.quiet?.(moment) ?? 0];
       }
       stream.set({ from: hues[0], to: hues[1], turn: way.turn, speed: way.flood, run, ...(way.falls ? { fall: way.sets[0].y } : {}) });
       for (const [i, w] of throughs) w.set(screensAt(t, i), ...hues, time);
       gate.set({ z: way.gate, solid: way.solid, to: way.to, turn: way.turn, from: hues[0], hue: hues[1], time });
-      // The air round the car, which its lines go by.
+      // A recording is bright, and is read over the floor: the wet mirrors little of it.
+      floor.set({ ...look.floor, shine: look.floor.shine * (1 - 0.8 * quiet), fade: [look.floor.fade[0] + back, look.floor.fade[1] + back] }, run + plotAt(t), {
+        ground: way.ground,
+        hole: way.hole,
+        y: way.floor,
+        // The hole's edge glows in the colour it falls into.
+        rim: hues[1],
+      });
+      // The air round the car, which takes its heat along.
       const turned = steer(face[0], camera) * (1 - way.flood) * Math.max(0, 1 - launch.gone);
       const air = windFor({ falls: way.falls, flood: way.flood, climb: way.climb + bounce.v / 3, steer: turned, speed: launch.speed });
       const wind = still || cut ? wake.put(air) : wake.step(air, dt);
-      deal.step(dt);
       const hueOf = (stop: StopId) => lookOf(stop === "paddock" ? "grid" : stop).hue;
       // In the paddock its line is the grid's red again.
       const line = hueOf(way.from).map((c, i) => c + (hueOf(way.to)[i] - c) * way.turn) as unknown as Vec3;
       const words = 1 - Math.min(1, way.flood * 4);
       // The words are at the left where the car is at the right, and else along the foot.
       const beside = Math.min(1, Math.max(0, shift / 0.2));
-      // Off the grid the line hangs down from the road the car was on; where there was none, it only trails.
-      const falling = way.falls && past < 0 && !isAfloat(way.from);
-      // At the foot both the line and the lights along the car give way; at the left the panel's own shade covers the thin ones.
       const foot = wide ? 0.8 * (1 - beside) * words : 0;
       const keep: [number, number] = wide ? [beside * words, foot] : [0, words];
-      places?.set({ t, time, dt: still || cut ? undefined : dt, head, keep, shade: seen * (1 - quiet) });
       // It blows the way the light on the car runs, harder behind a car that is launched.
-      dust.set({ ...look.dust, amount: look.dust.amount * (1 - 0.9 * quiet), gust: launch.speed / 45, ground: way.ground, time, dt: still ? undefined : cut ? 0 : dt, camera, height: renderer.domElement.height, run, keep });
+      dust.set({ ...look.dust, amount: look.dust.amount * (1 - quiet), gust: launch.speed / 45, ground: way.ground, time, dt: still ? undefined : cut ? 0 : dt, camera: camera.map((v) => v * (1 - back / off)) as unknown as Vec3, height: renderer.domElement.height, run, keep, beam: look.smoke.beams[0] });
       // It goes by as the car drives or falls, and thins out there, where the streaks of light are what is seen. By the
       // finish it is as bright as the start lights make it.
       const { wind: draught, beams, amount } = look.smoke;
       const drifting = [draught, way.falls ? way.sets[0].y : 0, run] as const;
       const drift = still ? air_.put(...drifting, time) : air_.step(...drifting, cut ? 0 : dt);
-      const hangs = amount * seen * (1 - 0.75 * way.flood) * (1 - 0.8 * quiet) * (0.25 + 0.75 * Math.min(1, lit)) * (1 - look.white) * (1 - way.inside);
+      const hangs = amount * seen * (1 - 0.75 * way.flood) * (1 - quiet) * (0.25 + 0.75 * Math.min(1, lit)) * (1 - look.white) * (1 - way.inside);
       const screen = screens.get(id);
       const read = screen?.parent?.visible && screen.parent.parent?.visible;
       if (read) {
         screen.updateWorldMatrix(true, false);
         clear.to.copy(screen.matrixWorld).invert();
       }
+      reading = read ? { at: screen.matrixWorld, half: clear.half } : undefined;
       smoke = hangs > 0.004 ? { amount: hangs, wind: draught, beams, color: look.hue, drift, keep, clear: read ? clear : undefined } : undefined;
-      racing.set({
-        color: line,
-        bends: look.bends,
-        fallen: falling ? way.sets[0].y : way.falls || way.free > 0 ? Infinity : 0,
-        up: Math.max(0, Math.min(1, wind[1])),
-        free: way.free,
-        dip: bounce.y,
-        time,
-        run,
-        gone: launch.gone,
-        // While the car floats it stays back, behind the car, the words and the skills' lines; as it drives it leads on.
-        // Before the leap it is most of what there is to see, and doesn't go dark with the rest.
-        power: look.line * (0.4 + 0.6 * Math.max(seen, way.to === LEAP.to ? way.flood : 0)) * lit * (1 - 0.86 * way.free * (1 - Math.min(1, Math.max(way.flood, Math.abs(shift) / 0.8)))) * (way.to === LEAP.to ? 1 + 0.9 * way.flood : 1),
-        solid: look.white,
-        ahead: 1 - Math.min(1, 1.6 * (way.falls ? way.flood : 0)),
-        lift: way.lift,
-        keep,
-      });
       if (car) {
         const p = carAt(id, local, time, launch);
         const moved: Record<string, Place> = {};
@@ -383,7 +380,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
         const { face: turnedTo, calm } = overName(face.map((f) => f * room) as unknown as Vec3, room, (1 - beside) * (1 - look.white));
         push(still ? 0 : way.free * calm, pointer, cut ? 0 : dt);
         apart = Object.keys(moved);
-        car.set({ at: [p.at[0], p.at[1] + way.lift, p.at[2]], turn: p.turn, open: p.open, apart: moved, squat: p.squat + way.push, sink: landing.sink, air: way.air, hang: bounced(hang(time, way.free, p.open, wide ? roomFor(turnedTo, p.open, guards) : turnedTo, calm * (wide ? 1 : 0.75)), bounce, roam(focus, 0, way.inside) * (1 - p.open)), eye: camera, time, nudged, steer: turned, scan: p.scan, roll: (p.drive + run) / WHEEL, hue: line, heat, lamp: p.lamp, seep: 1 - 0.7 * look.white, flow: look.flow.map((v) => v * (1 - hush)) as unknown as FlowLook, lit: still ? stillLines(id) : deal.lit, tail: look.tail + (5 - look.tail) * Math.min(1, way.flood * 1.5), wind, keep: [0, foot] });
+        car.set({ at: [p.at[0], p.at[1] + way.lift, p.at[2]], turn: p.turn, open: p.open, apart: moved, squat: p.squat + way.push, sink: landing.sink, air: way.air, hang: bounced(hang(time, way.free, p.open, wide ? roomFor(turnedTo, p.open, guards) : turnedTo, calm * (wide ? 1 : 0.75)), bounce, roam(focus, 0, way.inside) * (1 - p.open)), eye: camera, time, nudged, steer: turned, scan: p.scan, roll: (p.drive + run) / WHEEL, hue: line, heat, lamp: p.lamp, seep: 1 - 0.7 * look.white, round: roundOf(look.studio).map((c) => times(c, scene.environmentIntensity * look.soft)) });
         // What is drawn on it goes with it.
         for (const { id: which } of way.sets) sets.get(which)!.carry?.(car.group.position, car.group.quaternion);
         // Its engine runs, harder as it goes; not in the paddock, where it hangs in still, cool air.
@@ -395,13 +392,19 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       }
     },
     before(r, s, c) {
+      r.shadowMap.needsUpdate = !!car;
       if (look.floor.shine > 0) floor.reflect(r, s, c, [dust.group]);
     },
     async car(model, shadow, ready) {
-      const built = buildCar(model, isLight(tier));
+      const built = buildCar(model);
       built.group.visible = false;
       group.add(built.group);
-      await ready(built.group);
+      const shown = ready(built.group);
+      // three.js draws shadows without the scene's fog, which is part of a shader: with it, this would be another.
+      scene.fog = null;
+      const cast = ready(castsOf(built.group));
+      scene.fog = fog;
+      await Promise.all([shown, cast]);
       built.group.visible = true;
       car = built;
       if (shadow) (floor.mesh.userData.shadow as (t: Texture) => void)(shadow);
@@ -417,13 +420,6 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       mount?.add(model);
       await ready(model);
       model.visible = true;
-    },
-    async places(built, ready) {
-      for (const { stop, group: g } of built.all) {
-        sets.get(stop)!.group.add(g);
-        await ready(g);
-      }
-      places = built;
     },
     dress: floor.dress,
     resize(w, h) {
@@ -441,7 +437,7 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
     },
     ahead: () => studios.next([...ids.map((id) => LOOKS[id].studio), ...PIT_LOOKS.map((l) => l.studio)]),
     refresh: () => studios.clear(),
-    state: () => ({ stop: showing, car: !!car, open, apart, studios: studios.count(), mirror: floor.width(), place: places?.all.find((p) => p.group.visible)?.id }),
+    state: () => ({ stop: showing, car: !!car, open, apart, studios: studios.count(), mirror: floor.width() }),
     part(name) {
       if (!car) return null;
       const v = car.where(name);

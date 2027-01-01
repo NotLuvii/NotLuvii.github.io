@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { lap } from "../src/content";
 import { BEATS, chapterStart, globalT, screensAt, TOTAL_SPAN, type StopId } from "../src/lap/chapters";
-import { APART, DEPTH, isAfloat, isDrop, isStay, kmh, passageAt, REACH, runAt, touchAt } from "../src/lap/look/passage";
+import { APART, DEPTH, isAfloat, isDrop, isStay, kmh, LEAP, passageAt, REACH, runAt, touchAt } from "../src/lap/look/passage";
 import { LOOKS, mixLook } from "../src/lap/set/sets";
 import { standsAt } from "./lap-stands";
 
@@ -157,10 +157,13 @@ describe("the drive from one section to the next", () => {
   describe("the car afloat", () => {
     const [first, line] = [1, ids.length - 1];
 
-    it("has the ground under it at the start and at the finish, and nowhere else", () => {
-      expect(ids.filter((id) => !isAfloat(id))).toEqual(["grid", "contact"]);
+    it("has the ground under it at the start, in the pit lane and at the finish, and nowhere else", () => {
+      expect(ids.filter((id) => !isAfloat(id))).toEqual(["grid", "pit-lane", "contact"]);
+      const lane = ids.indexOf("pit-lane");
       const wrong = ts.filter((t) => {
         const p = passageAt(t);
+        // From the leap into the pit lane until its floor opens again.
+        if (screensAt(t, lane) > LEAP.at - LEAP.half && screensAt(t, lane + 1) < 0) return false;
         return t >= globalT(first, 0) && screensAt(t, line) <= -0.87 && (p.ground > 0 || p.hole > 0 || p.air < 0.99);
       });
       expect(wrong).toEqual([]);
@@ -173,12 +176,17 @@ describe("the drive from one section to the next", () => {
         for (let x = -1; x < 1; x += 0.01) {
           const q = passageAt(past(i, x));
           // Only a fall takes hold of it again: it noses down with it.
+          if (x >= LEAP.at - LEAP.half && ids[i] === "pit-lane") continue;
+          if (x < 0 && ids[i - 1] === "pit-lane") continue;
           if (!isDrop(ids[i])) expect(q.free, `${ids[i]} ${x.toFixed(2)}`).toBe(1);
           expect(q.air).toBe(1);
         }
       const paddock = ids.indexOf("paddock");
       expect(passageAt(past(paddock, 0)).free).toBe(0);
-      for (const x of [-0.7, 0.5]) expect(passageAt(past(paddock, x)).free).toBeCloseTo(1, 6);
+      expect(passageAt(past(paddock, 0.5)).free).toBeCloseTo(1, 6);
+      // It falls from the pit lane's ground, which opens under it.
+      expect(passageAt(past(paddock, -0.7))).toMatchObject({ free: 0, ground: 1 });
+      expect(passageAt(past(paddock, 0))).toMatchObject({ ground: 0 });
     });
 
     it("never lurches as it is let go of, or taken hold of", () => {
@@ -203,8 +211,8 @@ describe("the drive from one section to the next", () => {
       expect(was.solid).toBeLessThan(0.02);
     });
 
-    it("touches down once in the lap: there, as the ground has all of its weight", () => {
-      for (let i = 1; i < line; i++) for (const x of [-0.5, 0, 0.3, 0.6]) expect(touchAt(past(i, x)).line, `${ids[i]} ${x}`).toBeUndefined();
+    it("touches down twice in the lap: out of its leap, and there, as the ground has all of its weight", () => {
+      for (let i = 1; i < line; i++) if (ids[i] !== LEAP.to) for (const x of [-0.5, 0, 0.3, 0.6]) expect(touchAt(past(i, x)).line, `${ids[i]} ${x}`).toBeUndefined();
       const down = ts.find((t) => touchAt(t).line === line && touchAt(t).x >= 0)!;
       expect(passageAt(down)).toMatchObject({ ground: 1, floor: 0, free: 0 });
       expect(passageAt(down - 0.0006).ground).toBeLessThan(1);

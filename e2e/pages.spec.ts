@@ -1,5 +1,5 @@
 import { chromium, expect, type Page, test } from "@playwright/test";
-import { pose3, project, type Side } from "../src/lap/pages";
+import { css, pose3, project } from "../src/lap/pages";
 import { goTo, PANELS, revealed, running, settled } from "./lap-helpers";
 
 /* The words' pages in depth (src/lap/pages.ts), the liquid behind the pointer (src/lap/look/liquid.ts), and, in a browser
@@ -17,19 +17,17 @@ const page3 = (page: Page) =>
     return { transform: getComputedStyle(mover).transform, side: panel.dataset.side!, left: words.left, right: words.right, top: words.top, bottom: words.bottom, margin: document.querySelector(".wordmark")!.getBoundingClientRect().left, w: innerWidth, h: innerHeight };
   });
 
-test("a page of words stands turned in depth, on the header's margin, and all of it on the screen; on a phone it lies flat", async ({ page }) => {
+test("a page of words lies flat to be read, on the header's margin, and all of it on the screen, wherever the pointer is", async ({ page }) => {
   await page.goto(LAP);
   await running(page);
   for (const [stop, beat] of [["f1-simulator", 0], ["f1-simulator", 1], ["pit-lane", 1], ["paddock", 0]] as const) {
     await goTo(page, at(stop, beat));
     await revealed(page);
+    if (!isPhone(page)) await page.mouse.move(1200, 200);
+    await expect.poll(async () => (await page3(page)).transform, { message: stop }).toBe("none");
     const p = await page3(page);
-    if (isPhone(page)) {
-      expect(p.transform, stop).toBe("none");
-      continue;
-    }
-    expect(p.transform, stop).toMatch(/^matrix3d/);
-    if (p.side !== "right") expect(Math.abs(p.left - p.margin), `${stop} ${beat}`).toBeLessThan(12);
+    if (isPhone(page)) continue;
+    if (p.side !== "right") expect(Math.abs(p.left - p.margin), `${stop} ${beat}`).toBeLessThan(2);
     expect(p.left).toBeGreaterThan(8);
     expect(p.right).toBeLessThan(p.w - 8);
     expect(p.top).toBeGreaterThan(40);
@@ -54,27 +52,54 @@ test("on a phone a page comes from the depth along its margin: wherever the scro
   expect(flying).toBeGreaterThan(0);
 });
 
+test("while it is scrolled a page is turned towards the car, and it settles flat", async ({ page }) => {
+  test.skip(isPhone(page), "flat there");
+  await page.goto(LAP);
+  await running(page);
+  await goTo(page, at("f1-simulator", 1));
+  await revealed(page);
+  const seen = await page.evaluate(async () => {
+    const all: string[] = [];
+    const panel = document.querySelector<HTMLElement>(".panel[data-on]")!;
+    // By the clock, not so much a frame, and for ten frames at the least: a slow computer draws few. None counts for
+    // more than a tenth of a second, as in the lap.
+    const from = performance.now();
+    for (let now = from, was = from, n = 0; now - from < 500 || n < 10; was = now, n++) {
+      now = await new Promise<number>((r) => requestAnimationFrame(() => r(performance.now())));
+      scrollBy({ top: (0.6 * innerHeight * Math.min(100, now - was)) / 1000, behavior: "instant" });
+      all.push(getComputedStyle(panel.querySelector<HTMLElement>(".pane") ?? panel.querySelector<HTMLElement>(".page")!).transform);
+    }
+    return all;
+  });
+  expect(seen.some((t) => t.startsWith("matrix3d"))).toBe(true);
+  await expect.poll(async () => (await page3(page)).transform).toBe("none");
+});
+
 test("the browser puts a turned page where the numbers say it is", async ({ page }) => {
   test.skip(isPhone(page), "flat there");
   await page.goto(LAP);
   await running(page);
   await goTo(page, at("f1-simulator", 1));
   await revealed(page);
-  const seen = await page.evaluate(() => {
+  await expect.poll(async () => (await page3(page)).transform).toBe("none");
+  const pose = pose3("beside", { at: 1, way: 1, speed: 0.5, free: true });
+  const seen = await page.evaluate(({ origin, transform }) => {
     const el = document.querySelector<HTMLElement>(".panel[data-on] .title")!;
     const read = () => el.getBoundingClientRect().toJSON() as DOMRect;
+    const mover = el.closest<HTMLElement>(".pane") ?? el.closest<HTMLElement>(".page")!;
+    Object.assign(mover.style, { transformOrigin: origin, transform });
     const there = read();
     document.documentElement.dataset.flat = "";
     const flat = read();
     delete document.documentElement.dataset.flat;
     const panel = el.closest<HTMLElement>(".panel")!;
-    return { there, flat, side: panel.dataset.side, w: panel.clientWidth, h: panel.clientHeight };
-  });
-  const pose = pose3(seen.side as Side, { at: 1, way: 1, x: 0, y: 0, speed: 0, free: true });
+    return { there, flat, w: panel.clientWidth, h: panel.clientHeight };
+  }, { origin: `${pose.ox * 100}% ${pose.oy * 100}%`, transform: css(pose) });
   const put = (x: number, y: number) => project(pose, x, y, seen.w, seen.h);
   expect(put(seen.flat.left, seen.flat.top)[0]).toBeCloseTo(seen.there.left, 0);
   expect(put(seen.flat.right, seen.flat.top)[0]).toBeCloseTo(seen.there.right, 0);
-  expect(put(seen.flat.left, seen.flat.top)[1]).toBeCloseTo(seen.there.top, 0);
+  // Turned, one end of it stands higher than the other: which one, depends on whether it is over the middle of the screen.
+  expect(Math.min(put(seen.flat.left, seen.flat.top)[1], put(seen.flat.right, seen.flat.top)[1])).toBeCloseTo(seen.there.top, 0);
 });
 
 test("for someone who asks for less motion during their visit no page is turned, and there is no liquid", async ({ page }) => {

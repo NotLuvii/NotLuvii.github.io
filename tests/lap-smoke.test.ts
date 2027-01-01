@@ -10,15 +10,34 @@ const ids = lap.stops.map((s) => s.id) as StopId[];
 const dark = [...ids.filter((i) => i !== "paddock" && i !== "pit-lane").map((i) => [i, LOOKS[i]] as const), ...PIT_LOOKS.map((l, k) => [`pit ${k}`, l] as const)];
 
 describe("the smoke the light is seen in", () => {
-  it("hangs in every dark section, each lit from its own places, and never in the paddock", () => {
+  it("hangs in every dark section, each lit from its own place, and never in the paddock", () => {
     for (const [id, l] of dark) {
       expect(l.smoke.amount, id).toBeGreaterThan(0.4);
       expect(l.smoke.beams, id).toHaveLength(SMOKE.beams);
-      // From over the car, out of the picture: a beam that began in it would want a lamp to be seen there.
-      for (const b of l.smoke.beams) expect(b.at[1], id).toBeGreaterThanOrEqual(5);
+      // From over the car, out of the picture: a beam that began in it would want a lamp to be seen there. Where the start
+      // lights hang before the car, they are that lamp.
+      for (const b of l.smoke.beams) {
+        if (id === "grid" || id === "contact") expect(b.at[2], id).toBeGreaterThan(4);
+        else expect(b.at[1], id).toBeGreaterThanOrEqual(5);
+      }
     }
-    expect(new Set(dark.map(([, l]) => JSON.stringify(l.smoke.beams.map((b) => [b.at, b.to])))).size).toBe(dark.length);
+    // The grid and the finish are the same place, under the same start lights.
+    expect(LOOKS.contact.smoke.beams.map((b) => b.at)).toEqual(LOOKS.grid.smoke.beams.map((b) => b.at));
+    expect(new Set(dark.map(([, l]) => JSON.stringify(l.smoke.beams.map((b) => [b.at, b.to])))).size).toBe(dark.length - 1);
     expect(LOOKS.paddock.smoke.amount).toBe(0);
+  });
+
+  it("shows one lamp a section, that comes down on the car; two only where two laps are set side by side", () => {
+    for (const [id, l] of dark) {
+      const lit = l.smoke.beams.filter((b) => b.power > 0);
+      expect(lit, id).toHaveLength(id === "lap-delta" ? 2 : 1);
+      for (const b of lit) {
+        expect(Math.hypot(b.to[0], b.to[2]), id).toBeLessThan(0.5);
+        expect(b.to[1], id).toBeLessThan(1);
+        // In the section's colour, as everything else is that is lit there.
+        expect(b.color, id).toEqual(l.hue);
+      }
+    }
   });
 
   it("goes over from one section's to the next with the rest of the look", () => {

@@ -17,7 +17,7 @@ import { caScale, createComposite, LENS } from "./composite";
 import { ALL_FX, type FxName } from "./fx";
 import type { Grade } from "./grade";
 import type { Vec3 } from "../keyframes";
-import { hazeOn, type Plume } from "./haze";
+import { cornersOn, hazeOn, type Plume, type Recording } from "./haze";
 import { createLeavesPass, type LeavesPass, type Sheet } from "./leaves";
 import { fullScreenTriangle } from "./shaders";
 import { createLiquidPass, type Liquid } from "./liquid";
@@ -46,6 +46,8 @@ export type LookFrame = {
   hidden?: boolean;
   /** The hot air in the picture (haze.ts). */
   haze?: readonly Plume[];
+  /** The recording on show, which the hot air doesn't bend. */
+  reading?: Recording;
   /** The smoke round the car (smoke.ts): none where there is none to see. */
   smoke?: SmokeFrame;
 };
@@ -185,6 +187,9 @@ export function createPost(renderer: WebGLRenderer, tier: Tier, fx: readonly FxN
           u.uHazeFrom.value[i].copy(seen[i].from);
           u.uHazeTo.value[i].copy(seen[i].to);
         }
+        const corners = f.reading && cornersOn(f.reading, camera);
+        corners?.forEach((c, i) => u.uRead.value[i].copy(c));
+        u.uReads.value = corners ? 1 : 0;
       }
       if (bloom) u.tBloom.value = bloom.texture;
       u.uExposure.value = f.grade.exposure;

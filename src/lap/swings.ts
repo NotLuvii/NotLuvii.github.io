@@ -1,5 +1,5 @@
 import { chapterStart, TOTAL_SPAN } from "./chapters";
-import type { Pose, Vec3 } from "./keyframes";
+import { LONG, type Pose, type Vec3 } from "./keyframes";
 import { LINES, PATH, zoneAt } from "./path";
 
 /* In the sectors the car stays where it landed, and the camera moves in quick swings: as the scroll passes a line
@@ -20,6 +20,16 @@ const angle = (p: Vec3) => degrees(Math.atan2(p[0], p[2]));
 /** The way round the car from one place to another, in degrees, the shorter way. */
 export const turnBetween = (a: Vec3, b: Vec3) => ((((angle(b) - angle(a)) % 360) + 540) % 360) - 180;
 
+/** Nearer than this to the car's middle, in metres, a place is on no side of it. */
+const MIDST = 0.5;
+const off = (p: Vec3) => Math.hypot(p[0], p[2]);
+/** How far round the car a swing from one place to another goes, in degrees: not at all into its middle, or out of it. */
+export const swungBetween = (a: Vec3, b: Vec3) => (Math.min(off(a), off(b)) < MIDST ? 0 : turnBetween(a, b));
+
+const away = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+/** Half the height of what a shot shows, where it looks, in metres. */
+const shows = ({ pos, look, fov }: Pose) => away(pos, look) * Math.tan((fov * Math.PI) / 360);
+
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 const between = (x: number, a: number, b: number) => {
   const k = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -27,23 +37,34 @@ const between = (x: number, a: number, b: number) => {
 };
 
 /** The camera `k` of the way from one shot to another: round the car, and over what stands in its way. It keeps
-    its distance while it goes round, and comes in (or goes out) at the nearer end. */
+    its distance while it goes round, and comes in (or goes out) at the nearer end. Into the car's middle, and out of it,
+    it goes straight. */
 export function blend(a: Pose, b: Pose, k: number): Pose {
   if (k <= 0) return a;
   if (k >= 1) return b;
-  const [ra, rb] = [Math.hypot(a.pos[0], a.pos[2]), Math.hypot(b.pos[0], b.pos[2])];
-  const turn = turnBetween(a.pos, b.pos);
+  const [ra, rb] = [off(a.pos), off(b.pos)];
+  const turn = swungBetween(a.pos, b.pos);
+  const straight = Math.min(ra, rb) < MIDST;
   const [round, reach] = ra > rb ? [between(k, 0, 0.86), between(k, 0.3, 1)] : [between(k, 0.14, 1), between(k, 0, 0.7)];
-  const to = ((angle(a.pos) + turn * round) * Math.PI) / 180;
+  const from = angle(straight && ra < rb ? b.pos : a.pos);
+  const to = ((from + turn * round) * Math.PI) / 180;
   const r = lerp(ra, rb, reach);
   // Over the wings and the wheels, on a way round that passes close by them.
-  const over = Math.min(1, Math.abs(turn) / 90) * 0.55 * Math.sin(Math.PI * k);
+  const over = (straight ? 1 : Math.min(1, Math.abs(turn) / 90)) * 0.55 * Math.sin(Math.PI * k);
   const look = between(k, 0, 1);
+  // The nearer end is a little to one side of the straight way: that much is made up as it goes.
+  const aside = (p: Vec3, far: number, share: number, i: 0 | 2) => (straight ? (p[i] - far * (i ? Math.cos(to) : Math.sin(to))) * share : 0);
+  const [x, z] = ([0, 2] as const).map((i) => aside(a.pos, ra, 1 - look, i) + aside(b.pos, rb, look, i));
+  // To the whole car, far off through a long lens, and back: the car grows or shrinks all the way there, as if the lens and
+  // the camera were one.
+  const pos: Vec3 = [r * Math.sin(to) + x, lerp(a.pos[1], b.pos[1], look) + over, r * Math.cos(to) + z];
   const mix = (x: Vec3, y: Vec3): Vec3 => [lerp(x[0], y[0], look), lerp(x[1], y[1], look), lerp(x[2], y[2], look)];
+  const aim = mix(a.look, b.look);
+  const lens = Math.max(ra, rb) > LONG ? 2 * degrees(Math.atan(Math.exp(lerp(Math.log(shows(a)), Math.log(shows(b)), look)) / away(pos, aim))) : lerp(a.fov, b.fov, look);
   return {
-    pos: [r * Math.sin(to), lerp(a.pos[1], b.pos[1], look) + over, r * Math.cos(to)],
-    look: mix(a.look, b.look),
-    fov: lerp(a.fov, b.fov, look),
+    pos,
+    look: aim,
+    fov: lens,
     roll: lerp(a.roll, b.roll, look),
     focus: lerp(a.focus, b.focus, look),
     deep: lerp(a.deep, b.deep, look),
@@ -111,7 +132,7 @@ export function createSwings(): Swings {
       if (zone !== was) {
         from = pose;
         age = 0;
-        turn = turnBetween(from.pos, PATH(seen).pos);
+        turn = swungBetween(from.pos, PATH(seen).pos);
       } else age += Math.min(Math.max(dt, 0), 0.1);
       pose = age < SWING ? blend(from, PATH(seen), age / SWING) : PATH(seen);
     },

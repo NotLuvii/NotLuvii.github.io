@@ -1,9 +1,10 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { lap, pit, roles } from "../src/content";
 import { beatAt, BEATS, chapterStart, SPANS, TOTAL_SPAN, type StopId } from "../src/lap/chapters";
 import { passageAt, TOP } from "../src/lap/look/passage";
 import { projectAt } from "../src/lap/projects";
+import { OVER } from "../src/lap/set/led";
 import { carAt, during, laneLook, lightsLit, LOOKS, PIT_HUES, PIT_LOOKS } from "../src/lap/set/sets";
 
 const ids = lap.stops.map((s) => s.id) as StopId[];
@@ -70,10 +71,9 @@ describe("the sets", () => {
   it("each stands on black, its colour only in its lights, but for the paddock, which is white", () => {
     expect(Object.keys(LOOKS).sort()).toEqual([...ids].sort());
     for (const id of ids) {
-      const { floor, studio, white, flow } = LOOKS[id];
+      const { floor, studio, white } = LOOKS[id];
       expect(white, id).toBe(id === "paddock" ? 1 : 0);
       // The light along the car is added to the picture: on white there would be nothing to see.
-      expect(flow.some((v) => v > 0), id).toBe(id !== "paddock");
       if (id === "paddock") continue;
       // What is behind and under the car has no colour of its own, and next to no light.
       for (const c of [floor.color, studio.wall]) {
@@ -83,6 +83,13 @@ describe("the sets", () => {
     }
   });
 
+  it("no line, particle or lamp is drawn over a recording: it comes after them all", () => {
+    const dir = new URL("../src/lap/set/", import.meta.url);
+    const orders = readdirSync(dir).flatMap((f) => [...readFileSync(new URL(f, dir), "utf8").matchAll(/renderOrder = (-?\d+)/g)].map((m) => [f, Number(m[1])] as const));
+    expect(orders.length).toBeGreaterThan(6);
+    // But the insides of the car, which the camera flies through, where there is none.
+    for (const [f, order] of orders) if (f !== "through.ts") expect(order, f).toBeLessThan(OVER);
+  });
   it("what is drawn on a part comes with the camera's swing to it, and goes before the car does", () => {
     expect([during(1.3, 1.4, 2), during(1.5, 1.4, 2), during(2, 1.4, 0.6)]).toEqual([0, 1, 0]);
   });

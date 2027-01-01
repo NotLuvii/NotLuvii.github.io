@@ -25,7 +25,7 @@ import { wallAt } from "../set/wall";
 import { SONG } from "../sound/song";
 import { mountSound } from "../sound/switch";
 import { createStage, type Stage } from "../stage";
-import { chooseTier, isLight, keepTier, keptTier, visit } from "../tier";
+import { chooseTier, keepTier, keptTier, visit } from "../tier";
 import { createWatchdog } from "../watchdog";
 import { beatsOf, indexOf, PROJECTS, viewOf, worldOf } from "./beats";
 import { createReelStage, reelAt } from "./reel";
@@ -229,10 +229,6 @@ function boot() {
           stage.stale = true;
         })
         .catch((e: unknown) => console.warn("The screen didn't load, so it stays dark.", e));
-      void import("../set/places")
-        .then(({ buildPlaces }) => world.places(buildPlaces(isLight(tier)), stage.compile))
-        .then(() => void (stage.stale = true))
-        .catch((e: unknown) => console.warn("The project's place didn't load, so the car stands in the dark.", e));
     });
   };
   canvas.addEventListener("webglcontextrestored", () => {
@@ -348,7 +344,7 @@ function boot() {
     }
     const scroll = scrollOf(u);
     panels.update(scroll, false);
-    pages.step(scroll / innerHeight, flags.still ? 0 : sway.x, flags.still ? 0 : sway.y, jumped || first ? 0 : dt);
+    pages.step(scroll / innerHeight, jumped || first ? 0 : dt);
     parts.forEach(([a, b], i) => {
       const f = Math.round(Math.min(1, Math.max(0, (u - a) / (b - a))) * 100) / 100;
       if (f !== filled[i]) links[i].style.setProperty("--driven", String((filled[i] = f)));
@@ -396,6 +392,7 @@ function boot() {
         liquid,
         cover: [0, 0, 0, 0],
         haze: world.haze,
+        reading: world.reading,
         smoke: world.smoke,
       });
       updatePins(stage.camera, world, canvas);

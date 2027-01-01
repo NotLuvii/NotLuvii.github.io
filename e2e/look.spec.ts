@@ -287,20 +287,27 @@ test.describe("the look", () => {
     expect(await restingChange(page, 500)).toBe(0);
   });
 
-  test("the smoke and the lights round the car move while nobody scrolls", async ({ page }) => {
+  test("the lamp's beam and the car move while nobody scrolls, and the beam alone where the car stands", async ({ page }) => {
     test.slow();
     /** The picture's brightness at each project's name, by the lap's clock. The camera holds still: only what runs by
-        that clock can differ. No passes, so no grain. */
+        that clock can differ. No grain. */
     const at = async (time: number) => {
-      await open(page, `&q=low&fx=none&time=${time}`);
+      await open(page, `&q=low&fx=tone,smoke&time=${time}`);
+      await expect.poll(async () => (await look(page)).passes, { timeout: 90_000 }).toContain("smoke");
       const seen: Record<string, number[]> = {};
       for (const stop of ["f1-simulator", "lap-delta", "pit-lane"]) {
         await goTo(page, PANELS.find((p) => p.stop === stop)!.t);
         seen[stop] = await page.evaluate(
           () =>
             new Promise<number[]>((resolve) => {
+              const drawn = window.__lap!.frames;
               window.__lap!.redraw();
-              requestAnimationFrame(() => {
+              requestAnimationFrame(function read() {
+                // Only in a frame the lap has drawn: before it does, the canvas is empty.
+                if (window.__lap!.frames === drawn) {
+                  window.__lap!.redraw();
+                  return requestAnimationFrame(read);
+                }
                 const gl = document.getElementById("gl") as HTMLCanvasElement;
                 const c = document.createElement("canvas");
                 [c.width, c.height] = [480, Math.round((480 * gl.height) / gl.width)];
@@ -314,7 +321,7 @@ test.describe("the look", () => {
       }
       return seen;
     };
-    const [a, b] = [await at(10), await at(11)];
+    const [a, b] = [await at(10), await at(14)];
     for (const stop of Object.keys(a)) {
       // By more than a tenth of the scale, where it can't be missed.
       const share = a[stop].filter((v, i) => Math.abs(v - b[stop][i]) > 25).length / a[stop].length;

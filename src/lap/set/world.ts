@@ -276,7 +276,10 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       const lit = 1 + (0.16 + 0.168 * launch.lit - 1) * finishing;
       const seen = way.shade;
       const hues = [lookOf(way.from).hue, lookOf(way.to).hue] as const;
-      floor.set(look.floor, run + plotAt(t), {
+      // The dark sets in as far behind the car, wherever the camera stands, on the ground as in the air.
+      const off = Math.hypot(...camera);
+      const back = standsBack(off);
+      floor.set({ ...look.floor, fade: [look.floor.fade[0] + back, look.floor.fade[1] + back] }, run + plotAt(t), {
         ground: way.ground,
         hole: way.hole,
         y: way.floor,
@@ -288,9 +291,6 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       rig.set(under > 0 ? { ...look.rig, trail: { ...look.rig.trail, at: [0, 0.12, 0.9], power: look.rig.trail.power + 13 * under } } : look.rig, Math.max(seen, 0.6 * under), lit);
       scene.environment = studios.of(look.studio);
       scene.environmentIntensity = look.shine * seen;
-      // The dark sets in as far behind the car, wherever the camera stands.
-      const off = Math.hypot(...camera);
-      const back = standsBack(off);
       [fog.near, fog.far] = look.fog.map((v) => v + back);
       AIR.uAir.value.set(fog.near, fog.far);
       AIR.uBack.value = back;

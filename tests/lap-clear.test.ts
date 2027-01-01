@@ -7,6 +7,7 @@ import { lap, pit } from "../src/content";
 import { BEATS, globalT, PANEL, panelFrom, SPANS, type StopId } from "../src/lap/chapters";
 import { frameFov, frameShift, PHI } from "../src/lap/framing";
 import type { Vec3 } from "../src/lap/keyframes";
+import { isAfloat } from "../src/lap/look/passage";
 import { shown } from "../src/lap/panels";
 import { PATH } from "../src/lap/path";
 import { away, SPOTS } from "../src/lap/set/car";
@@ -75,6 +76,8 @@ const SCREENS: [string, number][] = [
 
 describe("a project", () => {
   const all = PROJECTS.flatMap((p) => SCREENS.map(([name, aspect]) => [`${p.stop} at ${p.from.toFixed(1)}`, name, aspect, p] as const));
+  /** In the pit lane it stands on the ground. */
+  const afloat = all.filter(([, , , p]) => isAfloat(p.stop));
   it.each(all)("%s, on a %s screen: the whole car, large, in the middle, over its name", (_, __, aspect, { stop, from: start, name, opens }) => {
     for (let s = opens; s < name; s += 0.05) {
       const { from, to, foot, head } = ends(stop, (start + s) / SPANS[stop], aspect);
@@ -110,7 +113,7 @@ describe("a project", () => {
   });
 
   // The names' first line starts at 0.67 of the way down, at their longest (e2e/lap.spec.ts).
-  it.each(all)("%s, on a %s screen: it floats clear of its name, and stays in the picture, wherever the pointer is", (_, __, aspect, { stop, from: start, name, opens }) => {
+  it.each(afloat)("%s, on a %s screen: it floats clear of its name, and stays in the picture, wherever the pointer is", (_, __, aspect, { stop, from: start, name, opens }) => {
     const [f, t, h, b] = [[1], [0], [1], [0]];
     for (let s = opens; s < name; s += 0.15)
       for (const px of [-1, 0, 1])
@@ -130,7 +133,7 @@ describe("a project", () => {
     expect(Math.max(...b), where).toBeLessThan(0.725);
   });
 
-  it.each(all)("%s, on a %s screen: its part stays put close up, however the car floats", (_, __, aspect, { stop, from: start, name, part }) => {
+  it.each(afloat)("%s, on a %s screen: its part stays put close up, however the car floats", (_, __, aspect, { stop, from: start, name, part }) => {
     for (const s of [name + 0.1, name + 0.6]) {
       const at = globalT(order.indexOf(stop), (start + s) / SPANS[stop]);
       const pose = PATH(at);

@@ -38,11 +38,12 @@ There are two pages, and each links to the other:
 - **Projects, then experience.** The lap has two halves, and says which it is in: each one's name fills the screen as
   the car falls into it, then goes up beside the wordmark (`src/lap/acts.ts`), and the strip along the foot groups its
   bars the same way. Every project opens with its number, its name and what kind of thing it is.
-- **The car floats.** From the drop to the finish there is no ground: the car hangs weightless in the dark, bobs,
+- **The car floats.** Through the three sectors and the paddock there is no ground: the car hangs weightless, bobs,
   sways and rolls a little, and turns a little to the mouse (`src/lap/set/hover.ts`). Seen whole it has all its room; over a project's name it tips less, so as
   to stay off the words; close up it is almost still, so that a part stays under what is drawn on it
-  (`tests/lap-clear.test.ts`). What is drawn on it goes with it. It stands on its wheels twice: on the grid, and at the
-  finish, where it comes down, sinks on its suspension and launches.
+  (`tests/lap-clear.test.ts`). What is drawn on it goes with it. It stands on its wheels three times: on the grid; in
+  the pit lane, where it lands out of its leap on a wet, black floor; and at the finish, where it comes down, sinks on
+  its suspension and launches.
 - **The car stays, the camera swings.** Through the three sectors the car hangs where it came to a stop. Each opens on the
   whole of it over the project's name; one scroll on, the camera swings round it in under half a second, however fast
   the page is scrolled, to the part that does what the project does, close up (`src/lap/swings.ts`). The name
@@ -78,11 +79,11 @@ There are two pages, and each links to the other:
   the model (`art/car.py`, `src/lap/set/lit.ts`): real path tracing, without its cost on the page. The lamp over it
   throws the car's shadows on itself, on the medium and high tiers.
 - **A leap, half way round.** On the way to the pit lane the camera runs on ahead and below, and the car leaps over it
-  and settles in front of it (`LEAP` in `src/lap/look/passage.ts`).
+  and lands on its wheels in front of it (`LEAP` in `src/lap/look/passage.ts`).
 - **Few words.** Beside the car each project has about fifteen words; all of what it does, and its limits, are a button away.
 - **The car drops, or drives, between chapters.** Into the first sector the floor opens and the car falls, light streaming
   up past it, until it is caught in the air as by a trampoline: it goes on down past its place, comes back up over it,
-  and bounces until it hangs there (`src/lap/set/bounce.ts`); into the paddock it falls again. A pointer going by pushes it, or in
+  and bounces until it hangs there (`src/lap/set/bounce.ts`); into the paddock it falls again, as the pit lane's floor opens. A pointer going by pushes it, or in
   the paddock the loose part it passes, which floats back (`src/lap/set/nudge.ts`). Into the pit lane and out to the
   finish it drives, with streaks of light beside it, under a gate of light that names the next stop. At the finish the
   ground comes up to its wheels (`src/lap/set/landing.ts`), and where it stands its front wheels steer to the mouse. All of

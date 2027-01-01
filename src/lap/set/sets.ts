@@ -108,7 +108,7 @@ function dark(hue: Vec3, o: { key?: Vec3; edge: Vec3; lamp: Vec3; wet: number; g
     the second from over it, evenly, as a page is on a light table, over a floor like a mirror; the last from behind, so that it is mostly edges. */
 export const PIT_LOOKS: SetLook[] = [
   dark(PIT_HUES[0], { key: [3, 6, 4], edge: [-4, 4, -5.5], lamp: [-1.2, 8, -5.7], wet: 0.95, dust: { amount: 1.5, fall: 0.03, wind: 0.15, sway: 1.1, flicker: 0.5 }, smoke: { wind: [0.12, 0.03, 0.15] } }),
-  dark(PIT_HUES[1], { key: [1, 7, 0.5], edge: [4.5, 5, -3], lamp: [0.3, 8, -5.9], wet: 1.6, ground: 0.006, dust: { amount: 0.8, fall: 0.35, wind: 0.05, sway: 0.1 }, smoke: { wind: [0.04, -0.12, 0.05] } }),
+  dark(PIT_HUES[1], { key: [1, 7, 0.5], edge: [4.5, 5, -3], lamp: [0.3, 8, -5.9], wet: 1.3, ground: 0.014, dust: { amount: 0.8, fall: 0.35, wind: 0.05, sway: 0.1 }, smoke: { wind: [0.04, -0.12, 0.05] } }),
   dark(PIT_HUES[2], { key: [-2, 5, -4], edge: [3.4, 3.2, 6], lamp: [-5.1, 8, 2.8], wet: 0.7, dust: { amount: 1.2, fall: 0, wind: 0.6, sway: 0.7, flicker: 0.3 }, smoke: { wind: [0, 0, 0.6] } }),
 ];
 /** The pit lane's look `k` projects in: between two while the camera swings from one to the next. */

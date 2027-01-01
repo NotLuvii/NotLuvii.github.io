@@ -72,13 +72,12 @@ describe("the car caught in the air", () => {
     expect(bounced(h as never, s, 0).shift[1]).toBeCloseTo(0.1, 6);
   });
 
-  it("comes at the end of both falls and of the leap, which is a smaller one", () => {
+  it("comes at the end of both falls, and not of the leap, which ends on the ground", () => {
     const order = lap.stops.map((s) => s.id) as StopId[];
     const met = order.flatMap((id, i) => {
       const xs = Array.from({ length: 300 }, (_, k) => catchAt(globalT(i, (k / 300) * Math.min(1, 1 / SPANS[id]))));
       return xs.some((a, k) => k > 0 && a.line === i && xs[k - 1].x < 0 && a.x >= 0) ? [[id, xs.at(-1)!.size]] : [];
     });
-    expect(met.map((m) => m[0])).toEqual(["f1-simulator", "pit-lane", "paddock"]);
-    expect(met[1][1]).toBeLessThan(met[0][1] as number);
+    expect(met.map((m) => m[0])).toEqual(["f1-simulator", "paddock"]);
   });
 });

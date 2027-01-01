@@ -1,4 +1,4 @@
-/* The car's touchdown, as the road to the finish comes up to it. The road follows the scroll, but what hits the ground
+/* The car's touchdown: on the pit lane, out of its leap, and as the road to the finish comes up to it. The road follows the scroll, but what hits the ground
    doesn't wait for a hand: from the moment it is down, the body sinks on its suspension and settles in its own time,
    as the finish's launch goes in its. */
 

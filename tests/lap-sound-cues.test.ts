@@ -47,7 +47,7 @@ describe("the lap's moments, between two points of it", () => {
     for (const [a, b] of [[at(0, 0.4), at(0, 0.1)], [at(0, 0.1), at(3)], [at(3), at(1)], [at(2), at(2)]]) expect(finishCues(a, b)).toEqual([]);
   });
 
-  it("the car sounds as it is caught in the air: from the drop into the first sector and the leap into the pit lane, on the way forward only", () => {
+  it("the car sounds as it comes down: from the drop into the first sector, where it is caught in the air, and from the leap onto the pit lane, on the way forward only", () => {
     const caught = (a: number, b: number, steps = 4000) => {
       const at: string[] = [];
       for (let k = 1; k <= steps; k++) {

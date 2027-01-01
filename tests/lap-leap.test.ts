@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { lap } from "../src/content";
 import { chapterStart, TOTAL_SPAN, type StopId } from "../src/lap/chapters";
-import { LEAP, passageAt, touchAt } from "../src/lap/look/passage";
+import { catchAt, LEAP, passageAt, touchAt } from "../src/lap/look/passage";
 import { PATH } from "../src/lap/path";
 
 const ids = lap.stops.map((s) => s.id) as StopId[];
@@ -25,8 +25,9 @@ describe("the leap, half way round the lap", () => {
     const climbs = Array.from({ length: 101 }, (_, i) => passageAt(past(UP + (i / 100) * (DOWN - UP))).climb);
     expect(Math.max(...climbs)).toBeGreaterThan(0.95);
     expect(Math.min(...climbs)).toBeLessThan(-0.95);
-    // There is no road to jump off or to come down on: it eases up, and back into its place.
-    for (const at of [0, 1, -2, -1]) expect(Math.abs(climbs.at(at)!)).toBeLessThan(0.2);
+    // There is no road to jump off: it eases up. It comes down on one as anything falls, fastest at the last.
+    for (const at of [0, 1]) expect(Math.abs(climbs.at(at)!)).toBeLessThan(0.2);
+    expect(climbs.at(-2)!).toBeLessThan(-0.9);
     for (const id of ids) if (id !== LEAP.to) expect(passageAt(chapterStart(ids.indexOf(id)) + LEAP.at / (TOTAL_SPAN - 1)).lift).toBe(0);
   });
   it("goes over the camera, which it never touches", () => {
@@ -45,10 +46,24 @@ describe("the leap, half way round the lap", () => {
     }
     expect([ahead, behind, over]).toEqual([true, true, true]);
   });
-  it("lands nowhere: there is no road under it", () => {
-    for (let x = -0.7; x < 0.9; x += 0.01) {
-      expect(passageAt(past(x)).ground).toBe(0);
-      expect(touchAt(past(x)).line).toBeUndefined();
+  it("lands on the pit lane, whose ground has come up under it by then", () => {
+    let was = passageAt(past(-0.7));
+    for (let x = -0.7; x < 0.9; x += 0.005) {
+      const p = passageAt(past(x));
+      if (x < UP) expect([p.ground, p.air, p.free]).toEqual([0, 1, 1]);
+      if (x >= DOWN) expect(p).toMatchObject({ ground: 1, floor: 0, air: 0, free: 0, lift: 0 });
+      // It only rises, and never to the wheels before they are down.
+      expect(p.floor && p.floor - was.floor).toBeLessThan(0.1);
+      if (was.ground > 0) expect(p.floor).toBeGreaterThanOrEqual(was.floor);
+      expect(p.lift - p.floor >= 0).toBe(true);
+      // The camera, low on the road, is never under it.
+      if (p.ground > 0) expect(PATH(past(x)).pos[1]).toBeGreaterThan(p.floor + 0.1);
+      was = p;
     }
+    expect(touchAt(past(DOWN - 0.01))).toMatchObject({ line: LINE });
+    expect(touchAt(past(DOWN - 0.01)).x).toBeLessThan(0);
+    expect(touchAt(past(DOWN + 0.01)).x).toBeGreaterThan(0);
+    // On its suspension, and not as it is caught in the air.
+    for (let x = -0.6; x < 0.6; x += 0.05) expect(catchAt(past(x)).line).toBeUndefined();
   });
 });

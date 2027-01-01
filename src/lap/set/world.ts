@@ -1,4 +1,4 @@
-import { type BufferAttribute, Color, Fog, Group, Matrix4, Mesh, MeshStandardMaterial, type Object3D, type PerspectiveCamera, Quaternion, type Scene, type Texture, Vector3, type WebGLRenderer } from "three";
+import { BackSide, type BufferAttribute, Color, DoubleSide, Fog, FrontSide, Group, type Material, Matrix4, Mesh, MeshDepthMaterial, MeshStandardMaterial, type Object3D, type PerspectiveCamera, Quaternion, type Scene, type Texture, Vector3, type WebGLRenderer } from "three";
 import { lap } from "../../content";
 import { chapterAt, screensAt, SPANS, type StopId } from "../chapters";
 import type { Vec3 } from "../keyframes";
@@ -144,6 +144,25 @@ function lookDown(model: Object3D): void {
   }
 }
 
+/** What the car's shadows are drawn with, one of each kind, so that their shader is made with the car's own: three.js makes
+    it by itself only as it first draws them, in a frame the visitor sees. They are never drawn, and are kept: once the last
+    that has a shader goes, so does the shader, and the shadows may not have been drawn yet. */
+function castsOf(car: Object3D): Group {
+  const casts = new Group();
+  const kinds = new Map<string, MeshDepthMaterial>();
+  car.traverse((o) => {
+    if (!(o instanceof Mesh) || !o.castShadow) return;
+    const { side, shadowSide } = o.material as Material;
+    // As three.js does: a surface casts its shadow from behind.
+    const from = shadowSide ?? (side === DoubleSide ? DoubleSide : side === BackSide ? FrontSide : BackSide);
+    const key = `${from} ${o.type} ${Object.keys(o.geometry.attributes)}`;
+    if (kinds.has(key)) return;
+    kinds.set(key, new MeshDepthMaterial({ side: from }));
+    casts.add(new Mesh(o.geometry, kinds.get(key)));
+  });
+  return casts;
+}
+
 export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): World {
   const group = new Group();
   group.name = "world";
@@ -279,13 +298,6 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       // The dark sets in as far behind the car, wherever the camera stands, on the ground as in the air.
       const off = Math.hypot(...camera);
       const back = standsBack(off);
-      floor.set({ ...look.floor, fade: [look.floor.fade[0] + back, look.floor.fade[1] + back] }, run + plotAt(t), {
-        ground: way.ground,
-        hole: way.hole,
-        y: way.floor,
-        // The hole's edge glows in the colour it falls into.
-        rim: hues[1],
-      });
       // Over the camera, the car is seen from under: the light of the road is on its floor.
       const under = Math.min(1, way.lift / 0.4);
       rig.set(under > 0 ? { ...look.rig, trail: { ...look.rig.trail, at: [0, 0.12, 0.9], power: look.rig.trail.power + 13 * under } } : look.rig, Math.max(seen, 0.6 * under), lit);
@@ -319,6 +331,14 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       stream.set({ from: hues[0], to: hues[1], turn: way.turn, speed: way.flood, run, ...(way.falls ? { fall: way.sets[0].y } : {}) });
       for (const [i, w] of throughs) w.set(screensAt(t, i), ...hues, time);
       gate.set({ z: way.gate, solid: way.solid, to: way.to, turn: way.turn, from: hues[0], hue: hues[1], time });
+      // A recording is bright, and is read over the floor: the wet mirrors little of it.
+      floor.set({ ...look.floor, shine: look.floor.shine * (1 - 0.8 * quiet), fade: [look.floor.fade[0] + back, look.floor.fade[1] + back] }, run + plotAt(t), {
+        ground: way.ground,
+        hole: way.hole,
+        y: way.floor,
+        // The hole's edge glows in the colour it falls into.
+        rim: hues[1],
+      });
       // The air round the car, which takes its heat along.
       const turned = steer(face[0], camera) * (1 - way.flood) * Math.max(0, 1 - launch.gone);
       const air = windFor({ falls: way.falls, flood: way.flood, climb: way.climb + bounce.v / 3, steer: turned, speed: launch.speed });
@@ -379,7 +399,12 @@ export function buildWorld(tier: Tier, renderer: WebGLRenderer, scene: Scene): W
       const built = buildCar(model);
       built.group.visible = false;
       group.add(built.group);
-      await ready(built.group);
+      const shown = ready(built.group);
+      // three.js draws shadows without the scene's fog, which is part of a shader: with it, this would be another.
+      scene.fog = null;
+      const cast = ready(castsOf(built.group));
+      scene.fog = fog;
+      await Promise.all([shown, cast]);
       built.group.visible = true;
       car = built;
       if (shadow) (floor.mesh.userData.shadow as (t: Texture) => void)(shadow);
